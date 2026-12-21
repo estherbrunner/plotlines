@@ -1,0 +1,17 @@
+{
+  "name": "plotlines",
+  "version": "1.0.0",
+  "description": "A city planning game whose city emerges from the choices of its inhabitants",
+  "scripts": {
+    "build": "tsc && cp index.html dist/",
+    "start": "npm run build && node src/serve.ts",
+    "pace": "node src/pace.ts 100000 44 7 12",
+    "report": "node src/report.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
+  },
+  "type": "module",
+  "private": true
+}

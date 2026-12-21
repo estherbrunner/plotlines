@@ -1,0 +1,1068 @@
+import { Rng, hash, unit as h01 } from './rng.ts'
+import { makeMap, type CityMap } from './map.ts'
+import { Traffic } from './traffic.ts'
+
+export interface Policy {
+  incomeTax: number; landTax: number; maxFloors: number; maxCoverage: number
+  /** true: shops and workplaces only within the inner third */
+  zoning: boolean
+  /** share of tax income spent on streets */
+  streets: number
+  /** monthly charge per car commuter */
+  carTax: number
+}
+export interface World { exportPrice: number; interest: number }
+export interface Options { seed: number; people: number; side: number; days: 3 | 7; samples: number; rentSpeed: number
+  /** 1: people weigh what a car costs; 0: they drive whenever it is faster */
+  carCost: number }
+
+export const defaultPolicy = (): Policy =>
+  ({ incomeTax: .15, landTax: .01, maxFloors: 8, maxCoverage: .55, zoning: false, streets: .15, carTax: 0 })
+
+export const EXPORT = 0, SHOP = 1, BUILD = 2, CITY = 3
+export const CLASS_AREA = [40, 65, 95, 140, 120, 300, 700]
+const RES = 4, CLASSES = 7
+const WAGE0 = 4000, PENSION = 1800, SUPPORT = 1300, PENSION_RATE = .08, CAR = 260
+const IMPORT = .55, SHOP_K = 13000, EXPORT_K = 12876, BUILD_K = 20700, MATERIAL = .45
+const OPEX = 3.2, BUILD_COST = 2300, RISK = .03, HEAD_AREA = 18, EQUIP = 400
+/** monthly cost of running a firm at all, by sector; without it tiny firms would always win */
+const FIXED = [11000, 9000, 9000, 0], START_SIZE = [14, 8, 10, 55]
+/** the average city elsewhere: rent per m2 and minutes to work */
+const ELSE_RENT = 18, ELSE_MIN = 22
+/** months without migration, so the first homes and jobs get filled */
+const WARMUP = 12
+const BASKETS = 4
+const TRY_FLOORS = [1, 2, 3, 4, 5, 6, 8, 10, 12], TRY_COVER = [.2, .3, .4, .55, .7]
+
+const f32 = (n: number) => new Float32Array(n), f64 = (n: number) => new Float64Array(n), i32 = (n: number) => new Int32Array(n)
+const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x
+
+interface Project { plot: number; cls: number; units: number; floors: number; cover: number; cost: number; left: number; escrow: number }
+
+export interface Stats {
+  month: number; pop: number; households: number; homeless: number; workers: number; unemployment: number
+  wage: number; rent: number; rentCentre: number; rentEdge: number; vacancy: number; comVacancy: number; rentShare: number
+  land: number; landCentre: number; landEdge: number; price: number; buildPrice: number; homes: number; floorsAvg: number; density: number
+  exportFirms: number; shops: number; builders: number; exportJobs: number; opened: number; closed: number
+  commute: number; carShare: number; moves: number; jobMoves: number; births: number; deaths: number; arrived: number; left: number; started: number
+  cityCash: number; cityIncome: number; exports: number; imports: number; netOutside: number; wellbeing: number; consumption: number
+  decisions: number; options: number; trips: number; ledger: number
+}
+
+export class Sim {
+  o: Options; policy = defaultPolicy(); world: World = { exportPrice: 1, interest: .03 }
+  map: CityMap; traffic: Traffic; month = 0
+  // people
+  pCap: number; pUid: Int32Array; pAge: Int16Array; pHh: Int32Array; pFirm: Int32Array; pSkill: Float32Array; pNext: Int32Array
+  pCommute: Float32Array; pTasteCar: Float32Array; pCar: Uint8Array; pMin: Float32Array; pTop = 0; pFree: number[] = []
+  // households
+  hCap: number; hUid: Int32Array; hHead: Int32Array; hSize: Int16Array; hUnit: Int32Array; hCash: Float64Array; hInc: Float32Array
+  hSpace: Float32Array; hGreen: Float32Array; hShop: Int32Array; hLook: Uint8Array; hOut: Int16Array; hDiv: Float64Array; hU: Float32Array
+  hMoved: Int32Array; hWasRent: Float32Array; hWasMin: Float32Array; hWasArea: Float32Array
+  hTop = 0; hFree: number[] = []
+  heirs = new Map<number, number>()
+  // units (homes and business premises)
+  uCap: number; uPlot: Int32Array; uCls: Uint8Array; uRent: Float32Array; uHh: Int32Array; uFirm: Int32Array; uEmpty: Int16Array; uTop = 0; uFree: number[] = []
+  // plots; one building each
+  bBuilt: Int16Array; bFloors: Uint8Array; bCover: Float32Array; bCls: Int8Array; bUnits: Int16Array; bFirst: Int32Array; uNext: Int32Array
+  bOwner: Int32Array; bOwnerUid: Int32Array; bDebt: Float64Array; bLand: Float32Array; bBusy: Uint8Array; bIncome: Float32Array
+  // firms
+  fCap: number; fUid: Int32Array; fSector: Int8Array; fUnit: Int32Array; fNode: Int32Array; fCash: Float64Array; fWage: Float32Array; fA: Float32Array
+  fL: Float32Array; fHeads: Int32Array; fTarget: Float32Array; fVac: Int32Array; fPosted: Int32Array; fPrice: Float32Array; fDemand: Float64Array; fServed: Float32Array
+  fOwner: Int32Array; fOwnerUid: Int32Array; fBorn: Int32Array; fBad: Int16Array; fProfit: Float32Array; fRent: Float32Array; fTop = 0; fFree: number[] = []; fNoRoom: Int16Array
+  // neighbourhood fields per street junction
+  rentRes: Float32Array; rentCom: Float32Array; green: Float32Array; reach: Float32Array; access: Float32Array; spendAt: Float64Array
+  nearStart: Int32Array; nearNode: Int32Array; nearW: Float32Array; centreDist: Float32Array; gate: Float32Array; gateNode: number
+  classFactor = [1.12, 1.03, .97, .92, 1, .95, .88]
+  classVac = f64(CLASSES); classStock = f64(CLASSES); classPipe = f64(CLASSES)
+  projects: Project[] = []; pool = 0; backlog = 6; buildPrice = 1
+  cityCash = 0; cityIncome = 0; cityStaffShare = .6; service = 1; quality = 1
+  outsideNet = 0; ledger0 = 0
+  uid = 1
+  history: Stats[] = []; timing: Record<string, number> = {}
+  c = { births: 0, deaths: 0, arrived: 0, left: 0, moves: 0, jobMoves: 0, opened: 0, closed: 0, started: 0, decisions: 0, options: 0, exports: 0, imports: 0, trips: 0, demolished: 0 }
+  // scratch
+  memNode = i32(16); memTaste = f32(16); memCar = f32(16); memN = 0; vacantRes: number[] = []; vacantCom: number[] = []
+
+  constructor(o: Options) {
+    this.o = o
+    const m = this.map = makeMap(o.seed, o.side), N = m.nodes, B = m.plots
+    this.traffic = new Traffic(m)
+    const P = this.pCap = o.people * 3 + 3000, H = this.hCap = P, U = this.uCap = P + 4000, F = this.fCap = o.people * .4 + 500 | 0
+    this.pUid = i32(P); this.pAge = new Int16Array(P); this.pHh = i32(P).fill(-1); this.pFirm = i32(P).fill(-1); this.pSkill = f32(P); this.pNext = i32(P).fill(-1)
+    this.pCommute = f32(P); this.pTasteCar = f32(P); this.pCar = new Uint8Array(P); this.pMin = f32(P)
+    this.hUid = i32(H); this.hHead = i32(H).fill(-1); this.hSize = new Int16Array(H); this.hUnit = i32(H).fill(-1); this.hCash = f64(H); this.hInc = f32(H)
+    this.hSpace = f32(H); this.hGreen = f32(H); this.hShop = i32(H * BASKETS).fill(-1); this.hLook = new Uint8Array(H); this.hOut = new Int16Array(H)
+    this.hDiv = f64(H); this.hU = f32(H); this.hMoved = i32(H).fill(-1); this.hWasRent = f32(H); this.hWasMin = f32(H); this.hWasArea = f32(H)
+    this.uPlot = i32(U).fill(-1); this.uCls = new Uint8Array(U); this.uRent = f32(U); this.uHh = i32(U).fill(-1); this.uFirm = i32(U).fill(-1); this.uEmpty = new Int16Array(U); this.uNext = i32(U).fill(-1)
+    this.bBuilt = new Int16Array(B); this.bFloors = new Uint8Array(B); this.bCover = f32(B); this.bCls = new Int8Array(B).fill(-1); this.bUnits = new Int16Array(B); this.bFirst = i32(B).fill(-1)
+    this.bOwner = i32(B).fill(-1); this.bOwnerUid = i32(B); this.bDebt = f64(B); this.bLand = f32(B); this.bBusy = new Uint8Array(B); this.bIncome = f32(B)
+    this.fUid = i32(F); this.fSector = new Int8Array(F).fill(-1); this.fUnit = i32(F).fill(-1); this.fNode = i32(F); this.fCash = f64(F); this.fWage = f32(F); this.fA = f32(F)
+    this.fL = f32(F); this.fHeads = i32(F); this.fTarget = f32(F); this.fVac = i32(F); this.fPosted = i32(F); this.fPrice = f32(F); this.fDemand = f64(F); this.fServed = f32(F).fill(1)
+    this.fOwner = i32(F).fill(-1); this.fOwnerUid = i32(F); this.fBorn = i32(F); this.fBad = new Int16Array(F); this.fProfit = f32(F); this.fRent = f32(F); this.fNoRoom = new Int16Array(F)
+    this.rentRes = f32(N).fill(18); this.rentCom = f32(N).fill(17); this.green = f32(N); this.reach = f32(N).fill(.8); this.access = f32(N); this.spendAt = f64(N)
+    this.centreDist = f32(N); this.gate = f32(N)
+    const mid = o.side / 2 * 90
+    let g = 0
+    for (let n = 0; n < N; n++) { this.centreDist[n] = Math.hypot(m.nx[n] - mid, m.ny[n] - mid) / (mid * 1.2); if (this.centreDist[n] < this.centreDist[g]) g = n }
+    this.gateNode = g
+    const st = [0], nn: number[] = [], nw: number[] = []
+    for (let a = 0; a < N; a++) {
+      for (let b = 0; b < N; b++) {
+        const d = Math.hypot(m.nx[a] - m.nx[b], m.ny[a] - m.ny[b])
+        if (d < 1000) { nn.push(b); nw.push(Math.exp(-d * 1.25 / 80 / 7)) }
+      }
+      st.push(nn.length)
+    }
+    this.nearStart = Int32Array.from(st); this.nearNode = Int32Array.from(nn); this.nearW = Float32Array.from(nw)
+    this.populate()
+    this.ledger0 = this.money()
+  }
+
+  // ---------- setup ----------
+  populate() {
+    const { o, map: m } = this, r = new Rng(o.seed, 2, 0, 0)
+    let res = 0, com = 0
+    const wantRes = o.people * .47, wantCom = o.people * .56 * 24
+    const order = Array.from({ length: m.plots }, (_, p) => p)
+      .sort((a, b) => this.centreDist[m.pnode[a]] + h01(o.seed, a, 3, 0) * .5 - this.centreDist[m.pnode[b]] - h01(o.seed, b, 3, 0) * .5)
+    for (const p of order) {
+      if (res >= wantRes && com >= wantCom) break
+      const d = this.centreDist[m.pnode[p]], isCom = com < wantCom && (res >= wantRes || r.next() < .45 - .35 * d)
+      const cls = isCom ? RES + (r.next() < .45 ? 0 : r.next() < .6 ? 1 : 2) : r.int(4)
+      const floors = 1 + r.int(d < .35 ? 5 : d < .7 ? 4 : 3), cover = .3
+      const units = clamp(m.area[p] * cover * floors * .85 / CLASS_AREA[cls] | 0, 1, 60)
+      this.erect(p, cls, units, floors, cover, -r.int(480))
+      if (isCom) com += units * CLASS_AREA[cls]; else res += units
+    }
+    let pop = 0
+    while (pop < o.people) pop += this.hSize[this.newHousehold(r, false)]
+    for (let p = 0; p < m.plots; p++) {
+      this.bLand[p] = m.area[p] * 150
+      if (r.next() < .6) this.setOwner(p, r.int(this.hTop))
+    }
+    const firms = [o.people * .022, o.people * .013, o.people * .0045, Math.max(1, o.people / 1000)]
+    for (let s = 0; s < 4; s++) for (let i = 0; i < firms[s]; i++) this.newFirm(s, r, r.next() < .7 ? r.int(this.hTop) : -1, 60000)
+    this.cityCash = o.people * 1200
+    for (let h = 0; h < this.hTop; h++) this.hLook[h] = 1
+  }
+
+  newPerson(h: number, ageMonths: number, r: Rng, skill?: number) {
+    const i = this.pFree.pop() ?? this.pTop++
+    if (i >= this.pCap) throw Error('City outgrew its people table')
+    this.pUid[i] = this.uid++; this.pAge[i] = ageMonths; this.pHh[i] = h; this.pFirm[i] = -1; this.pCar[i] = 0; this.pMin[i] = 0
+    this.pSkill[i] = clamp(skill ?? Math.exp(r.normal() * .3), .5, 2.5)
+    this.pCommute[i] = .5 + r.next(); this.pTasteCar[i] = .4 + 1.2 * r.next()
+    this.pNext[i] = this.hHead[h]; this.hHead[h] = i; this.hSize[h]++
+    return i
+  }
+
+  blankHousehold(r: Rng) {
+    const h = this.hFree.pop() ?? this.hTop++
+    if (h >= this.hCap) throw Error('City outgrew its household table')
+    this.hUid[h] = this.uid++; this.hHead[h] = -1; this.hSize[h] = 0; this.hUnit[h] = -1; this.hCash[h] = 0; this.hInc[h] = 0; this.hDiv[h] = 0
+    this.hSpace[h] = .5 + r.next(); this.hGreen[h] = r.next(); this.hLook[h] = 1; this.hOut[h] = 0; this.hMoved[h] = -1; this.hU[h] = 0
+    for (let k = 0; k < BASKETS; k++) this.hShop[h * BASKETS + k] = -1
+    return h
+  }
+
+  newHousehold(r: Rng, newcomer: boolean) {
+    const h = this.blankHousehold(r)
+    const age = newcomer ? 20 + r.int(25) : 20 + r.int(65)
+    this.newPerson(h, age * 12 + r.int(12), r)
+    if (r.next() < (newcomer ? .45 : .58)) this.newPerson(h, clamp(age - 4 + r.int(9), 19, 90) * 12 + r.int(12), r)
+    if (this.hSize[h] === 2 && age > 25 && age < 52) {
+      const kids = r.int(4)
+      for (let k = 0; k < kids; k++) this.newPerson(h, clamp(age - 25 - k * 3, 0, 19) * 12 + r.int(12), r)
+    }
+    const c = (newcomer ? 15000 : 8000 + age * 900) * (.4 + r.next() * 1.2)
+    this.hCash[h] = c
+    if (newcomer) this.fromOutside(c)
+    return h
+  }
+
+  newFirm(s: number, r: Rng, owner: number, cash: number) {
+    const f = this.fFree.pop() ?? this.fTop++
+    if (f >= this.fCap) throw Error('City outgrew its firm table')
+    this.fUid[f] = this.uid++; this.fSector[f] = s; this.fUnit[f] = -1; this.fNode[f] = r.int(this.map.nodes); this.fCash[f] = cash
+    this.fWage[f] = WAGE0 * (.96 + r.next() * .08); this.fA[f] = Math.exp(r.normal() * (s === CITY ? 0 : .12)); this.fL[f] = 0; this.fHeads[f] = 0
+    this.fTarget[f] = this.month ? 4 : START_SIZE[s]; this.fVac[f] = 0; this.fPosted[f] = 0; this.fPrice[f] = 1.25; this.fDemand[f] = 0; this.fServed[f] = 1; this.fBorn[f] = this.month
+    this.fBad[f] = 0; this.fProfit[f] = 0; this.fRent[f] = 0; this.fNoRoom[f] = 0
+    this.fOwner[f] = owner; this.fOwnerUid[f] = owner < 0 ? 0 : this.hUid[owner]
+    return f
+  }
+
+  // ---------- money ----------
+  fromOutside(x: number) { this.outsideNet += x }
+  money() {
+    let s = this.cityCash + this.pool
+    for (let h = 0; h < this.hTop; h++) s += this.hCash[h]
+    for (let f = 0; f < this.fTop; f++) s += this.fCash[f]
+    for (const p of this.projects) s += p.escrow
+    return s - this.outsideNet
+  }
+
+  // ---------- ownership ----------
+  setOwner(p: number, h: number) { this.bOwner[p] = h; this.bOwnerUid[p] = h < 0 ? 0 : this.hUid[h] }
+  heir(h: number, uid: number) {
+    for (let i = 0; i < 20; i++) {
+      if (h < 0) return -1
+      if (this.hUid[h] === uid) return h
+      const to = this.heirs.get(uid)
+      if (to === undefined) return -1
+      uid = to; h = this.slotOf.get(uid) ?? -1
+    }
+    return -1
+  }
+  slotOf = new Map<number, number>()
+  plotOwner(p: number) {
+    const h = this.heir(this.bOwner[p], this.bOwnerUid[p])
+    if (h !== this.bOwner[p] || (h >= 0 && this.bOwnerUid[p] !== this.hUid[h])) this.setOwner(p, h)
+    return h
+  }
+  firmOwner(f: number) {
+    const h = this.heir(this.fOwner[f], this.fOwnerUid[f])
+    this.fOwner[f] = h; this.fOwnerUid[f] = h < 0 ? 0 : this.hUid[h]
+    return h
+  }
+
+  // ---------- buildings ----------
+  erect(p: number, cls: number, units: number, floors: number, cover: number, built: number) {
+    this.bCls[p] = cls; this.bUnits[p] = units; this.bFloors[p] = floors; this.bCover[p] = cover; this.bBuilt[p] = built
+    const n = this.map.pnode[p], base = (cls < RES ? this.rentRes : this.rentCom)[n]
+    for (let i = 0; i < units; i++) {
+      const u = this.uFree.pop() ?? this.uTop++
+      if (u >= this.uCap) throw Error('City outgrew its unit table')
+      this.uPlot[u] = p; this.uCls[u] = cls; this.uHh[u] = -1; this.uFirm[u] = -1; this.uEmpty[u] = 0
+      this.uRent[u] = base * this.classFactor[cls] * this.wear(p) * CLASS_AREA[cls] * 1.04
+      this.uNext[u] = this.bFirst[p]; this.bFirst[p] = u
+    }
+  }
+  demolish(p: number) {
+    for (let u = this.bFirst[p]; u >= 0;) {
+      const n = this.uNext[u], h = this.uHh[u], f = this.uFirm[u]
+      if (h >= 0) { this.hUnit[h] = -1; this.hLook[h] = 1 }
+      if (f >= 0) this.fUnit[f] = -1
+      this.uPlot[u] = -1; this.uHh[u] = this.uFirm[u] = -1; this.uFree.push(u); u = n
+    }
+    this.bFirst[p] = -1; this.bCls[p] = -1; this.bUnits[p] = 0; this.bFloors[p] = 0; this.bCover[p] = 0; this.c.demolished++
+  }
+  wear(p: number) { return Math.max(.72, 1 - .0004 * Math.max(0, this.month - this.bBuilt[p])) }
+  node(u: number) { return this.map.pnode[this.uPlot[u]] }
+  vacate(u: number) { this.uHh[u] = this.uFirm[u] = -1; this.uEmpty[u] = 0; this.uRent[u] = this.marketRent(u) * 1.04 }
+  marketRent(u: number) {
+    const c = this.uCls[u], n = this.node(u)
+    return (c < RES ? this.rentRes : this.rentCom)[n] * this.classFactor[c] * this.wear(this.uPlot[u]) * CLASS_AREA[c]
+  }
+
+  // ---------- travel ----------
+  walkMin(a: number, b: number) { const m = this.map; return Math.sqrt((m.nx[a] - m.nx[b]) ** 2 + (m.ny[a] - m.ny[b]) ** 2) * 1.25 / 80 }
+  carMin(a: number, b: number) { return this.traffic.time[b * this.map.nodes + a] / 60 + 5 }
+  /** minutes one way; negative when by car */
+  trip(a: number, b: number, tasteCar: number) {
+    const w = this.walkMin(a, b), c = this.carMin(a, b)
+    return c + (CAR + this.policy.carTax) / 17 * tasteCar * this.o.carCost < w ? -c : w
+  }
+  travel(i: number) {
+    const h = this.pHh[i], f = this.pFirm[i], u = this.hUnit[h]
+    if (f < 0 || u < 0) { this.pCar[i] = 0; this.pMin[i] = 0; return }
+    const t = this.trip(this.node(u), this.fNode[f], this.pTasteCar[i])
+    this.pCar[i] = t < 0 ? 1 : 0; this.pMin[i] = Math.abs(t)
+  }
+
+  // ---------- people ----------
+  isAdult(i: number) { return this.pAge[i] >= 228 }
+  seeksWork(i: number) { const a = this.pAge[i]; return a >= 228 && a < 780 && hash(this.pUid[i], 5, 0, 0) % 10 > 0 }
+  net(gross: number) { return gross * (1 - this.policy.incomeTax - PENSION_RATE) }
+  /** steady monthly income after tax */
+  income(h: number) {
+    let x = this.hDiv[h]
+    for (let i = this.hHead[h]; i >= 0; i = this.pNext[i]) {
+      if (this.pAge[i] >= 780) x += PENSION
+      else if (this.pFirm[i] >= 0) x += this.net(this.fWage[this.pFirm[i]] * this.pSkill[i])
+      else if (this.seeksWork(i)) x += SUPPORT
+    }
+    return x
+  }
+  /** what the same household would earn elsewhere */
+  outsideIncome(h: number) {
+    let x = 0
+    for (let i = this.hHead[h]; i >= 0; i = this.pNext[i]) {
+      if (this.pAge[i] >= 780) x += PENSION
+      else if (this.seeksWork(i)) x += WAGE0 * this.pSkill[i] * .77
+    }
+    return Math.max(x, 1000)
+  }
+  loadMembers(h: number) {
+    let n = 0
+    for (let i = this.hHead[h]; i >= 0 && n < 16; i = this.pNext[i]) if (this.pFirm[i] >= 0) {
+      this.memNode[n] = this.fNode[this.pFirm[i]]; this.memTaste[n] = this.pCommute[i]; this.memCar[n++] = this.pTasteCar[i]
+    }
+    this.memN = n
+  }
+  /** Well-being of household h in unit u at a given rent. Call loadMembers first. */
+  homeValue(h: number, u: number, rent: number, inc: number) {
+    const n = this.node(u), size = this.hSize[h]
+    let c = inc - rent, pain = 0
+    for (let k = 0; k < this.memN; k++) {
+      const t = this.trip(n, this.memNode[k], this.memCar[k])
+      if (t < 0) c -= CAR + this.policy.carTax
+      pain += Math.abs(t) * this.memTaste[k]
+    }
+    const floor = 260 * Math.sqrt(size)
+    return (c > floor ? Math.log(c / 1000) : Math.log(floor / 1000) - (floor - c) / 300) - .6 * Math.log(size)
+      + .3 * this.hSpace[h] * Math.log(CLASS_AREA[this.uCls[u]] / (20 + 18 * size))
+      - .008 * pain + .25 * this.hGreen[h] * this.green[n] + .1 * this.access[n] + .4 * Math.log(this.wear(this.uPlot[u]))
+      + .15 * Math.log(this.service) + .24 * h01(this.hUid[h], this.uPlot[u], 7, 0)
+  }
+  /** compares a random sample of empty homes with the present one */
+  findHome(h: number, purpose: number, need = -1e9): boolean {
+    const v = this.vacantRes, { samples } = this.o
+    this.c.decisions++
+    if (!v.length) return false
+    const r = new Rng(this.o.seed, this.hUid[h], this.month, purpose), inc = this.income(h), cur = this.hUnit[h]
+    this.loadMembers(h)
+    let best = cur >= 0 ? this.homeValue(h, cur, this.uRent[cur], inc) + .12 : need, pick = -1, value = 0
+    this.c.options += samples
+    for (let k = 0; k < samples; k++) {
+      const u = v[r.int(v.length)]
+      if (this.uHh[u] >= 0 || this.uRent[u] > inc * .6) continue
+      const x = this.homeValue(h, u, this.uRent[u], inc)
+      if (x > best) { best = x; pick = u; value = x }
+    }
+    if (pick < 0) return false
+    this.hU[h] = value
+    this.moveTo(h, pick)
+    return true
+  }
+  moveTo(h: number, u: number) {
+    const old = this.hUnit[h]
+    let min = 0
+    for (let i = this.hHead[h]; i >= 0; i = this.pNext[i]) min += this.pMin[i]
+    this.hWasRent[h] = old >= 0 ? this.uRent[old] : 0; this.hWasArea[h] = old >= 0 ? CLASS_AREA[this.uCls[old]] : 0; this.hWasMin[h] = min
+    if (old >= 0) this.vacate(old)
+    this.signed(u)
+    this.uHh[u] = h; this.hUnit[h] = u; this.hOut[h] = 0; this.hLook[h] = 0; this.hMoved[h] = this.month; this.c.moves++
+    for (let i = this.hHead[h]; i >= 0; i = this.pNext[i]) this.travel(i)
+  }
+  /** a signed lease tells the neighbourhood what floor space is worth */
+  signed(u: number) {
+    const c = this.uCls[u], n = this.node(u), fld = c < RES ? this.rentRes : this.rentCom
+    const seen = this.uRent[u] / CLASS_AREA[c] / this.wear(this.uPlot[u])
+    const ratio = clamp(seen / (fld[n] * this.classFactor[c]), .8, 1.25)
+    fld[n] *= 1 + (ratio - 1) * .15
+    this.classFactor[c] *= 1 + (ratio - 1) * Math.min(.05, 4 / (this.classStock[c] + 1))
+  }
+
+  removePerson(i: number, prev: number) {
+    const h = this.pHh[i]
+    if (prev < 0) this.hHead[h] = this.pNext[i]; else this.pNext[prev] = this.pNext[i]
+    this.quit(i); this.hSize[h]--; this.pHh[i] = -1; this.pFree.push(i)
+  }
+  quit(i: number) {
+    const f = this.pFirm[i]
+    if (f >= 0) { this.fL[f] -= this.pSkill[i]; this.fHeads[f]--; this.pFirm[i] = -1 }
+    this.pCar[i] = 0; this.pMin[i] = 0
+  }
+  /** heir < 0: the household takes its money out of the city */
+  dissolve(h: number, heir: number) {
+    while (this.hHead[h] >= 0) this.removePerson(this.hHead[h], -1)
+    if (this.hUnit[h] >= 0) this.vacate(this.hUnit[h])
+    if (heir >= 0) {
+      this.hCash[heir] += this.hCash[h]; this.heirs.set(this.hUid[h], this.hUid[heir]); this.slotOf.set(this.hUid[heir], heir)
+    } else this.fromOutside(-this.hCash[h])
+    this.hCash[h] = 0; this.hUnit[h] = -1; this.hSize[h] = 0; this.hUid[h] = 0; this.hFree.push(h)
+  }
+
+  demography() {
+    const { o, month } = this, singles: number[] = []
+    for (let h = 0; h < this.hTop; h++) {
+      if (!this.hSize[h]) continue
+      const uid = this.hUid[h]
+      let prev = -1, adults = 0, kids = 0, young = 9999, leaver = -1, leaverPrev = -1, child = -1
+      for (let i = this.hHead[h]; i >= 0;) {
+        const next = this.pNext[i], a = ++this.pAge[i]
+        if (a > 1300 || h01(o.seed, this.pUid[i], month, 11) < 8e-6 * Math.exp(.095 * (a / 12 - 20))) {
+          this.removePerson(i, prev); this.c.deaths++; this.hLook[h] = 1; i = next; continue
+        }
+        if (a === 780) { this.quit(i); this.hLook[h] = 1 }
+        if (a >= 228) { adults++; if (a < young) { young = a; child = i; } } else kids++
+        prev = i; i = next
+      }
+      if (!adults) { this.dissolve(h, -1); continue }
+      if (adults === 2 && young > 264 && young < 504 && this.hUnit[h] >= 0 && kids < 4 && h01(o.seed, uid, month, 12) < .0085) {
+        this.newPerson(h, 0, new Rng(o.seed, uid, month, 13)); this.c.births++; this.hLook[h] = 1
+      }
+      if (adults > 1 && young < 420) {
+        // a grown child, at least 16 years younger than the oldest adult
+        let old = 0, p = -1
+        for (let i = this.hHead[h]; i >= 0; i = this.pNext[i]) { if (this.pAge[i] > old) old = this.pAge[i]; if (i === child) leaverPrev = p; p = i }
+        if (old - young > 192 && this.pFirm[child] >= 0 && h01(o.seed, this.pUid[child], month, 14) < .05) leaver = child
+      }
+      if (leaver >= 0) this.moveOut(h, leaver, leaverPrev)
+      else if (adults === 1 && this.hSize[h] >= 1 && young < 600 && this.hUnit[h] >= 0 && h01(o.seed, uid, month, 15) < .05) singles.push(h)
+    }
+    for (const a of singles) {
+      if (!this.hSize[a] || this.hSize[a] > 3) continue
+      const r = new Rng(o.seed, this.hUid[a], month, 16), pa = this.hHead[a]
+      let best = 2.2, pick = -1
+      for (let k = 0; k < 12; k++) {
+        const b = singles[r.int(singles.length)]
+        if (b === a || !this.hSize[b] || this.hSize[b] > 2) continue
+        const pb = this.hHead[b]
+        const d = Math.abs(this.pAge[pa] - this.pAge[pb]) / 48 + this.walkMin(this.node(this.hUnit[a]), this.node(this.hUnit[b])) / 30 + Math.abs(this.hSpace[a] - this.hSpace[b])
+        if (d < best) { best = d; pick = b }
+      }
+      this.c.decisions++; this.c.options += 12
+      if (pick >= 0) this.marry(a, pick)
+    }
+  }
+  marry(a: number, b: number) {
+    if (CLASS_AREA[this.uCls[this.hUnit[b]]] > CLASS_AREA[this.uCls[this.hUnit[a]]]) [a, b] = [b, a]
+    let tail = -1
+    for (let i = this.hHead[b]; i >= 0; i = this.pNext[i]) { this.pHh[i] = a; tail = i }
+    this.pNext[tail] = this.hHead[a]; this.hHead[a] = this.hHead[b]; this.hSize[a] += this.hSize[b]
+    this.hHead[b] = -1; this.hSize[b] = 0; this.hLook[a] = 1
+    this.dissolve(b, a)
+    for (let i = this.hHead[a]; i >= 0; i = this.pNext[i]) this.travel(i)
+  }
+  moveOut(h: number, i: number, prev: number) {
+    const g = this.blankHousehold(new Rng(this.o.seed, this.pUid[i], this.month, 17))
+    const link = (from: number, before: number, to: number) => {
+      if (before < 0) this.hHead[from] = this.pNext[i]; else this.pNext[before] = this.pNext[i]
+      this.pNext[i] = this.hHead[to]; this.hHead[to] = i; this.pHh[i] = to; this.hSize[from]--; this.hSize[to]++
+    }
+    link(h, prev, g)
+    if (this.findHome(g, 18, Math.log(.75) + .3 * Math.log(.6))) {
+      const gift = Math.max(0, Math.min(this.hCash[h] * .2, 12000))
+      this.hCash[h] -= gift; this.hCash[g] += gift
+    } else { link(g, -1, h); this.hUid[g] = 0; this.hUnit[g] = -1; this.hFree.push(g) }
+  }
+
+  // ---------- traffic ----------
+  traffics() {
+    const { traffic: t, o, month } = this, S = o.seed
+    const list = o.days === 7 ? [0, 0, 0, 0, 0, 1, 2] : [0, 1, 2]
+    t.setQuality(this.quality)
+    for (let d = 0; d < list.length; d++) {
+      const kind = list[d], go = [.93, .2, .07][kind], shop = [.3, .85, .35][kind], key = month * 8 + d
+      t.begin(this.pTop * 2 + this.hTop * 2 + 10)
+      for (let i = 0; i < this.pTop; i++) {
+        if (!this.pCar[i] || this.pHh[i] < 0) continue
+        const x = hash(S, this.pUid[i], key, 21)
+        if ((x & 1023) / 1024 > go) continue
+        const a = this.node(this.hUnit[this.pHh[i]]), b = this.fNode[this.pFirm[i]]
+        t.add(a, b, 23400 + (x >>> 10 & 8191)); t.add(b, a, 58000 + (x >>> 18 & 8191))
+      }
+      for (let h = 0; h < this.hTop; h++) {
+        const u = this.hUnit[h]
+        if (u < 0) continue
+        const x = hash(S, this.hUid[h], key, 22), s = this.hShop[h * BASKETS + (x >>> 28 & 3)]
+        if ((x & 1023) / 1024 > shop || s < 0) continue
+        const a = this.node(u), b = this.fNode[s]
+        if (this.walkMin(a, b) < 14) continue
+        const at = (kind ? 34000 : 61000) + (x >>> 10 & 16383)
+        t.add(a, b, at); t.add(b, a, at + 2400)
+      }
+      this.c.trips += t.trips
+      t.run()
+    }
+    t.learn(month, list.length)
+    for (let i = 0; i < this.pTop; i++) if (this.pFirm[i] >= 0 && (this.pUid[i] + month) % 3 === 0) this.travel(i)
+  }
+
+  // ---------- neighbourhood ----------
+  fields() {
+    const { map: m } = this, N = m.nodes
+    const floor = f64(N), ground = f64(N), cap = f64(N), acc = f64(N)
+    for (let p = 0; p < m.plots; p++) {
+      ground[m.pnode[p]] += m.area[p]
+      if (this.bCls[p] >= 0) floor[m.pnode[p]] += this.bUnits[p] * CLASS_AREA[this.bCls[p]]
+    }
+    for (let f = 0; f < this.fTop; f++) if (this.fSector[f] === SHOP) cap[this.fNode[f]] += this.shopCap(f, this.fL[f]) * this.fPrice[f]
+    let mean = 0
+    for (let n = 0; n < N; n++) {
+      let s = 0
+      for (let k = this.nearStart[n]; k < this.nearStart[n + 1]; k++) s += cap[this.nearNode[k]] * this.nearW[k]
+      acc[n] = s + 1; mean += s / N
+      const far = floor[n] / Math.max(1, ground[n])
+      this.green[n] = 1 - Math.min(2, far) / 1.5
+      this.gate[n] = this.carMin(n, this.gateNode)
+    }
+    for (let n = 0; n < N; n++) {
+      let s = 0
+      for (let k = this.nearStart[n]; k < this.nearStart[n + 1]; k++) s += this.spendAt[this.nearNode[k]] * this.nearW[k] / acc[this.nearNode[k]]
+      this.reach[n] = s
+      this.access[n] = clamp(Math.log(acc[n] / (mean + 1)), -1, 1)
+    }
+    this.pressure()
+    // rents spread slowly between neighbouring junctions
+    for (const fld of [this.rentRes, this.rentCom]) {
+      const old = fld.slice()
+      for (let n = 0; n < N; n++) {
+        let s = 0, c = 0
+        for (let j = m.inStart[n]; j < m.inStart[n + 1]; j++) { s += old[m.from[m.inLink[j]]]; c++ }
+        if (c) fld[n] = old[n] * .95 + s / c * .05
+      }
+    }
+    this.classVac.fill(0); this.classStock.fill(0); this.vacantRes = []; this.vacantCom = []
+    for (let u = 0; u < this.uTop; u++) {
+      if (this.uPlot[u] < 0) continue
+      const c = this.uCls[u]
+      this.classStock[c]++
+      if (this.uHh[u] >= 0 || this.uFirm[u] >= 0) continue
+      this.classVac[c]++
+      ;(c < RES ? this.vacantRes : this.vacantCom).push(u)
+      // an empty unit gets cheaper every month, down to what it costs to run
+      if (this.uEmpty[u]++ > 0) {
+        this.uRent[u] = Math.max(OPEX * CLASS_AREA[c], this.uRent[u] * .975)
+        if (this.uEmpty[u] > 3 && this.uRent[u] < this.marketRent(u)) this.signed(u)
+      }
+    }
+  }
+
+  /** landlords watch how much stands empty within walking distance and ask for more or less */
+  pressure() {
+    const N = this.map.nodes, all = [f64(N), f64(N)], free = [f64(N), f64(N)]
+    for (let u = 0; u < this.uTop; u++) if (this.uPlot[u] >= 0) {
+      const k = this.uCls[u] < RES ? 0 : 1, n = this.node(u), a = k ? CLASS_AREA[this.uCls[u]] : 1
+      all[k][n] += a
+      if (this.uHh[u] < 0 && this.uFirm[u] < 0) free[k][n] += a
+    }
+    for (let k = 0; k < 2; k++) for (let n = 0; n < N; n++) {
+      let s = 0, v = 0
+      for (let j = this.nearStart[n]; j < this.nearStart[n + 1]; j++) { const b = this.nearNode[j], w = this.nearW[j] ** 2; s += all[k][b] * w; v += free[k][b] * w }
+      const usual = k ? .07 : .05
+      if (s > 0) (k ? this.rentCom : this.rentRes)[n] *= 1 + clamp((usual - v / s) * .3, -.015, .015) * this.o.rentSpeed
+    }
+  }
+
+  // ---------- firms ----------
+  shopCap(f: number, L: number) { return SHOP_K * this.fA[f] * Math.max(0, L) ** .85 }
+  /** profit-maximising staff and the monthly profit at a given location */
+  plan(f: number, node: number, area: number, wage: number): [number, number] {
+    const s = this.fSector[f], room = area / HEAD_AREA
+    if (s === EXPORT) {
+      const k = EXPORT_K * this.fA[f] * this.world.exportPrice * (1 - .004 * this.gate[node])
+      const L = Math.min(room, (.7 * k / (wage + EQUIP)) ** (1 / .3))
+      return [L, k * L ** .7 - (wage + EQUIP) * L - FIXED[s]]
+    }
+    if (s === SHOP) {
+      const p = this.fPrice[f], sales = this.month < 2 ? 1 : Math.min(1.3, this.reach[node])
+      const L = Math.min(room, 14)
+      const real = Math.min(L, L * sales)
+      return [real, this.shopCap(f, real) * (p - IMPORT) - wage * real - FIXED[s]]
+    }
+    const k = BUILD_K * this.fA[f] * this.buildPrice * (1 - MATERIAL)
+    const L = Math.min(room, (.7 * k / wage) ** (1 / .3))
+    return [L, k * L ** .7 - wage * L - FIXED[s]]
+  }
+  allowedCom(node: number) { return !this.policy.zoning || this.centreDist[node] < .45 }
+
+  findPremises(f: number) {
+    const v = this.vacantCom, cur = this.fUnit[f], r = new Rng(this.o.seed, this.fUid[f], this.month, 31), w = this.fWage[f]
+    let best = cur >= 0 ? this.plan(f, this.fNode[f], CLASS_AREA[this.uCls[cur]], w)[1] - this.uRent[cur] * .95 + 600 : -4000, pick = -1
+    this.c.decisions++
+    if (!v.length) return
+    this.c.options += 30
+    for (let k = 0; k < 30; k++) {
+      const u = v[r.int(v.length)]
+      if (this.uFirm[u] >= 0) continue
+      const x = this.plan(f, this.node(u), CLASS_AREA[this.uCls[u]], w)[1] - this.uRent[u]
+      if (x > best) { best = x; pick = u }
+    }
+    if (pick < 0) return
+    if (cur >= 0) this.vacate(cur)
+    this.signed(pick)
+    this.uFirm[pick] = f; this.fUnit[f] = pick; this.fNode[f] = this.node(pick)
+  }
+
+  firms() {
+    const { month } = this
+    const spare = this.unemployment()
+    for (let f = 0; f < this.fTop; f++) {
+      const s = this.fSector[f]
+      if (s < 0) continue
+      const w = this.fWage[f]
+      // every firm has better and worse years
+      if (s !== CITY) this.fA[f] = Math.exp(Math.log(this.fA[f]) * .99 + .017 * new Rng(this.o.seed, this.fUid[f], month, 33).normal())
+      // unfilled jobs push pay up, a queue of applicants lets it drift down
+      if (this.fPosted[f] > 0 && this.fVac[f] > this.fPosted[f] * .5) this.fWage[f] = w * (1 + .012 * this.fVac[f] / this.fPosted[f])
+      else if (spare > .035) this.fWage[f] = w * (1 - Math.min(.006, (spare - .035) * .12))
+      if (s === CITY) continue
+      if (this.fUnit[f] < 0 || (this.fUid[f] + month) % 12 === 0) this.findPremises(f)
+      if (this.fUnit[f] < 0) { this.fTarget[f] = 0; if (++this.fNoRoom[f] > 4) this.closeFirm(f); continue }
+      this.fNoRoom[f] = 0
+      const area = CLASS_AREA[this.uCls[this.fUnit[f]]]
+      let want: number
+      if (s === SHOP) {
+        const mc = IMPORT + this.fWage[f] / (.85 * SHOP_K * this.fA[f] * Math.max(1, this.fL[f]) ** -.15)
+        const busy = clamp(this.fDemand[f] / Math.max(1, this.shopCap(f, this.fL[f])), .5, 1.6)
+        this.fPrice[f] += (mc * 1.2 * Math.sqrt(busy) - this.fPrice[f]) * .15
+        want = this.fL[f] < 1 ? 2 : Math.max(1, (this.fDemand[f] * 1.08 / (SHOP_K * this.fA[f])) ** (1 / .85))
+        want = Math.min(want, area / HEAD_AREA)
+      } else {
+        want = this.plan(f, this.fNode[f], area, this.fWage[f])[0]
+        if (s === BUILD) want = Math.max(1, want * clamp(this.backlog / 3, .3, 1))
+      }
+      this.fTarget[f] += clamp((want - this.fTarget[f]) * .25, -.12 * this.fTarget[f] - .2, .15 * this.fTarget[f] + 1)
+      this.c.decisions++
+    }
+    // the city hires what its budget pays for
+    let offices = 0, cw = 0
+    for (let f = 0; f < this.fTop; f++) if (this.fSector[f] === CITY) { offices++; cw += this.fWage[f] }
+    const staff = this.cityIncome * this.cityStaffShare / Math.max(1, cw / offices)
+    for (let f = 0; f < this.fTop; f++) if (this.fSector[f] === CITY) this.fTarget[f] += clamp(staff / offices - this.fTarget[f], -.05 * this.fTarget[f], .08 * this.fTarget[f] + 1)
+    this.found()
+  }
+  /** would-be founders look at a few empty premises and start only if the figures work there; their own talent shows later */
+  found() {
+    const { o, month } = this, r = new Rng(o.seed, 3, month, 32), tries = Math.ceil(this.hTop * .006), wage = this.meanWage()
+    for (let k = 0; k < tries; k++) {
+      const s = r.int(3)
+      this.c.decisions++
+      if (s === BUILD && this.backlog < 4) continue
+      let owner = r.int(this.hTop)
+      if (!this.hSize[owner] || this.hCash[owner] < 50000) owner = -1
+      const f = this.newFirm(s, r, owner, 40000), talent = this.fA[f]
+      this.fA[f] = 1; this.fWage[f] = wage * 1.01
+      this.findPremises(f)
+      const u = this.fUnit[f], hurdle = 1500 + 3000 * r.next()
+      if (u < 0 || this.plan(f, this.fNode[f], CLASS_AREA[this.uCls[u]], wage)[1] - this.uRent[u] < hurdle) {
+        if (u >= 0) this.vacate(u)
+        this.fUnit[f] = -1; this.fSector[f] = -1; this.fCash[f] = 0; this.fFree.push(f)
+        continue
+      }
+      if (owner < 0) this.fromOutside(40000); else this.hCash[owner] -= 40000
+      this.fA[f] = talent; this.c.opened++
+    }
+  }
+  closing: number[] = []
+  closeFirm(f: number) {
+    const o = this.firmOwner(f)
+    if (this.fCash[f] > 0 && o >= 0) this.hCash[o] += this.fCash[f]; else this.fromOutside(-this.fCash[f])
+    this.fCash[f] = 0
+    if (this.fUnit[f] >= 0) this.vacate(this.fUnit[f])
+    this.fUnit[f] = -1; this.fSector[f] = -1; this.fDemand[f] = 0
+    if (this.fHeads[f] > 0) this.closing.push(f); else this.fFree.push(f)
+    this.c.closed++
+  }
+
+  unemployment() {
+    let s = 0, u = 0
+    for (let i = 0; i < this.pTop; i++) if (this.pHh[i] >= 0 && this.seeksWork(i)) { s++; if (this.pFirm[i] < 0) u++ }
+    return s ? u / s : 0
+  }
+
+  jobs() {
+    const { month, o } = this
+    for (let i = 0; i < this.pTop; i++) {
+      const f = this.pFirm[i]
+      if (f < 0) continue
+      if (this.fSector[f] < 0) { this.quit(i); this.hLook[this.pHh[i]] = 1; continue }
+      const over = this.fL[f] - this.fTarget[f]
+      if (over > this.pSkill[i] && h01(o.seed, this.pUid[i], month, 41) < over / this.fL[f] * 1.5) { this.quit(i); this.hLook[this.pHh[i]] = 1 }
+    }
+    for (const f of this.closing) this.fFree.push(f)
+    this.closing = []
+    const open: number[] = []
+    for (let f = 0; f < this.fTop; f++) {
+      if (this.fSector[f] < 0) continue
+      const room = this.fUnit[f] >= 0 ? CLASS_AREA[this.uCls[this.fUnit[f]]] / HEAD_AREA * 1.15 : 1e9
+      const v = Math.max(0, Math.min(Math.round(this.fTarget[f] - this.fL[f]), room - this.fHeads[f] | 0))
+      this.fVac[f] = this.fPosted[f] = v
+      for (let k = Math.min(v, 6); k > 0; k--) open.push(f)
+    }
+    this.open = open
+    const start = this.pTop ? hash(o.seed, month, 42, 0) % this.pTop : 0
+    for (let pass = 0; pass < 2; pass++) for (let k = 0; k < this.pTop; k++) {
+      const i = (k + start) % this.pTop
+      if (this.pHh[i] < 0 || !this.seeksWork(i) || this.hUnit[this.pHh[i]] < 0) continue
+      if (this.pFirm[i] < 0 ? pass === 0 : pass === 1 && (this.pUid[i] + month) % 12 === 0) this.findJob(i)
+    }
+  }
+  open: number[] = []
+  findJob(i: number) {
+    const { open, o } = this, r = new Rng(o.seed, this.pUid[i], this.month, 43), home = this.node(this.hUnit[this.pHh[i]]), cur = this.pFirm[i], sk = this.pSkill[i]
+    this.c.decisions++
+    if (!open.length) return
+    const value = (f: number) => {
+      const t = this.trip(home, this.fNode[f], this.pTasteCar[i])
+      return Math.log(this.net(this.fWage[f] * sk) - (t < 0 ? CAR + this.policy.carTax : 0)) - .008 * Math.abs(t) * this.pCommute[i] + .2 * h01(this.pUid[i], this.fUid[f], 44, 0)
+    }
+    let best = cur >= 0 ? value(cur) + .08 : Math.log(SUPPORT * 1.15), pick = -1
+    this.c.options += o.samples
+    for (let k = 0; k < o.samples; k++) {
+      const f = open[r.int(open.length)]
+      if (this.fVac[f] <= 0 || f === cur) continue
+      const x = value(f)
+      if (x > best) { best = x; pick = f }
+    }
+    if (pick < 0) return
+    this.hire(i, pick)
+    this.c.jobMoves++
+  }
+  hire(i: number, f: number) {
+    this.quit(i)
+    this.pFirm[i] = f; this.fL[f] += this.pSkill[i]; this.fHeads[f]++; this.fVac[f]--
+    this.travel(i); this.hLook[this.pHh[i]] = 1
+  }
+
+  // ---------- homes and migration ----------
+  housing() {
+    const { month, o } = this, settled = month >= WARMUP
+    const start = this.hTop ? hash(o.seed, month, 51, 0) % this.hTop : 0
+    for (let k = 0; k < this.hTop; k++) {
+      const h = (k + start) % this.hTop
+      if (!this.hSize[h]) continue
+      const due = (this.hUid[h] + month) % 12 === 0, none = this.hUnit[h] < 0
+      if (none || due || this.hLook[h]) { this.hLook[h] = 0; this.findHome(h, 52) }
+      if (this.hUnit[h] < 0) {
+        if (++this.hOut[h] > (settled ? 3 : 12)) { this.c.left += this.hSize[h]; this.dissolve(h, -1) }
+        continue
+      }
+      if (!due) continue
+      const inc = this.income(h), u = this.hUnit[h]
+      this.loadMembers(h)
+      const gap = (this.hU[h] = this.homeValue(h, u, this.uRent[u], inc)) - this.elsewhere(h)
+      if (settled && h01(o.seed, this.hUid[h], month, 53) < 1 / (1 + Math.exp((gap + .55) / .12))) { this.c.left += this.hSize[h]; this.dissolve(h, -1) }
+    }
+    if (!settled) return
+    const n = Math.ceil(this.hTop * .012)
+    for (let k = 0; k < n; k++) {
+      const r = new Rng(o.seed, k, month, 54), before = this.outsideNet, h = this.newHousehold(r, true), home = this.vacantRes
+      let jobs = 0, seekers = 0
+      // looks for work first, judged from a random empty home, then for the home itself
+      if (home.length) {
+        const u = home[r.int(home.length)]
+        if (this.uHh[u] < 0) {
+          this.hUnit[h] = u
+          for (let i = this.hHead[h]; i >= 0; i = this.pNext[i]) if (this.seeksWork(i)) { seekers++; this.findJob(i); if (this.pFirm[i] >= 0) jobs++ }
+          this.hUnit[h] = -1
+        }
+      }
+      const need = this.elsewhere(h) + .1 - .25 * Math.log(-Math.log(.001 + .998 * r.next())) - .14
+      if (jobs && jobs >= seekers - 1 && this.findHome(h, 55, need)) { this.c.arrived += this.hSize[h]; continue }
+      for (let i = this.hHead[h]; i >= 0; i = this.pNext[i]) if (this.pFirm[i] >= 0) this.fVac[this.pFirm[i]]++
+      this.dissolve(h, -1); this.outsideNet = before
+    }
+  }
+  /** well-being of the same household in an average city: standard wage, rent, commute and a decent choice of homes */
+  elsewhere(h: number) {
+    const size = this.hSize[h], want = 20 + 18 * size
+    let jobs = 0
+    for (let i = this.hHead[h]; i >= 0; i = this.pNext[i]) if (this.seeksWork(i)) jobs++
+    const inc = this.outsideIncome(h), area = Math.min(want * 1.25, inc * .35 / ELSE_RENT)
+    return Math.log((inc - area * ELSE_RENT - jobs * CAR * .5) / 1000) - .6 * Math.log(size) + .3 * this.hSpace[h] * Math.log(area / want) - .008 * ELSE_MIN * jobs + .125 * this.hGreen[h] + .16
+  }
+  meanWage() { let s = 0, n = 0; for (let f = 0; f < this.fTop; f++) if (this.fSector[f] >= 0) { s += this.fWage[f] * this.fL[f]; n += this.fL[f] } return s / Math.max(1, n) }
+
+  // ---------- a month of payments ----------
+  pay() {
+    const { policy: P, world, month, o } = this
+    const gross = f64(this.hTop), taxed = f64(this.hTop), fly = f64(this.hTop)
+    let tax = 0, support = 0
+    const labour = f64(this.fTop)
+    for (let i = 0; i < this.pTop; i++) {
+      const h = this.pHh[i]
+      if (h < 0) continue
+      const f = this.pFirm[i]
+      if (f >= 0) {
+        const w = this.fWage[f] * this.pSkill[i]
+        labour[f] += w; gross[h] += w * (1 - P.incomeTax - PENSION_RATE); tax += w * P.incomeTax; this.fromOutside(-w * PENSION_RATE)
+        if (this.pCar[i]) { fly[h] += CAR + P.carTax; this.fromOutside(-CAR); this.c.imports += CAR; tax += P.carTax }
+      } else if (this.pAge[i] >= 780) { gross[h] += PENSION; this.fromOutside(PENSION) }
+      else if (this.seeksWork(i)) { gross[h] += SUPPORT; support += SUPPORT }
+    }
+    // rents, upkeep, interest and land tax
+    const rentOf = f64(this.hTop), i12 = world.interest / 12
+    for (let p = 0; p < this.map.plots; p++) {
+      const own = this.plotOwner(p)
+      let inc = 0
+      for (let u = this.bFirst[p]; u >= 0; u = this.uNext[u]) {
+        const h = this.uHh[u], f = this.uFirm[u], a = CLASS_AREA[this.uCls[u]]
+        if (h >= 0) { inc += this.uRent[u]; rentOf[h] += this.uRent[u] } else if (f >= 0) { inc += this.uRent[u]; this.fCash[f] -= this.uRent[u]; this.fRent[f] = this.uRent[u] }
+        inc -= OPEX * a; this.pool += OPEX * a
+        if ((h >= 0 || f >= 0) && (u + month) % 12 === 0) {
+          const mk = this.marketRent(u), was = this.uRent[u]
+          this.uRent[u] += (mk - was) * .35
+          if (h >= 0 && this.uRent[u] > was * 1.05) this.hLook[h] = 1
+        }
+      }
+      const lt = this.bLand[p] * P.landTax / 12
+      inc -= lt; tax += lt
+      if (this.bDebt[p] > 0) { const back = Math.min(this.bDebt[p], this.bDebt[p] / 300 + 1); inc -= back + this.bDebt[p] * i12; this.fromOutside(-back - this.bDebt[p] * i12); this.bDebt[p] -= back }
+      this.bIncome[p] = inc
+      if (own >= 0) { this.hCash[own] += inc; taxed[own] += inc } else this.fromOutside(-inc)
+    }
+    // shopping: every household compares shops for each of four weekly baskets
+    const shops: number[] = []
+    for (let f = 0; f < this.fTop; f++) if (this.fSector[f] === SHOP && this.fUnit[f] >= 0) shops.push(f)
+    this.spendAt.fill(0)
+    const appeal = f32(this.fTop), left = f64(this.fTop), asked = f64(this.fTop), sold = f64(this.fTop)
+    for (const f of shops) { appeal[f] = -3.5 * Math.log(this.fPrice[f]); left[f] = this.shopCap(f, this.fL[f]) }
+    this.spent = 0
+    const first = this.hTop ? hash(o.seed, month, 63, 0) % this.hTop : 0
+    for (let q = 0; q < this.hTop; q++) {
+      const h = (q + first) % this.hTop
+      if (!this.hSize[h]) continue
+      const inc = gross[h] + taxed[h] + this.hDiv[h] - rentOf[h] - fly[h], buffer = 5 * (gross[h] + 500)
+      this.hCash[h] += gross[h] - rentOf[h] - fly[h]
+      this.hInc[h] = gross[h] + taxed[h] + this.hDiv[h]
+      const min = 260 * Math.sqrt(this.hSize[h])
+      const c = Math.max(min, inc * .93 + clamp((this.hCash[h] - buffer) / 30, -inc * .3, 6000))
+      const u = this.hUnit[h]
+      if (!shops.length || u < 0) continue
+      const n = this.node(u), r = new Rng(o.seed, this.hUid[h], month, 61)
+      this.spendAt[n] += c; this.c.decisions += BASKETS; this.c.options += BASKETS * 12
+      for (let b = 0; b < BASKETS; b++) {
+        const k = h * BASKETS + b
+        let best = -1e9, pick = -1, wish = -1, top = -1e9
+        const fav = this.hShop[k]
+        for (let j = 0; j < 12; j++) {
+          const f = j === 0 && fav >= 0 && this.fSector[fav] === SHOP && this.fUnit[fav] >= 0 ? fav : shops[r.int(shops.length)]
+          const x = appeal[f] - .05 * Math.min(this.walkMin(n, this.fNode[f]), this.carMin(n, this.fNode[f]) + 6)
+            + .5 * h01(this.hUid[h], this.fUid[f], 62, b)
+          if (x > top) { top = x; wish = f }
+          if (x > best && left[f] > 0) { best = x; pick = f }
+        }
+        // a full shop turns people away: it sees the demand, a rival gets the sale
+        asked[wish] += c / BASKETS / this.fPrice[wish]
+        if (pick < 0) continue
+        const units = Math.min(left[pick], c / BASKETS / this.fPrice[pick]), x = units * this.fPrice[pick]
+        this.hShop[k] = pick; left[pick] -= units; sold[pick] += units
+        this.hCash[h] -= x; this.fCash[pick] += x; this.spent += x
+      }
+    }
+    for (const f of shops) {
+      this.fDemand[f] = this.fDemand[f] ? this.fDemand[f] * .6 + asked[f] * .4 : asked[f]
+      this.fServed[f] = asked[f] ? Math.min(1, sold[f] / asked[f]) : 1
+    }
+    // builders share the work; firms settle up
+    let cap = 0
+    for (let f = 0; f < this.fTop; f++) if (this.fSector[f] === BUILD) cap += BUILD_K * this.fA[f] * Math.max(0, this.fL[f]) ** .7
+    const done = this.build(cap)
+    this.hDiv.fill(0)
+    for (let f = 0; f < this.fTop; f++) {
+      const s = this.fSector[f]
+      if (s < 0) continue
+      const L = Math.max(0, this.fL[f]), w = labour[f]
+      if (s === CITY) { this.cityCash -= w; continue }
+      let rev = 0
+      if (s === EXPORT) {
+        rev = EXPORT_K * this.fA[f] * world.exportPrice * (1 - .004 * this.gate[this.fNode[f]]) * L ** .7
+        this.fCash[f] += rev - EQUIP * L; this.fromOutside(rev - EQUIP * L); this.c.exports += rev; this.c.imports += EQUIP * L; rev -= EQUIP * L
+      } else if (s === SHOP) {
+        const q = sold[f]
+        rev = q * (this.fPrice[f] - IMPORT); this.fCash[f] -= q * IMPORT; this.fromOutside(-q * IMPORT); this.c.imports += q * IMPORT
+      } else {
+        rev = cap ? done * BUILD_K * this.fA[f] * L ** .7 / cap : 0
+        const mat = rev * MATERIAL
+        this.fCash[f] += rev - mat; this.fromOutside(-mat); this.c.imports += mat; rev -= mat
+      }
+      this.fCash[f] -= w + FIXED[s]; this.fromOutside(-FIXED[s]); this.c.imports += FIXED[s]
+      const profit = rev - w - FIXED[s] - (this.fUnit[f] >= 0 ? this.fRent[f] : 0)
+      this.fProfit[f] += (profit - this.fProfit[f]) * .15
+      if (this.fUnit[f] >= 0 && month - this.fBorn[f] > 12) this.fBad[f] = this.fProfit[f] < -200 ? this.fBad[f] + 1 : 0
+      const keep = 3 * (w + this.fRent[f]), own = this.firmOwner(f)
+      if (this.fCash[f] > keep && month > 6) {
+        const d = (this.fCash[f] - keep) * .25
+        this.fCash[f] -= d
+        if (own >= 0) { const t = d * P.incomeTax; tax += t; this.hCash[own] += d - t; this.hDiv[own] += d - t } else this.fromOutside(-d)
+      }
+      if (month > 12 && (this.fCash[f] < -keep || this.fBad[f] > 12)) this.closeFirm(f)
+    }
+    // the city's books
+    const streets = Math.max(0, this.cityIncome * P.streets)
+    this.pool += streets
+    const owed = Math.min(0, this.cityCash) * i12
+    this.fromOutside(owed)
+    this.cityCash += tax - support - streets + owed
+    this.cityIncome += (tax - this.cityIncome) * (month < 2 ? 1 : .1)
+    const reserve = this.cityCash / Math.max(1, this.cityIncome)
+    this.cityStaffShare = clamp(1 - P.streets - support / Math.max(1, this.cityIncome) + clamp((reserve - 2) * .02, -.25, .1), .1, .95)
+    let staff = 0, pop = 0
+    for (let f = 0; f < this.fTop; f++) if (this.fSector[f] === CITY) staff += this.fL[f]
+    for (let h = 0; h < this.hTop; h++) pop += this.hSize[h]
+    {
+      this.service += (clamp(staff / pop / .055, .2, 3) - this.service) * .1
+      this.quality += (clamp(streets / pop / 48, 0, 2) - this.quality) * .03
+    }
+    // people deep in debt are written off by outside banks and leave
+    for (let h = 0; h < this.hTop; h++) if (this.hSize[h] && this.hCash[h] < -3 * (gross[h] + 1500) && month > 24) { this.c.left += this.hSize[h]; this.dissolve(h, -1) }
+  }
+  spent = 0
+
+  // ---------- land and construction ----------
+  /** monthly building work in base prices; returns money earned by builders */
+  build(cap: number) {
+    let left = cap * this.buildPrice, total = 0, wanted = this.pool
+    for (const p of this.projects) wanted += p.escrow
+    this.backlog += (Math.min(24, wanted / Math.max(1, left)) - this.backlog) * .3
+    const upkeep = Math.min(this.pool, left * .7)
+    this.pool -= upkeep; left -= upkeep; total += upkeep
+    for (const p of this.projects) {
+      if (left <= 0) break
+      const x = Math.min(p.escrow, p.cost / 9, left)
+      p.escrow -= x; left -= x; total += x
+    }
+    this.projects = this.projects.filter(p => {
+      if (p.escrow > 1) return true
+      this.pool += p.escrow
+      this.bBusy[p.plot] = 0; this.erect(p.plot, p.cls, p.units, p.floors, p.cover, this.month); this.classPipe[p.cls] -= p.units
+      return false
+    })
+    this.buildPrice = clamp(this.buildPrice * (1 + .012 * clamp(this.backlog / 6 - 1, -1, 1)), .5, 3)
+    return total
+  }
+
+  land() {
+    const { map: m, month, o, policy: P, world } = this, yieldNeed = Math.max(.02, world.interest + RISK) + P.landTax * 0
+    const kind = (c: number) => c < RES ? [0, RES] : [RES, CLASSES]
+    // expected occupancy, counting what is empty or already being built: same size, and the whole market
+    const occupancy = (c: number) => {
+      const [a, b] = kind(c)
+      let s = 1, e = 0
+      for (let k = a; k < b; k++) { s += this.classStock[k] * CLASS_AREA[k]; e += (this.classVac[k] + this.classPipe[k]) * CLASS_AREA[k] }
+      const v = .5 * (this.classVac[c] + this.classPipe[c]) / Math.max(1, this.classStock[c]) + .5 * e / s
+      return clamp(1.02 - 2.2 * Math.max(0, v - .03), .2, 1)
+    }
+    const occ = Array.from({ length: CLASSES }, (_, c) => occupancy(c))
+    for (let p = (12 - month % 12) % 12; p < m.plots; p += 12) {
+      if (this.bBusy[p]) continue
+      this.c.decisions++
+      const n = m.pnode[p], A = m.area[p], own = this.plotOwner(p), r = new Rng(o.seed, p, month, 71)
+      let best = -1e12, bc = 0, bu = 0, bf = 0, bv = 0, cost = 0
+      for (let c = 0; c < CLASSES; c++) {
+        if (c >= RES && !this.allowedCom(n)) continue
+        const area = CLASS_AREA[c], base = (c < RES ? this.rentRes : this.rentCom)[n] * this.classFactor[c] * occ[c]
+        for (const f of TRY_FLOORS) {
+          if (f > P.maxFloors) break
+          for (const cov of TRY_COVER) {
+            if (cov > P.maxCoverage + 1e-6) break
+            const units = A * cov * f * .85 / area | 0
+            this.c.options++
+            if (units < 1 || units > 90) continue
+            const net = units * area, k = net / .85 * BUILD_COST * (1 + .035 * (f - 1) ** 1.3) * this.buildPrice
+            const bonus = 1 + (c < RES ? .25 * (.55 - cov) + (units < 3 ? .06 : 0) : 0)
+            const v = 12 * (base * bonus - OPEX) * net / yieldNeed - k
+            if (v > best) { best = v; bc = c; bu = units; bf = f; bv = cov; cost = k }
+          }
+        }
+      }
+      const luck = .85 + .3 * h01(o.seed, p, month, 72)
+      let old = 0
+      if (this.bCls[p] >= 0) { for (let u = this.bFirst[p]; u >= 0; u = this.uNext[u]) old += Math.max(0, this.marketRent(u) - OPEX * CLASS_AREA[this.uCls[u]]) * 12 / yieldNeed; old += this.bUnits[p] * CLASS_AREA[this.bCls[p]] * 250 }
+      // land is worth what the best permitted building could earn on it, less the tax on holding it
+      const worth = Math.max(A * 20, best) * yieldNeed / (yieldNeed + P.landTax)
+      this.bLand[p] += (worth - this.bLand[p]) * .4
+      if (best * luck > cost * .08 && best * luck > old * 1.1) {
+        const equity = cost * .3
+        let ok = true
+        if (own >= 0) {
+          if (this.hCash[own] < equity) { ok = false; if (r.next() < .5) { this.sell(p, own, r); ok = this.plotOwner(p) < 0 } }
+          else this.hCash[own] -= equity
+        }
+        if (ok) {
+          const o2 = this.plotOwner(p)
+          this.fromOutside(o2 < 0 ? cost : cost - equity)
+          if (this.bCls[p] >= 0) this.demolish(p)
+          this.bDebt[p] += cost * .7; this.bBusy[p] = 1; this.classPipe[bc] += bu; this.c.started++
+          for (let c = 0; c < CLASSES; c++) occ[c] = occupancy(c)
+          this.projects.push({ plot: p, cls: bc, units: bu, floors: bf, cover: bv, cost, left: cost, escrow: cost })
+          continue
+        }
+      }
+      if (own >= 0 && (this.hCash[own] < -4000 || r.next() < .02)) this.sell(p, own, r)
+      else if (own < 0) this.offer(p, r)
+    }
+  }
+  worth(p: number) {
+    let v = 0
+    for (let u = this.bFirst[p]; u >= 0; u = this.uNext[u]) v += Math.max(0, this.marketRent(u) - OPEX * CLASS_AREA[this.uCls[u]]) * 12 / (this.world.interest + RISK)
+    return Math.max(this.bLand[p], v)
+  }
+  /** to an outside investor, at market value */
+  sell(p: number, h: number, _r: Rng) {
+    const v = this.worth(p) - this.bDebt[p]
+    this.hCash[h] += v; this.fromOutside(v); this.setOwner(p, -1)
+  }
+  /** outside owner offers to 8 random residents; the richest who can pay 30% buys */
+  offer(p: number, r: Rng) {
+    if (r.next() > .3) return
+    const v = this.worth(p)
+    let pick = -1, rich = v * .35 + 20000
+    for (let k = 0; k < 8; k++) { const h = r.int(this.hTop); if (this.hSize[h] && this.hCash[h] > rich) { rich = this.hCash[h]; pick = h } }
+    if (pick < 0) return
+    const debt = v * .7, paid = v - this.bDebt[p]
+    this.hCash[pick] += debt - v; this.fromOutside(debt - this.bDebt[p] - paid)
+    this.bDebt[p] = debt; this.setOwner(p, pick)
+  }
+
+  // ---------- one month ----------
+  step() {
+    const c = this.c
+    for (const k of Object.keys(c) as (keyof typeof c)[]) c[k] = 0
+    const run = (name: string, fn: () => void) => { const t = performance.now(); fn(); this.timing[name] = (this.timing[name] ?? 0) + performance.now() - t }
+    const net = this.outsideNet
+    if (this.month % 60 === 0) { this.slotOf.clear(); for (let p = 0; p < this.map.plots; p++) this.plotOwner(p); for (let f = 0; f < this.fTop; f++) this.firmOwner(f); this.heirs.clear() }
+    run('neighbourhood', () => this.fields())
+    run('family', () => this.demography())
+    run('traffic', () => this.traffics())
+    run('firms', () => this.firms())
+    run('jobs', () => this.jobs())
+    run('homes', () => this.housing())
+    run('money', () => this.pay())
+    run('building', () => this.land())
+    run('stats', () => this.record(net))
+    this.month++
+  }
+
+  record(net: number) {
+    const { map: m, c } = this
+    let pop = 0, hh = 0, out = 0, incs = 0, rents = 0, wb = 0, wbn = 0
+    for (let h = 0; h < this.hTop; h++) if (this.hSize[h]) {
+      pop += this.hSize[h]; hh++
+      if (this.hUnit[h] < 0) out++; else { incs += this.hInc[h]; rents += this.uRent[this.hUnit[h]]; wb += this.hU[h] - this.elsewhere(h); wbn++ }
+    }
+    let work = 0, car = 0, min = 0, seek = 0
+    for (let i = 0; i < this.pTop; i++) if (this.pHh[i] >= 0) { if (this.seeksWork(i)) seek++; if (this.pFirm[i] >= 0) { work++; car += this.pCar[i]; min += this.pMin[i] } }
+    const n = [0, 0, 0, 0], L = [0, 0, 0, 0]; let ps = 0, pd = 0
+    for (let f = 0; f < this.fTop; f++) { const s = this.fSector[f]; if (s < 0) continue; n[s]++; L[s] += this.fHeads[f]; if (s === SHOP) { ps += this.fPrice[f] * this.fDemand[f]; pd += this.fDemand[f] } }
+    let rs = 0, rn = 0, rc = 0, rcn = 0, re = 0, ren = 0, homes = 0, vac = 0, com = 0, cv = 0
+    for (let u = 0; u < this.uTop; u++) {
+      const p = this.uPlot[u]
+      if (p < 0) continue
+      const k = this.uCls[u], a = CLASS_AREA[k]
+      if (k >= RES) { com++; if (this.uFirm[u] < 0) cv++; continue }
+      homes++
+      if (this.uHh[u] < 0) { vac++; continue }
+      const x = this.uRent[u], d = this.centreDist[m.pnode[p]]
+      rs += x; rn += a
+      if (d < .35) { rc += x; rcn += a } else if (d > .75) { re += x; ren += a }
+    }
+    let land = 0, area = 0, lc = 0, lca = 0, le = 0, lea = 0, fl = 0, bn = 0, floor = 0
+    for (let p = 0; p < m.plots; p++) {
+      const d = this.centreDist[m.pnode[p]], a = m.area[p], v = this.bLand[p]
+      land += v; area += a
+      if (d < .35) { lc += v; lca += a } else if (d > .75) { le += v; lea += a }
+      if (this.bCls[p] >= 0) { fl += this.bFloors[p]; bn++; floor += this.bUnits[p] * CLASS_AREA[this.bCls[p]] }
+    }
+    this.history.push({
+      month: this.month, pop, households: hh, homeless: out, workers: work, unemployment: seek ? 1 - work / seek : 0, wage: this.meanWage(),
+      rent: rs / Math.max(1, rn), rentCentre: rc / Math.max(1, rcn), rentEdge: re / Math.max(1, ren), vacancy: vac / Math.max(1, homes), comVacancy: cv / Math.max(1, com), rentShare: rents / Math.max(1, incs),
+      land: land / area, landCentre: lc / Math.max(1, lca), landEdge: le / Math.max(1, lea), price: ps / Math.max(1, pd), buildPrice: this.buildPrice, homes, floorsAvg: fl / Math.max(1, bn), density: floor / area,
+      exportFirms: n[0], shops: n[1], builders: n[2], exportJobs: L[0], opened: c.opened, closed: c.closed, commute: min / Math.max(1, work), carShare: car / Math.max(1, work),
+      moves: c.moves, jobMoves: c.jobMoves, births: c.births, deaths: c.deaths, arrived: c.arrived, left: c.left, started: c.started,
+      cityCash: this.cityCash, cityIncome: this.cityIncome, exports: c.exports, imports: c.imports, netOutside: this.outsideNet - net, wellbeing: wb / Math.max(1, wbn), consumption: this.spent / Math.max(1, pop),
+      decisions: c.decisions, options: c.options, trips: c.trips, ledger: this.month % 12 === 0 ? this.money() - this.ledger0 : 0,
+    })
+  }
+
+  fingerprint() {
+    let x = 0
+    for (let h = 0; h < this.hTop; h++) x = hash(x, this.hUid[h], this.hUnit[h], Math.round(this.hCash[h] * 100) | 0)
+    for (let f = 0; f < this.fTop; f++) x = hash(x, this.fUid[f], this.fHeads[f], Math.round(this.fWage[f] * 1000) | 0)
+    return x.toString(16)
+  }
+}

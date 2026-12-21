@@ -1,0 +1,123 @@
+import type { CityMap } from './map.ts'
+
+const DAY = 90000
+
+/** Shortest-path tables plus a queueing simulation of every car trip. */
+export class Traffic {
+  m: CityMap
+  /** seconds from node a to node b, at [b * nodes + a] */
+  time: Float32Array
+  next: Int32Array
+  T: Float32Array
+  free: Float32Array
+  headway: Float32Array
+  sum: Float64Array
+  cnt: Float64Array
+  flow: Float32Array
+  last: Float64Array
+  head = new Int32Array(DAY)
+  nx = new Int32Array(0); at = new Int32Array(0); dest = new Int32Array(0)
+  trips = 0
+  events = 0
+  hk: Float64Array; hv: Int32Array; dist: Float64Array
+
+  constructor(m: CityMap) {
+    this.m = m
+    const { nodes: N, links: L } = m
+    this.time = new Float32Array(N * N); this.next = new Int32Array(N * N).fill(-1)
+    this.T = new Float32Array(L); this.free = new Float32Array(L); this.headway = new Float32Array(L)
+    this.sum = new Float64Array(L); this.cnt = new Float64Array(L); this.last = new Float64Array(L); this.flow = new Float32Array(L)
+    this.hk = new Float64Array(L + 4); this.hv = new Int32Array(L + 4); this.dist = new Float64Array(N)
+    this.setQuality(1)
+    this.T.set(this.free)
+    for (let d = 0; d < N; d++) this.route(d)
+  }
+
+  setQuality(q: number) {
+    const { m } = this
+    for (let e = 0; e < m.links; e++) {
+      this.free[e] = m.len[e] / (m.major[e] ? 11 : 6.5) / Math.min(1.1, .5 + .5 * q) + 4
+      this.headway[e] = (m.major[e] ? 1.6 : 3.6) / Math.min(1.25, .4 + .6 * q)
+    }
+  }
+
+  /** All shortest paths into node d. */
+  route(d: number) {
+    const { m, hk, hv, dist, T, next, time } = this, o = d * m.nodes
+    dist.fill(1e18); dist[d] = 0; hk[0] = 0; hv[0] = d
+    let n = 1
+    while (n) {
+      const kk = hk[0], v = hv[0]
+      if (--n) {
+        const a = hk[n], b = hv[n]
+        let i = 0
+        for (;;) {
+          let c = 2 * i + 1
+          if (c >= n) break
+          if (c + 1 < n && hk[c + 1] < hk[c]) c++
+          if (hk[c] >= a) break
+          hk[i] = hk[c]; hv[i] = hv[c]; i = c
+        }
+        hk[i] = a; hv[i] = b
+      }
+      if (kk > dist[v]) continue
+      for (let j = m.inStart[v]; j < m.inStart[v + 1]; j++) {
+        const e = m.inLink[j], u = m.from[e], w = kk + T[e]
+        if (w < dist[u]) {
+          dist[u] = w; next[o + u] = e
+          let i = n++
+          while (i) { const p = i - 1 >> 1; if (hk[p] <= w) break; hk[i] = hk[p]; hv[i] = hv[p]; i = p }
+          hk[i] = w; hv[i] = u
+        }
+      }
+    }
+    for (let u = 0; u < m.nodes; u++) time[o + u] = dist[u]
+  }
+
+  begin(max: number) {
+    if (this.nx.length < max) {
+      const n = max * 1.4 | 0
+      this.nx = new Int32Array(n); this.at = new Int32Array(n); this.dest = new Int32Array(n)
+    }
+    this.head.fill(-1); this.last.fill(0); this.trips = 0
+  }
+
+  add(a: number, b: number, t: number) {
+    if (a === b) return
+    const i = this.trips++
+    this.at[i] = a; this.dest[i] = b; this.nx[i] = this.head[t]; this.head[t] = i
+  }
+
+  run() {
+    const { head, nx, at, dest, next, free, last, headway, m, sum, cnt } = this, N = m.nodes
+    let ev = 0
+    for (let t = 0; t < DAY; t++) {
+      let c = head[t]
+      while (c >= 0) {
+        const after = nx[c]
+        if (at[c] !== dest[c]) {
+          const e = next[dest[c] * N + at[c]]
+          const x = Math.max(t + free[e], last[e] + headway[e])
+          last[e] = x; at[c] = m.to[e]; ev++
+          sum[e] += x - t; cnt[e]++
+          const b = Math.ceil(x)
+          if (b < DAY) { nx[c] = head[b]; head[b] = c }
+        }
+        c = after
+      }
+    }
+    this.events += ev
+  }
+
+  /** Drivers learn: expected times move a third of the way to what was observed this month. */
+  learn(month: number, days: number) {
+    const { m, sum, cnt, T, free, flow } = this
+    for (let e = 0; e < m.links; e++) {
+      const seen = cnt[e] ? sum[e] / cnt[e] : free[e]
+      T[e] += (seen - T[e]) * .33
+      flow[e] = cnt[e] / days
+    }
+    sum.fill(0); cnt.fill(0)
+    for (let d = month % 12; d < m.nodes; d += 12) this.route(d)
+  }
+}

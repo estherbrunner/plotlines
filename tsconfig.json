@@ -1,0 +1,7 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "ESNext", "moduleResolution": "bundler", "strict": true, "skipLibCheck": true, "types": ["node"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"], "rewriteRelativeImportExtensions": true, "erasableSyntaxOnly": true, "rootDir": "src", "outDir": "dist"
+  },
+  "include": ["src"]
+}

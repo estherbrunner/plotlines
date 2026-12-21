@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Plotlines market test</title>
+<meta name="claude:search" content="A 2D city economy simulation for Plotlines, a city planning game. Simulated people choose homes, jobs and shops while owners build on their plots. Change taxes and building rules, compare with a twin city, click a building to meet its residents, and measure the pace at 100,000 people. Looks like a planning map with yellow, red and blue plots beside line charts.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b1d24);--ink:light-dark(#16181d,#f1f2f5);--soft:light-dark(#565b66,#aeb4c0);--rule:light-dark(#d9d6cc,#3a3e49);--panel:light-dark(#ffd84d,#3a3212);--accent:light-dark(#b3124f,#ff5c93);--shop:light-dark(#00708f,#4cc9f0);--home:light-dark(#e9ab16,#ffd23f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--panel);padding:14px 20px;display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center}
+h1{font-size:32px;line-height:1.05;font-weight:800;margin:0 auto 0 0}
+h2{font-size:19px;line-height:1.2;margin:0 0 8px}
+#status{font-weight:600;font-variant-numeric:tabular-nums}
+button,select,input[type=number]{font:inherit;font-weight:600;color:var(--ink);background:var(--bg);border:1.5px solid var(--ink);border-radius:6px;min-height:44px;padding:4px 14px}
+button{cursor:pointer}button:disabled{opacity:.5}input[type=number]{width:88px}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);max-width:1500px;margin:auto}
+#stage{position:relative;height:min(76vh,860px);min-height:340px}
+#map{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+#zoom{position:absolute;right:12px;top:12px;display:grid;gap:6px}#zoom button{width:44px;padding:0;font-size:22px}
+.row{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:10px 20px}
+.row label{display:flex;gap:8px;align-items:center;min-height:44px}
+input[type=radio],input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent);flex:none;margin:0}
+#legend,#log,.note{color:var(--soft);font-size:14px;padding:0 20px;margin:0 0 12px}
+#legend i{display:inline-block;width:14px;height:14px;border-radius:3px;margin:0 3px 0 10px;vertical-align:-2px}
+.home{background:var(--home)}.firm{background:var(--accent)}.shop{background:var(--shop)}.site{background:#4cc38a}
+aside{padding:16px 20px;border-left:1px solid var(--rule);display:grid;gap:22px;align-content:start}
+#rules label,#world label{display:grid;grid-template-columns:1fr auto;gap:0 10px;margin-bottom:6px}
+#rules .check{display:flex;align-items:center;min-height:44px}
+output{font-weight:600}input[type=range]{grid-column:1/-1;width:100%;height:28px;accent-color:var(--accent);margin:0}
+#charts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px 28px;padding:20px;border-top:1px solid var(--rule);max-width:1500px;margin:auto}
+figure{margin:0}figcaption{display:flex;justify-content:space-between;font-size:15px}figcaption b{font-variant-numeric:tabular-nums}
+svg{width:100%;height:84px;display:block}path{fill:none;vector-effect:non-scaling-stroke}
+.mine{stroke:var(--accent);stroke-width:2.25}.twin{stroke:var(--soft);stroke-width:1.25}.mark{stroke:var(--home);stroke-width:2}
+#plot{max-height:420px;overflow-y:auto}#plot p{margin:0 0 10px;font-size:15px}dl{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;margin:0 0 12px;font-size:15px}dt{color:var(--soft)}dd{margin:0}
+#test{background:var(--panel);padding:24px 20px}#test>div{max-width:1460px;margin:auto;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center}#test p{margin:0;flex:1 1 320px}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}aside{border-left:0}#stage{height:min(100vw,60vh)}#charts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Plotlines market test</h1>
+  <span id="status">Loading…</span><span id="live"></span>
+  <button id="play">Pause</button>
+  <select id="speed" aria-label="Speed"><option value="1">1 month a second</option><option value="4" selected>4 months a second</option><option value="1000">As fast as it can</option></select>
+</header>
+<main>
+  <section>
+    <div id="stage"><canvas id="map" aria-label="Map of the city's plots"></canvas><div id="zoom"><button id="in" aria-label="Zoom in">+</button><button id="out" aria-label="Zoom out">−</button></div></div>
+    <div class="row" id="layers">
+      <label for="l-use"><input type="radio" name="layer" id="l-use" value="use" checked>Use</label>
+      <label for="l-rent"><input type="radio" name="layer" id="l-rent" value="rent">Rent</label>
+      <label for="l-land"><input type="radio" name="layer" id="l-land" value="land">Land value</label>
+      <label for="l-empty"><input type="radio" name="layer" id="l-empty" value="empty">Empty</label>
+    </div>
+    <p id="legend"></p>
+    <p class="note">Grey lines are car traffic. Drag to move the map.</p>
+  </section>
+  <aside>
+    <section id="plot"></section>
+    <section><h2>Your rules</h2><div id="rules"></div></section>
+    <section id="world"><h2>The outside world</h2>
+      <label for="w-export"><span>Export prices</span><output id="o-export"></output><input id="w-export" type="range" min="70" max="130" step="5" value="100"></label>
+      <label for="w-interest"><span>Interest rate</span><output id="o-interest"></output><input id="w-interest" type="range" min="0" max="10" step="0.5" value="3"></label>
+    </section>
+  </aside>
+</main>
+<div id="charts"></div>
+<p id="log"></p>
+<div class="row">
+  <label for="size">Starting size <select id="size"><option value="5000">5,000</option><option value="10000" selected>10,000</option><option value="25000">25,000</option><option value="50000">50,000</option><option value="100000">100,000</option></select></label>
+  <label for="seed">City number <input id="seed" type="number" min="1" max="99999" value="1"></label>
+  <label for="twin"><input id="twin" type="checkbox" checked>Run a twin city without your changes</label>
+  <button id="restart">Start again</button>
+</div>
+<section id="test"><div>
+  <button id="bench">Measure 100,000 people on this computer</button>
+  <p id="pace">Runs three simulated years, every person and building on its own, and reports how long a year takes. The city above pauses meanwhile.</p>
+</div></section>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
