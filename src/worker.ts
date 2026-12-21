@@ -80,7 +80,7 @@ self.onmessage = ({ data }: MessageEvent<ToWorker>) => {
       const { nx, ny, from, to, major, poly, size } = sim.map
       send({ type: 'map', nx, ny, from, to, major, poly, size })
     } else if (data.type === 'bench') {
-      const s = new Sim({ seed: 1, people: data.people, side: data.side, days: 7, samples: 40, rentSpeed: 1, carCost: 1 })
+      const s = new Sim({ seed: 1, people: data.people, side: data.side, days: 7, samples: 40, rentSpeed: 1, wageSpeed: 1, carCost: 1 })
       // the first year is untypical: everyone looks for a home at once
       for (let m = 0; m < 12; m++) { s.step(); send({ type: 'bench', done: m + 1, total: data.months + 12, ms: 0, pop: 0, decisions: 0 }) }
       let ms = 0, d = 0

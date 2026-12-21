@@ -49,7 +49,7 @@ for (const id of ['rules', 'world']) { $(id).addEventListener('input', showRules
 const start = () => {
   const id = ++run, people = +$<HTMLSelectElement>('size').value, seed = +$<HTMLInputElement>('seed').value || 1
   mine?.w.terminate(); twin?.w.terminate()
-  const options = { seed, people, side: SIDES[people], days: 7 as const, samples: 40, rentSpeed: 1, carCost: 1 }
+  const options = { seed, people, side: SIDES[people], days: 7 as const, samples: 40, rentSpeed: 1, wageSpeed: 1, carCost: 1 }
   marks = []; view = undefined; map = undefined; picked = -1; zoom = 1; panX = panY = 0; showPlot(null)
   startPolicy = policy()
   $('status').textContent = 'Founding the city…'

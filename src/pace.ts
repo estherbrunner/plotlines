@@ -1,7 +1,7 @@
 import { Sim } from './sim.ts'
 const [people, side, days, months] = process.argv.slice(2).map(Number)
 const t0 = performance.now()
-const s = new Sim({ seed: 1, people, side, days: days as 7, samples: 40, rentSpeed: 1, carCost: +(process.argv[6] ?? 1) })
+const s = new Sim({ seed: 1, people, side, days: days as 7, samples: 40, rentSpeed: 1, wageSpeed: 1, carCost: +(process.argv[6] ?? 1) })
 const t1 = performance.now()
 for (let m = 0; m < 14; m++) s.step()
 s.timing = {}; s.traffic.events = 0

@@ -18,11 +18,11 @@ export const variants: Record<string, { o?: Partial<Options>; events?: Event[] }
   exportcrash: { events: [[20, always, s => { s.world.exportPrice = .85 }]] },
   ratehike: { events: [[20, 23, (s, on) => { s.world.interest = on ? .07 : .03 }]] },
   slowrents: { o: { rentSpeed: .5 } }, fastrents: { o: { rentSpeed: 2 } },
-  look10: { o: { samples: 10 } }, look160: { o: { samples: 160 } }, days3: { o: { days: 3 } },
+  look10: { o: { samples: 10 } }, look160: { o: { samples: 160 } }, fastwages: { o: { wageSpeed: 3 } }, days3: { o: { days: 3 } },
   drivers: { o: { carCost: 0 } }, driverstax: { o: { carCost: 0 } },
 }
 const [name, ...rest] = process.argv.slice(2), [seed, people, side, years] = rest.map(Number)
-const v = variants[name], s = new Sim({ seed, people, side, days: 7, samples: 40, rentSpeed: 1, carCost: 1, ...v.o })
+const v = variants[name], s = new Sim({ seed, people, side, days: 7, samples: 40, rentSpeed: 1, wageSpeed: 1, carCost: 1, ...v.o })
 const rows: Partial<Stats>[] = [], t = performance.now()
 const flows = new Set(['opened', 'closed', 'moves', 'jobMoves', 'births', 'deaths', 'arrived', 'left', 'started', 'exports', 'imports', 'netOutside', 'decisions', 'options', 'trips'])
 let error = ''

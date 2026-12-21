@@ -12,7 +12,7 @@ export interface Policy {
   carTax: number
 }
 export interface World { exportPrice: number; interest: number }
-export interface Options { seed: number; people: number; side: number; days: 3 | 7; samples: number; rentSpeed: number
+export interface Options { seed: number; people: number; side: number; days: 3 | 7; samples: number; rentSpeed: number; wageSpeed: number
   /** 1: people weigh what a car costs; 0: they drive whenever it is faster */
   carCost: number }
 
@@ -88,7 +88,7 @@ export class Sim {
     this.o = o
     const m = this.map = makeMap(o.seed, o.side), N = m.nodes, B = m.plots
     this.traffic = new Traffic(m)
-    const P = this.pCap = o.people * 3 + 3000, H = this.hCap = P, U = this.uCap = P + 4000, F = this.fCap = o.people * .4 + 500 | 0
+    const P = this.pCap = o.people * 3 + 60000, H = this.hCap = P, U = this.uCap = P + 4000, F = this.fCap = o.people * .4 + 12000 | 0
     this.pUid = i32(P); this.pAge = new Int16Array(P); this.pHh = i32(P).fill(-1); this.pFirm = i32(P).fill(-1); this.pSkill = f32(P); this.pNext = i32(P).fill(-1)
     this.pCommute = f32(P); this.pTasteCar = f32(P); this.pCar = new Uint8Array(P); this.pMin = f32(P)
     this.hUid = i32(H); this.hHead = i32(H).fill(-1); this.hSize = new Int16Array(H); this.hUnit = i32(H).fill(-1); this.hCash = f64(H); this.hInc = f32(H)
@@ -587,8 +587,8 @@ export class Sim {
       // every firm has better and worse years
       if (s !== CITY) this.fA[f] = Math.exp(Math.log(this.fA[f]) * .99 + .017 * new Rng(this.o.seed, this.fUid[f], month, 33).normal())
       // unfilled jobs push pay up, a queue of applicants lets it drift down
-      if (this.fPosted[f] > 0 && this.fVac[f] > this.fPosted[f] * .5) this.fWage[f] = w * (1 + .012 * this.fVac[f] / this.fPosted[f])
-      else if (spare > .035) this.fWage[f] = w * (1 - Math.min(.006, (spare - .035) * .12))
+      if (this.fPosted[f] > 0 && this.fVac[f] > this.fPosted[f] * .5) this.fWage[f] = w * (1 + .012 * this.o.wageSpeed * this.fVac[f] / this.fPosted[f])
+      else if (spare > .035) this.fWage[f] = w * (1 - Math.min(.006, (spare - .035) * .12) * this.o.wageSpeed)
       if (s === CITY) continue
       if (this.fUnit[f] < 0 || (this.fUid[f] + month) % 12 === 0) this.findPremises(f)
       if (this.fUnit[f] < 0) { this.fTarget[f] = 0; if (++this.fNoRoom[f] > 4) this.closeFirm(f); continue }
