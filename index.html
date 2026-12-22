@@ -27,7 +27,7 @@ main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);max-width:
 input[type=radio],input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent);flex:none;margin:0}
 #legend,#log,.note{color:var(--soft);font-size:14px;padding:0 20px;margin:0 0 12px}
 #legend i{display:inline-block;width:14px;height:14px;border-radius:3px;margin:0 3px 0 10px;vertical-align:-2px}
-.home{background:var(--home)}.firm{background:var(--accent)}.shop{background:var(--shop)}.site{background:#4cc38a}.civic{background:light-dark(#2b303b,#e8eaf0)}.good{background:var(--shop)}.bad{background:light-dark(#c2410c,#ff8a4c)}
+.home{background:var(--home)}.firm{background:var(--accent)}.shop{background:var(--shop)}.site{background:#4cc38a}.civic{background:light-dark(#2b303b,#e8eaf0)}.lab{background:light-dark(#5b1fa8,#c9a2ff)}.good{background:var(--shop)}.bad{background:light-dark(#c2410c,#ff8a4c)}
 aside{padding:16px 20px;border-left:1px solid var(--rule);display:grid;gap:22px;align-content:start}
 #rules label,#spending label,#public label,#world label{display:grid;grid-template-columns:1fr auto;gap:0 10px;margin-bottom:6px}
 #rules .check,#land .check{gap:8px;display:flex;align-items:center;min-height:44px}
@@ -39,7 +39,7 @@ svg{width:100%;height:84px;display:block}path{fill:none;vector-effect:non-scalin
 .mine{stroke:var(--accent);stroke-width:2.25}.twin{stroke:var(--soft);stroke-width:1.25}.mark{stroke:var(--home);stroke-width:2}
 #wishes select{width:100%}#proposals{margin-top:10px}#proposals p{margin:0 0 8px;font-size:15px}#proposals button{width:100%;margin-bottom:4px}h3{font-size:16px;margin:0}article{border-top:1px solid var(--rule);padding:10px 0}
 table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}th{text-align:left;font-weight:400}td,th+th{text-align:right}thead th{color:var(--soft)}td,th{padding:3px 0}
-#offer{margin:0 0 10px}#land button{width:100%}#plot{max-height:420px;overflow-y:auto}#plot p{margin:0 0 10px;font-size:15px}dl{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;margin:0 0 12px;font-size:15px}dt{color:var(--soft)}dd{margin:0}
+#funded{margin:0 0 8px;font-weight:600}#funded:empty{display:none}#offer{margin:0 0 10px}#land button{width:100%}#plot{max-height:420px;overflow-y:auto}#plot p{margin:0 0 10px;font-size:15px}dl{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;margin:0 0 12px;font-size:15px}dt{color:var(--soft)}dd{margin:0}
 #test{background:var(--panel);padding:24px 20px}#test>div{max-width:1460px;margin:auto;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center}#test p{margin:0;flex:1 1 320px}
 @media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}aside{border-left:0}#stage{height:min(100vw,60vh)}#charts{grid-template-columns:repeat(2,minmax(0,1fr))}#more{grid-template-columns:minmax(0,1fr)}}
 </style>
@@ -64,11 +64,11 @@ table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:ta
       <select id="kind" aria-label="Which service"></select>
     </div>
     <p id="legend"></p>
-    <p class="note">Grey lines are car traffic. Letters mark public buildings: police, fire, school, hospital, water and electricity. Green land around the city is for sale: click a tile to buy it. Drag to move the map.</p>
+    <p class="note">Grey lines are car traffic. Letters mark public buildings: police, fire, school, hospital, water, electricity, garbage and drains. Green land around the city is for sale: click a tile to buy it. The years say how soon it should pay for itself. Drag to move the map.</p>
     <div id="charts"></div>
     <p id="log"></p>
     <div id="more">
-    <section><h2>Public services</h2><div id="public"></div></section>
+    <section><h2>Public services</h2><p id="funded"></p><div id="public"></div></section>
     <section><h2>Jobs by trade</h2><table><thead><tr><th scope="col">Trade</th><th scope="col">Pay</th><th scope="col">Open jobs</th></tr></thead><tbody id="trades"></tbody></table></section>
     </div>
   </section>

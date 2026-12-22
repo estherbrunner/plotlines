@@ -18,12 +18,14 @@ let zoom = 1, panX = 0, panY = 0
 const num = (x: number) => Math.round(x).toLocaleString('en-GB')
 const million = (x: number) => `${x < 0 ? '−' : ''}${(Math.abs(x) / 1e6).toFixed(Math.abs(x) < 1e7 ? 1 : 0)} m`
 
+const SERVICE = { police: 'Police', fire: 'Firefighters', school: 'Schools', hospital: 'Hospitals', water: 'Water', power: 'Power', waste: 'Waste', sewage: 'Sewage' }
+
 // ---------- rules ----------
 const rules: { id: keyof Policy; group: 'rules' | 'spending' | 'public'; label: string; min: number; max: number; step: number; start: number; show: (v: number) => string }[] = [
   { id: 'maxFloors', group: 'rules', label: 'Height limit', min: 1, max: 12, step: 1, start: 8, show: v => `${v} floors` },
   { id: 'maxCoverage', group: 'rules', label: 'Plot coverage', min: 20, max: 70, step: 5, start: 55, show: v => `${v}%` },
   { id: 'landTax', group: 'rules', label: 'Land tax', min: 0, max: 8, step: .5, start: 1, show: v => `${v}% a year` },
-  { id: 'incomeTax', group: 'rules', label: 'Income tax', min: 5, max: 40, step: 1, start: 14, show: v => `${v}%` },
+  { id: 'incomeTax', group: 'rules', label: 'Income tax', min: 5, max: 40, step: 1, start: 18, show: v => `${v}%` },
   { id: 'streets', group: 'spending', label: 'Street budget', min: 0, max: 30, step: 1, start: 15, show: v => `${v}% of taxes` },
   { id: 'carTax', group: 'rules', label: 'Commuting by car', min: 0, max: 600, step: 20, start: 0, show: v => v ? `+${v} a month` : 'no charge' },
   { id: 'services', group: 'spending', label: 'Administration', min: 50, max: 200, step: 10, start: 100, show: v => `${v}% of usual staff` },
@@ -32,7 +34,7 @@ const rules: { id: keyof Policy; group: 'rules' | 'spending' | 'public'; label: 
   { id: 'retire', group: 'spending', label: 'Retirement age', min: 58, max: 72, step: 1, start: 65, show: v => `${v}` },
   { id: 'childcare', group: 'spending', label: 'Share of childcare fees paid', min: 0, max: 100, step: 10, start: 0, show: v => v ? `${v}%` : 'nothing' },
   { id: 'retrain', group: 'spending', label: 'Share of retraining paid for people without work', min: 0, max: 100, step: 10, start: 0, show: v => v ? `${v}%` : 'nothing' },
-  ...KINDS.map(k => ({ id: k.id, group: 'public' as const, label: { police: 'Police', fire: 'Firefighters', school: 'Schools', hospital: 'Hospitals', water: 'Water', power: 'Power' }[k.id], min: 30, max: 150, step: 10, start: 100, show: (v: number) => `${v}% of usual staff` })),
+  ...KINDS.map(k => ({ id: k.id, group: 'public' as const, label: SERVICE[k.id], min: 30, max: 150, step: 10, start: 100, show: (v: number) => `${v}% of usual staff` })),
   { id: 'works', group: 'spending', label: 'Extra street works in a slump', min: 0, max: 200, step: 25, start: 0, show: v => v ? `${v}% of lost jobs above 4%` : 'none' },
 ]
 const percent = new Set(['maxCoverage', 'landTax', 'incomeTax', 'streets', 'services', 'works', 'childcare', 'retrain', ...KINDS.map(k => k.id as string)])
@@ -166,9 +168,10 @@ const mixHex = (a: string, b: string, t: number) => {
   const h = (s: string, i: number) => parseInt(s.slice(1 + i * 2, 3 + i * 2), 16)
   return `rgb(${[0, 1, 2].map(i => Math.round(h(a, i) + (h(b, i) - h(a, i)) * t)).join()})`
 }
+const payback = (y: number) => y === Infinity ? 'not paying off yet' : y > 99 ? 'over 99 years' : `${Math.max(1, Math.round(y))} years`
 const shades = (a: string, b: string) => Array.from({ length: 24 }, (_, i) => mixHex(a, b, i / 23))
 const legend: Record<string, string> = {
-  use: 'Darker means taller. <i class="home"></i> homes <i class="firm"></i> workplaces <i class="shop"></i> with a shop or restaurant <i class="civic"></i> public <i class="site"></i> building site',
+  use: 'Darker means taller. <i class="home"></i> homes <i class="firm"></i> workplaces <i class="shop"></i> with a shop or restaurant <i class="lab"></i> research <i class="civic"></i> public <i class="site"></i> building site',
   rent: 'Rent per m²: pale is 5, strong is 35 or more a month', land: 'Land value per m²: pale is 20, strong is 1,500 or more', services: 'Quality of public services: strong is full quality, pale is out of reach. Letters mark facilities.', around: '<i class="good"></i> good neighbours such as a school <i class="bad"></i> traffic noise, sirens and fumes', empty: 'Share of homes or premises standing empty: strong is all',
 }
 const draw = () => {
@@ -213,7 +216,7 @@ const draw = () => {
       else if (layer === 'services') c = strong[step(service(p))]
       else if (layer === 'around') c = view.around[p] > 0 ? good[step(view.around[p] / .06)] : bad[step(-view.around[p] / .3)]
       else if (u >= 0) {
-        if (layer === 'use') c = (u === 10 ? shops : u < 4 ? homes : firms)[step((view.floors[p] - 1) / 7)]
+        if (layer === 'use') c = (u === 10 ? shops : u === 11 ? strong : u < 4 ? homes : firms)[step((view.floors[p] - 1) / 7)]
         else c = strong[step(layer === 'rent' ? (view.rent[p] - 5) / 30 : view.empty[p])]
       }
     }
@@ -223,7 +226,8 @@ const draw = () => {
     const afford = view.price[t] <= (mine?.rows.at(-1)?.cityCash ?? 0)
     ctx.strokeStyle = sale; ctx.lineWidth = (t === tile ? 4 : 1.5) / scale; ctx.setLineDash(t === tile || afford ? [] : [8 / scale, 6 / scale]); ctx.stroke(tilePaths[t])
     const size = Math.min(16 / scale, 130)
-    if (size * scale >= 11) { ctx.fillStyle = sale; ctx.font = `600 ${size}px Overpass, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(million(view.price[t]), tileMid[t][0], tileMid[t][1]) }
+    if (size * scale >= 11) { ctx.fillStyle = sale; ctx.font = `600 ${size}px Overpass, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(million(view.price[t]), tileMid[t][0], tileMid[t][1] - size * .6)
+      ctx.font = `400 ${size * .85}px Overpass, system-ui, sans-serif`; const pay = payback(view.years[t]); if (ctx.measureText(pay).width < map!.size / map!.tiles * .95) ctx.fillText(pay, tileMid[t][0], tileMid[t][1] + size * .6) }
   }
   ctx.setLineDash([])
   const badge = (list: number[], k: number, back: string, front: string) => {
@@ -232,7 +236,7 @@ const draw = () => {
     ctx.fillStyle = front; ctx.font = `800 ${11 / scale}px Overpass, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(LETTER[k], x, y + .5 / scale)
   }
   for (const f of city?.facilities ?? []) if (layer !== 'services' || kind < 0 || kind === f.kind) badge(f.plots, f.kind, f.ready ? civic : '#4cc38a', f.ready ? ground : '#10251a')
-  for (const q of city?.proposals ?? []) for (const s of [q.cheap, q.best]) if (s) {
+  for (const q of city?.proposals ?? []) for (const s of shown && q.sites.includes(shown) ? [shown] : [q.sites[q.pick]]) {
     ctx.strokeStyle = dark ? '#ff5c93' : '#b3124f'; ctx.lineWidth = (s === shown ? 5 : 2) / scale; for (const p of s.plots) ctx.stroke(paths[p])
     badge(s.plots, q.kind, dark ? '#ff5c93' : '#b3124f', dark ? '#1b1d24' : '#fff')
   }
@@ -284,47 +288,48 @@ const showPlot = (i: PlotInfo | null) => {
 }
 
 // ---------- proposals ----------
-const LETTER = ['P', 'F', 'S', 'H', 'W', 'E']
+const LETTER = ['P', 'F', 'S', 'H', 'W', 'E', 'G', 'D']
 const asking = () => !!city?.proposals.length && $<HTMLSelectElement>('r-wait').value === 'ask'
 let listed = ''
 const wishes = () => {
   const cash = mine?.rows.at(-1)?.cityCash ?? 0, list = city?.proposals ?? []
-  const key = list.map(p => `${p.id}${cash >= p.best.price}${!!p.cheap && cash >= p.cheap.price}`).join() + asking()
+  const key = list.map(p => p.id + p.sites.map(s => +(cash >= s.price)).join('')).join() + asking()
   // leave the buttons alone while nothing changed, or a click could miss them
   if (key === listed) return
   $('ask').hidden = !asking(); $('ask').textContent = list.length > 1 ? `Answer ${list.length} proposals` : 'Answer the proposal'
   listed = key
-  const option = (p: PublicInfo['proposals'][number], s: SiteInfo | null, choice: string, label: string) => s ? `<button data-id="${p.id}" data-choice="${choice}"${s.price > cash ? ' disabled' : ''}>${label}: ${million(s.price)}</button><p>Room for ${num(s.room)} people, about ${num(s.monthly)} a month to run.${s.price > cash ? ' Not enough in reserve.' : ''}</p>` : ''
-  $('proposals').innerHTML = list.length ? (asking() ? '<p>The city waits for your answer.</p>' : '') + list.map(p => `<article><h3>${LETTER[p.kind]} · ${KINDS[p.kind].name}</h3><p>${p.pop * 1.08 > p.cap ? `The city has ${num(p.pop)} people, and what it has is built for ${num(p.cap)}${p.pop < p.cap ? ', so it will soon be too small' : ''}.` : `${num(p.far)} people live too far from what there is, or it is too crowded.`}</p>${option(p, p.best, 'best', 'Build at the best site')}${option(p, p.cheap, 'cheap', 'Build a small one')}<button data-id="${p.id}" data-choice="later">Not for two years</button></article>`).join('') : '<p>No proposal at the moment.</p>'
+  const option = (p: PublicInfo['proposals'][number], s: SiteInfo, i: number) => `<button data-id="${p.id}" data-choice="${i}"${s.price > cash ? ' disabled' : ''}>${s.name}: ${million(s.price)}</button><p>${i === p.pick ? '<b>Recommended.</b> ' : ''}Room for ${num(s.room)}, about ${num(s.monthly / s.room * 1000)} a month to run per 1,000 people. ${s.effect > 0 ? `A good neighbour for the ${num(s.near)} people around it.` : `${s.effect < -.2 ? 'Strong' : s.effect < -.06 ? 'Some' : 'Little'} nuisance for the ${num(s.near)} people around it.`}${s.price > cash ? ' Not enough in reserve.' : ''}</p>`
+  $('proposals').innerHTML = list.length ? (asking() ? '<p>The city waits for your answer.</p>' : '') + list.map(p => `<article><h3>${LETTER[p.kind]} · ${SERVICE[KINDS[p.kind].id]}</h3><p>${p.pop * 1.08 > p.cap ? `The city has ${num(p.pop)} people, and what it has is built for ${num(p.cap)}${p.pop < p.cap ? ', so it will soon be too small' : ''}.` : `${num(p.far)} people live too far from what there is, or it is too crowded.`}</p>${p.sites.map((s, i) => option(p, s, i)).join('')}<button data-id="${p.id}" data-choice="later">Not for two years</button></article>`).join('') : '<p>No proposal at the moment.</p>'
 }
 const news = (c: PublicInfo) => {
   city = c; shown = undefined
   for (const n of c.news) marks.push(n)
   wishes()
   $('trades').innerHTML = c.trades.map(t => `<tr><th scope="row">${t.name[0].toUpperCase()}${t.name.slice(1)}</th><td>${num(t.pay)}</td><td>${num(t.open)}</td></tr>`).join('')
+  $('funded').textContent = c.funded < .98 ? `The budget pays for only ${Math.round(c.funded * 100)}% of the staff asked for here. Raise taxes, spend less elsewhere, or ask for less.` : ''
   const x = mine?.rows.at(-1)
   if (x) for (const k of KINDS) $(`o-${k.id}`).textContent = `${val(k.id)}% staff, ${Math.round(Math.min(1, x[k.id]) * 100)}% quality`
 }
 $('proposals').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button')
-  if (b && mine) { for (const o of $('proposals').querySelectorAll('button')) o.disabled = true; listed = ''; post(mine.w, { type: 'answer', id: +b.dataset.id!, choice: b.dataset.choice as 'best' }) }
+  if (b && mine) { for (const o of $('proposals').querySelectorAll('button')) o.disabled = true; listed = ''; post(mine.w, { type: 'answer', id: +b.dataset.id!, choice: b.dataset.choice === 'later' ? 'later' : +b.dataset.choice! }) }
 })
 for (const type of ['pointerover', 'focusin']) $('proposals').addEventListener(type, e => {
   const b = (e.target as HTMLElement).closest('button'), p = b && city?.proposals.find(x => x.id === +b.dataset.id!)
-  shown = p ? b.dataset.choice === 'best' ? p.best : b.dataset.choice === 'cheap' ? p.cheap ?? undefined : undefined : undefined; dirty = true
+  shown = p ? p.sites[+b.dataset.choice!] : undefined; dirty = true
 })
 $('r-wait').addEventListener('change', () => { listed = ''; wishes(); tick() })
-$('kind').innerHTML = '<option value="-1">Weakest of all six</option>' + KINDS.map((k, i) => `<option value="${i}">${k.name}</option>`).join('')
+$('kind').innerHTML = '<option value="-1">Weakest of all eight</option>' + KINDS.map((k, i) => `<option value="${i}">${SERVICE[k.id]}</option>`).join('')
 $('kind').onchange = () => { $<HTMLInputElement>('l-services').checked = true; layer = 'services'; dirty = true }
 
 // ---------- city purse and land ----------
 const budget = () => {
-  const x = mine?.rows.at(-1), best = view ? Math.min(...view.price) : Infinity
+  const x = mine?.rows.at(-1), top = view ? view.years.reduce((b, y, t) => view!.price[t] < Infinity && (b < 0 || y < view!.years[b]) ? t : b, -1) : -1
   if (!x || !view) return
-  const price = tile >= 0 ? view.price[tile] : best, yearly = x.cityNet * 12 / x.tiles
+  const t = tile >= 0 ? tile : top, price = t < 0 ? Infinity : view.price[t], years = t < 0 ? Infinity : view.years[t]
   $('purse').innerHTML = [['Reserve', million(x.cityCash)], ['Income a month', million(x.cityIncome)], ['Left over a month', million(x.cityNet)], ['Land', `${x.tiles} of ${view.open.length} tiles`]].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')
   $('offer').textContent = price === Infinity ? 'There is no more land to buy.'
-    : `${tile >= 0 ? 'This tile' : 'The next tile'} costs ${million(price)}. ${yearly > 0 ? `If it fills up like the rest of the city, it pays for itself in ${Math.max(1, Math.round(price / yearly))} years.` : 'The city spends more than it takes in, so new land would not pay for itself.'}`
+    : `${tile >= 0 ? 'This tile' : 'The most promising tile'} costs ${million(price)}. ${years < Infinity ? `Judging by land values and building next to it, it pays for itself in about ${num(Math.max(1, years))} years.` : 'The city spends more than it takes in, so new land would not pay for itself.'}`
   const b = $<HTMLButtonElement>('buy')
   b.disabled = tile < 0 || price > x.cityCash
   b.textContent = tile < 0 ? 'Pick a green tile on the map' : price > x.cityCash ? 'Not enough in reserve' : `Buy for ${million(price)}`
@@ -347,6 +352,9 @@ const series: { key: keyof Stats; label: string; show: (v: number) => string }[]
   { key: 'restaurants', label: 'Restaurants', show: num },
   { key: 'carePlaces', label: 'In childcare', show: v => `${Math.round(v * 100)}%` },
   { key: 'learning', label: 'Learning a trade', show: num },
+  { key: 'tech', label: 'Technology level', show: v => v.toFixed(2) },
+  { key: 'exportShare', label: 'Jobs in export firms', show: v => `${Math.round(v * 100)}%` },
+  { key: 'labs', label: 'Research firms', show: num },
   { key: 'exports', label: 'Exports per import', show: v => v.toFixed(2) },
 ]
 $('charts').innerHTML = series.map(s => `<figure><figcaption>${s.label}<b id="v-${s.key}"></b></figcaption><svg id="c-${s.key}" preserveAspectRatio="none" viewBox="0 0 300 70" role="img" aria-label="${s.label} over time"></svg></figure>`).join('')
