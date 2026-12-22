@@ -1,4 +1,5 @@
-import type { FromWorker, PlotInfo, ToWorker, View } from './worker.ts'
+import { KINDS } from './services.ts'
+import type { FromWorker, PlotInfo, PublicInfo, SiteInfo, ToWorker, View } from './worker.ts'
 import { defaultOptions, defaultPolicy, type Policy, type Stats, type World } from './sim.ts'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -10,7 +11,7 @@ const post = (w: Worker, m: ToWorker) => w.postMessage(m)
 type Mapping = Extract<FromWorker, { type: 'map' }>
 interface City { w: Worker; rows: Stats[]; busy: boolean; ms: number }
 let mine: City | undefined, twin: City | undefined
-let map: Mapping | undefined, view: View | undefined, playing = true, picked = -1, tile = -1, layer = 'use', run = 0
+let map: Mapping | undefined, view: View | undefined, city: PublicInfo | undefined, shown: SiteInfo | undefined, playing = true, picked = -1, tile = -1, layer = 'use', run = 0
 let paths: Path2D[] = [], marks: { month: number; text: string }[] = []
 let zoom = 1, panX = 0, panY = 0
 
@@ -18,25 +19,29 @@ const num = (x: number) => Math.round(x).toLocaleString('en-GB')
 const million = (x: number) => `${x < 0 ? '−' : ''}${(Math.abs(x) / 1e6).toFixed(Math.abs(x) < 1e7 ? 1 : 0)} m`
 
 // ---------- rules ----------
-const rules: { id: keyof Policy; group: 'rules' | 'spending'; label: string; min: number; max: number; step: number; start: number; show: (v: number) => string }[] = [
+const rules: { id: keyof Policy; group: 'rules' | 'spending' | 'public'; label: string; min: number; max: number; step: number; start: number; show: (v: number) => string }[] = [
   { id: 'maxFloors', group: 'rules', label: 'Height limit', min: 1, max: 12, step: 1, start: 8, show: v => `${v} floors` },
   { id: 'maxCoverage', group: 'rules', label: 'Plot coverage', min: 20, max: 70, step: 5, start: 55, show: v => `${v}%` },
   { id: 'landTax', group: 'rules', label: 'Land tax', min: 0, max: 8, step: .5, start: 1, show: v => `${v}% a year` },
-  { id: 'incomeTax', group: 'rules', label: 'Income tax', min: 5, max: 40, step: 1, start: 13, show: v => `${v}%` },
+  { id: 'incomeTax', group: 'rules', label: 'Income tax', min: 5, max: 40, step: 1, start: 14, show: v => `${v}%` },
   { id: 'streets', group: 'spending', label: 'Street budget', min: 0, max: 30, step: 1, start: 15, show: v => `${v}% of taxes` },
   { id: 'carTax', group: 'rules', label: 'Commuting by car', min: 0, max: 600, step: 20, start: 0, show: v => v ? `+${v} a month` : 'no charge' },
-  { id: 'services', group: 'spending', label: 'City services', min: 50, max: 200, step: 10, start: 100, show: v => `${v}% of usual staff` },
+  { id: 'services', group: 'spending', label: 'Administration', min: 50, max: 200, step: 10, start: 100, show: v => `${v}% of usual staff` },
   { id: 'support', group: 'spending', label: 'Unemployment support', min: 0, max: 3000, step: 100, start: 1300, show: v => `${num(v)} a month` },
   { id: 'pension', group: 'spending', label: 'Added to every pension', min: 0, max: 1500, step: 50, start: 0, show: v => v ? `${num(v)} a month` : 'nothing' },
   { id: 'retire', group: 'spending', label: 'Retirement age', min: 58, max: 72, step: 1, start: 65, show: v => `${v}` },
+  { id: 'childcare', group: 'spending', label: 'Share of childcare fees paid', min: 0, max: 100, step: 10, start: 0, show: v => v ? `${v}%` : 'nothing' },
+  { id: 'retrain', group: 'spending', label: 'Share of retraining paid for people without work', min: 0, max: 100, step: 10, start: 0, show: v => v ? `${v}%` : 'nothing' },
+  ...KINDS.map(k => ({ id: k.id, group: 'public' as const, label: { police: 'Police', fire: 'Firefighters', school: 'Schools', hospital: 'Hospitals', water: 'Water', power: 'Power' }[k.id], min: 30, max: 150, step: 10, start: 100, show: (v: number) => `${v}% of usual staff` })),
   { id: 'works', group: 'spending', label: 'Extra street works in a slump', min: 0, max: 200, step: 25, start: 0, show: v => v ? `${v}% of lost jobs above 4%` : 'none' },
 ]
-const percent = new Set(['maxCoverage', 'landTax', 'incomeTax', 'streets', 'services', 'works'])
+const percent = new Set(['maxCoverage', 'landTax', 'incomeTax', 'streets', 'services', 'works', 'childcare', 'retrain', ...KINDS.map(k => k.id as string)])
 const sliders = (g: string) => rules.filter(r => r.group === g).map(r => `<label for="r-${r.id}"><span>${r.label}</span><output id="o-${r.id}"></output><input id="r-${r.id}" type="range" min="${r.min}" max="${r.max}" step="${r.step}" value="${r.start}"></label>`).join('')
+$('public').innerHTML = sliders('public')
 $('spending').innerHTML = sliders('spending')
 $('rules').innerHTML = sliders('rules') + `<label class="check" for="r-zoning"><input id="r-zoning" type="checkbox"><span>Shops and firms only in the centre</span></label>`
 const val = (id: string) => +$<HTMLInputElement>(`r-${id}`).value
-const policy = (): Policy => ({ ...defaultPolicy(), ...Object.fromEntries(rules.map(r => [r.id, val(r.id) / (percent.has(r.id) ? 100 : 1)])), zoning: $<HTMLInputElement>('r-zoning').checked, expand: $<HTMLInputElement>('r-expand').checked ? 25 : 0 } as unknown as Policy)
+const policy = (): Policy => ({ ...defaultPolicy(), ...Object.fromEntries(rules.map(r => [r.id, val(r.id) / (percent.has(r.id) ? 100 : 1)])), zoning: $<HTMLInputElement>('r-zoning').checked, expand: $<HTMLInputElement>('r-expand').checked ? 25 : 0, wait: ({ ask: 0, year: 12, self: 6 } as Record<string, number>)[$<HTMLSelectElement>('r-wait').value] } as unknown as Policy)
 const world = (): World => ({ exportPrice: +$<HTMLInputElement>('w-export').value / 100, interest: +$<HTMLInputElement>('w-interest').value / 100 })
 const showRules = () => {
   for (const r of rules) $(`o-${r.id}`).textContent = r.show(val(r.id))
@@ -48,28 +53,29 @@ const applyRules = (e?: Event) => {
   if (!mine) return
   post(mine.w, { type: 'rules', policy: policy(), world: world() })
   // the twin feels the same world, but never your rules
-  if (twin) post(twin.w, { type: 'rules', policy: startPolicy, world: world() })
+  if (twin) post(twin.w, { type: 'rules', policy: { ...startPolicy, wait: 6 }, world: world() })
   const t = e?.target as HTMLElement | undefined
   if (e?.type === 'change' && t) marks.push({ month: month(), text: t.closest('label')?.innerText.replace(/\s+/g, ' ').trim() ?? '' })
 }
 let startPolicy = policy()
-for (const id of ['rules', 'spending', 'world', 'land']) { $(id).addEventListener('input', showRules); $(id).addEventListener('change', applyRules) }
+for (const id of ['rules', 'spending', 'public', 'world', 'land', 'wishes']) { $(id).addEventListener('input', showRules); $(id).addEventListener('change', applyRules) }
 
 // ---------- running ----------
 const start = () => {
   const id = ++run, people = +$<HTMLSelectElement>('size').value, seed = +$<HTMLInputElement>('seed').value || 1
   mine?.w.terminate(); twin?.w.terminate()
-  const options = { ...defaultOptions(), seed, people, side: REGION, tiles: START_TILES[people], purse: 3000 }
-  marks = []; view = undefined; map = undefined; picked = tile = -1; zoom = 1; panX = panY = 0; showPlot(null)
+  const options = { ...defaultOptions(), seed, people, side: REGION, tiles: START_TILES[people] }
+  marks = []; view = undefined; city = shown = undefined; wishes(); map = undefined; picked = tile = -1; zoom = 1; panX = panY = 0; showPlot(null)
   startPolicy = policy()
   $('status').textContent = 'Founding the city…'
   const make = (main: boolean): City => {
     const c: City = { w: spawn(), rows: [], busy: true, ms: 0 }
     c.w.onmessage = ({ data }: MessageEvent<FromWorker>) => {
       if (id !== run) return
-      if (data.type === 'map') { if (main) { map = data; outline() } c.busy = false; post(c.w, { type: 'rules', policy: startPolicy, world: world() }); tick() }
-      else if (data.type === 'state') { c.busy = false; c.ms = c.ms ? c.ms * .8 + data.ms * .2 : data.ms; c.rows.push(...data.stats); if (data.view && main) { view = data.view; budget() } if (main && picked >= 0) post(c.w, { type: 'plot', plot: picked }); dirty = true; tick() }
+      if (data.type === 'map') { if (main) { map = data; outline() } c.busy = false; post(c.w, { type: 'rules', policy: main ? startPolicy : { ...startPolicy, wait: 6 }, world: world() }); tick() }
+      else if (data.type === 'state') { c.busy = false; c.ms = c.ms ? c.ms * .8 + data.ms * .2 : data.ms; c.rows.push(...data.stats); if (data.view && main) { view = data.view; news(data.city!); budget() } if (main && picked >= 0) post(c.w, { type: 'plot', plot: picked }); dirty = true; tick() }
       else if (data.type === 'bought') { if (data.ok) { marks.push({ month: month(), text: 'Bought land' }); tile = -1 } view = data.view; budget(); dirty = true }
+      else if (data.type === 'answered') { view = data.view; news(data.city); budget(); dirty = true; tick() }
       else if (data.type === 'plot') { if (data.plot === picked) showPlot(data.lines) }
       else if (data.type === 'error') { playing = false; $('status').textContent = data.text; buttons() }
     }
@@ -81,12 +87,12 @@ const start = () => {
 }
 let last = 0, waiting = 0
 const tick = () => {
-  if (!playing || !mine || mine.busy || twin?.busy || waiting) return
+  if (!playing || asking() || !mine || mine.busy || twin?.busy || waiting) return
   const speed = +$<HTMLSelectElement>('speed').value, wait = last + 1000 / speed - performance.now()
   if (wait > 4) { waiting = window.setTimeout(() => { waiting = 0; tick() }, wait); return }
   last = performance.now()
   // redraw the map a few times a second even when months fly by
-  const n = speed > 100 ? Math.max(1, Math.min(12, Math.round(150 / Math.max(1, mine.ms)))) : 1
+  const n = speed > 100 && $<HTMLSelectElement>('r-wait').value !== 'ask' ? Math.max(1, Math.min(12, Math.round(150 / Math.max(1, mine.ms)))) : 1
   mine.busy = true; post(mine.w, { type: 'step', months: n, view: true })
   if (twin) { twin.busy = true; post(twin.w, { type: 'step', months: n, view: false }) }
 }
@@ -162,8 +168,8 @@ const mixHex = (a: string, b: string, t: number) => {
 }
 const shades = (a: string, b: string) => Array.from({ length: 24 }, (_, i) => mixHex(a, b, i / 23))
 const legend: Record<string, string> = {
-  use: 'Darker means taller. <i class="home"></i> homes <i class="firm"></i> workplaces <i class="shop"></i> with a shop <i class="site"></i> building site',
-  rent: 'Rent per m²: pale is 5, strong is 35 or more a month', land: 'Land value per m²: pale is 20, strong is 1,500 or more', empty: 'Share of homes or premises standing empty: strong is all',
+  use: 'Darker means taller. <i class="home"></i> homes <i class="firm"></i> workplaces <i class="shop"></i> with a shop or restaurant <i class="civic"></i> public <i class="site"></i> building site',
+  rent: 'Rent per m²: pale is 5, strong is 35 or more a month', land: 'Land value per m²: pale is 20, strong is 1,500 or more', services: 'Quality of public services: strong is full quality, pale is out of reach. Letters mark facilities.', around: '<i class="good"></i> good neighbours such as a school <i class="bad"></i> traffic noise, sirens and fumes', empty: 'Share of homes or premises standing empty: strong is all',
 }
 const draw = () => {
   requestAnimationFrame(draw)
@@ -191,14 +197,21 @@ const draw = () => {
   }
   const homes = shades(dark ? '#6b5a1d' : '#ffe58a', dark ? '#ffd23f' : '#d99100'), firms = shades(dark ? '#5c2340' : '#f5a3bf', dark ? '#ff5c93' : '#b3124f'), shops = shades(dark ? '#1f4a5e' : '#8fd6ea', dark ? '#4cc9f0' : '#00708f')
   const strong = shades(dark ? '#33313f' : '#f0ecf7', dark ? '#c9a2ff' : '#5b1fa8')
+  const civic = dark ? '#e8eaf0' : '#2b303b', good = shades(ground, dark ? '#4cc9f0' : '#00708f'), bad = shades(ground, dark ? '#ff8a4c' : '#c2410c')
+  const plots = paths.length, kind = +$<HTMLSelectElement>('kind').value
+  const service = (p: number) => { if (kind >= 0) return view!.cover[kind * plots + p]; let q = 1; for (let k = 0; k < KINDS.length; k++) q = Math.min(q, view!.cover[k * plots + p]); return q }
+  const owned = new Set(city?.facilities.flatMap(f => f.ready ? f.plots : []))
   const step = (x: number) => Math.max(0, Math.min(23, x * 23 | 0))
   for (let p = 0; p < paths.length; p++) {
     if (view && !view.open[ptile[p]]) continue
     let c = empty
     if (view) {
       const u = view.use[p]
-      if (view.busy[p]) c = dark ? '#3fae6a' : '#4cc38a'
+      if (owned.has(p)) c = civic
+      else if (view.busy[p]) c = dark ? '#3fae6a' : '#4cc38a'
       else if (layer === 'land') c = strong[step(Math.log(Math.max(20, view.land[p]) / 20) / Math.log(75))]
+      else if (layer === 'services') c = strong[step(service(p))]
+      else if (layer === 'around') c = view.around[p] > 0 ? good[step(view.around[p] / .06)] : bad[step(-view.around[p] / .3)]
       else if (u >= 0) {
         if (layer === 'use') c = (u === 10 ? shops : u < 4 ? homes : firms)[step((view.floors[p] - 1) / 7)]
         else c = strong[step(layer === 'rent' ? (view.rent[p] - 5) / 30 : view.empty[p])]
@@ -213,6 +226,16 @@ const draw = () => {
     if (size * scale >= 11) { ctx.fillStyle = sale; ctx.font = `600 ${size}px Overpass, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(million(view.price[t]), tileMid[t][0], tileMid[t][1]) }
   }
   ctx.setLineDash([])
+  const badge = (list: number[], k: number, back: string, front: string) => {
+    const o = list[0] * 8, x = (map!.poly[o] + map!.poly[o + 4]) / 2, y = (map!.poly[o + 1] + map!.poly[o + 5]) / 2, r = 9 / scale
+    ctx.fillStyle = back; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.strokeStyle = front; ctx.lineWidth = 1.5 / scale; ctx.stroke()
+    ctx.fillStyle = front; ctx.font = `800 ${11 / scale}px Overpass, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(LETTER[k], x, y + .5 / scale)
+  }
+  for (const f of city?.facilities ?? []) if (layer !== 'services' || kind < 0 || kind === f.kind) badge(f.plots, f.kind, f.ready ? civic : '#4cc38a', f.ready ? ground : '#10251a')
+  for (const q of city?.proposals ?? []) for (const s of [q.cheap, q.best]) if (s) {
+    ctx.strokeStyle = dark ? '#ff5c93' : '#b3124f'; ctx.lineWidth = (s === shown ? 5 : 2) / scale; for (const p of s.plots) ctx.stroke(paths[p])
+    badge(s.plots, q.kind, dark ? '#ff5c93' : '#b3124f', dark ? '#1b1d24' : '#fff')
+  }
   if (picked >= 0) { ctx.strokeStyle = dark ? '#fff' : '#111'; ctx.lineWidth = Math.max(3, 2.5 / scale); ctx.stroke(paths[picked]) }
   $('legend').innerHTML = legend[layer]
 }
@@ -260,6 +283,40 @@ const showPlot = (i: PlotInfo | null) => {
     : '<h2>Who lives here?</h2><p>Click a building to meet its residents or firms and see why they moved there.</p>'
 }
 
+// ---------- proposals ----------
+const LETTER = ['P', 'F', 'S', 'H', 'W', 'E']
+const asking = () => !!city?.proposals.length && $<HTMLSelectElement>('r-wait').value === 'ask'
+let listed = ''
+const wishes = () => {
+  const cash = mine?.rows.at(-1)?.cityCash ?? 0, list = city?.proposals ?? []
+  const key = list.map(p => `${p.id}${cash >= p.best.price}${!!p.cheap && cash >= p.cheap.price}`).join() + asking()
+  // leave the buttons alone while nothing changed, or a click could miss them
+  if (key === listed) return
+  $('ask').hidden = !asking(); $('ask').textContent = list.length > 1 ? `Answer ${list.length} proposals` : 'Answer the proposal'
+  listed = key
+  const option = (p: PublicInfo['proposals'][number], s: SiteInfo | null, choice: string, label: string) => s ? `<button data-id="${p.id}" data-choice="${choice}"${s.price > cash ? ' disabled' : ''}>${label}: ${million(s.price)}</button><p>Room for ${num(s.room)} people, about ${num(s.monthly)} a month to run.${s.price > cash ? ' Not enough in reserve.' : ''}</p>` : ''
+  $('proposals').innerHTML = list.length ? (asking() ? '<p>The city waits for your answer.</p>' : '') + list.map(p => `<article><h3>${LETTER[p.kind]} · ${KINDS[p.kind].name}</h3><p>${p.pop * 1.08 > p.cap ? `The city has ${num(p.pop)} people, and what it has is built for ${num(p.cap)}${p.pop < p.cap ? ', so it will soon be too small' : ''}.` : `${num(p.far)} people live too far from what there is, or it is too crowded.`}</p>${option(p, p.best, 'best', 'Build at the best site')}${option(p, p.cheap, 'cheap', 'Build a small one')}<button data-id="${p.id}" data-choice="later">Not for two years</button></article>`).join('') : '<p>No proposal at the moment.</p>'
+}
+const news = (c: PublicInfo) => {
+  city = c; shown = undefined
+  for (const n of c.news) marks.push(n)
+  wishes()
+  $('trades').innerHTML = c.trades.map(t => `<tr><th scope="row">${t.name[0].toUpperCase()}${t.name.slice(1)}</th><td>${num(t.pay)}</td><td>${num(t.open)}</td></tr>`).join('')
+  const x = mine?.rows.at(-1)
+  if (x) for (const k of KINDS) $(`o-${k.id}`).textContent = `${val(k.id)}% staff, ${Math.round(Math.min(1, x[k.id]) * 100)}% quality`
+}
+$('proposals').addEventListener('click', e => {
+  const b = (e.target as HTMLElement).closest('button')
+  if (b && mine) { for (const o of $('proposals').querySelectorAll('button')) o.disabled = true; listed = ''; post(mine.w, { type: 'answer', id: +b.dataset.id!, choice: b.dataset.choice as 'best' }) }
+})
+for (const type of ['pointerover', 'focusin']) $('proposals').addEventListener(type, e => {
+  const b = (e.target as HTMLElement).closest('button'), p = b && city?.proposals.find(x => x.id === +b.dataset.id!)
+  shown = p ? b.dataset.choice === 'best' ? p.best : b.dataset.choice === 'cheap' ? p.cheap ?? undefined : undefined : undefined; dirty = true
+})
+$('r-wait').addEventListener('change', () => { listed = ''; wishes(); tick() })
+$('kind').innerHTML = '<option value="-1">Weakest of all six</option>' + KINDS.map((k, i) => `<option value="${i}">${k.name}</option>`).join('')
+$('kind').onchange = () => { $<HTMLInputElement>('l-services').checked = true; layer = 'services'; dirty = true }
+
 // ---------- city purse and land ----------
 const budget = () => {
   const x = mine?.rows.at(-1), best = view ? Math.min(...view.price) : Infinity
@@ -283,10 +340,13 @@ const series: { key: keyof Stats; label: string; show: (v: number) => string }[]
   { key: 'wage', label: 'Monthly wage', show: v => Math.round(v).toLocaleString('en-GB') },
   { key: 'land', label: 'Land per m²', show: v => Math.round(v).toLocaleString('en-GB') },
   { key: 'wellbeing', label: 'Well-being', show: v => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)}` },
-  { key: 'tiles', label: 'Land tiles', show: v => `${Math.round(v)}` },
   { key: 'cityCash', label: 'City reserve', show: million },
-  { key: 'service', label: 'City services', show: v => `${Math.round(v * 100)}%` },
-  { key: 'fired', label: 'Dismissed', show: num },
+  { key: 'service', label: 'Public services', show: v => `${Math.round(Math.min(1, v) * 100)}%` },
+  { key: 'unserved', label: 'Left, no services', show: num },
+  { key: 'freeHours', label: 'Free hours a week', show: v => v.toFixed(1) },
+  { key: 'restaurants', label: 'Restaurants', show: num },
+  { key: 'carePlaces', label: 'In childcare', show: v => `${Math.round(v * 100)}%` },
+  { key: 'learning', label: 'Learning a trade', show: num },
   { key: 'exports', label: 'Exports per import', show: v => v.toFixed(2) },
 ]
 $('charts').innerHTML = series.map(s => `<figure><figcaption>${s.label}<b id="v-${s.key}"></b></figcaption><svg id="c-${s.key}" preserveAspectRatio="none" viewBox="0 0 300 70" role="img" aria-label="${s.label} over time"></svg></figure>`).join('')

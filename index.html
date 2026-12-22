@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Plotlines market test</title>
-<meta name="claude:search" content="A 2D city economy simulation for Plotlines, a city planning game. Simulated people choose homes, jobs and shops while owners build on their plots. Set taxes, building rules, unemployment support, pensions and city services, buy land tiles so the city can grow, compare with a twin city, click a building to meet its residents, and measure the pace at 100,000 people. Looks like a planning map with yellow, red and blue plots in green fields beside line charts.">
+<meta name="claude:search" content="A 2D city economy simulation for Plotlines, a city planning game. Simulated people choose homes, jobs and shops while owners build on their plots. Set taxes, building rules, unemployment support, pensions, childcare, retraining and public services, approve new schools or hospitals the city proposes, buy land tiles so the city can grow, compare with a twin city, click a building to meet its residents, and measure the pace at 100,000 people. Looks like a planning map with yellow, red and blue plots in green fields beside line charts.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
 <style>
@@ -14,7 +14,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,syste
 header{background:var(--panel);padding:14px 20px;display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center}
 h1{font-size:32px;line-height:1.05;font-weight:800;margin:0 auto 0 0}
 h2{font-size:19px;line-height:1.2;margin:0 0 8px}
-#status{font-weight:600;font-variant-numeric:tabular-nums}
+#ask{color:var(--ink);font-weight:600;padding:10px 0}#status{font-weight:600;font-variant-numeric:tabular-nums}
 button,select,input[type=number]{font:inherit;font-weight:600;color:var(--ink);background:var(--bg);border:1.5px solid var(--ink);border-radius:6px;min-height:44px;padding:4px 14px}
 button{cursor:pointer}button:disabled{opacity:.5}input[type=number]{width:88px}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
@@ -27,24 +27,27 @@ main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);max-width:
 input[type=radio],input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent);flex:none;margin:0}
 #legend,#log,.note{color:var(--soft);font-size:14px;padding:0 20px;margin:0 0 12px}
 #legend i{display:inline-block;width:14px;height:14px;border-radius:3px;margin:0 3px 0 10px;vertical-align:-2px}
-.home{background:var(--home)}.firm{background:var(--accent)}.shop{background:var(--shop)}.site{background:#4cc38a}
+.home{background:var(--home)}.firm{background:var(--accent)}.shop{background:var(--shop)}.site{background:#4cc38a}.civic{background:light-dark(#2b303b,#e8eaf0)}.good{background:var(--shop)}.bad{background:light-dark(#c2410c,#ff8a4c)}
 aside{padding:16px 20px;border-left:1px solid var(--rule);display:grid;gap:22px;align-content:start}
-#rules label,#spending label,#world label{display:grid;grid-template-columns:1fr auto;gap:0 10px;margin-bottom:6px}
+#rules label,#spending label,#public label,#world label{display:grid;grid-template-columns:1fr auto;gap:0 10px;margin-bottom:6px}
 #rules .check,#land .check{gap:8px;display:flex;align-items:center;min-height:44px}
 output{font-weight:600}input[type=range]{grid-column:1/-1;width:100%;height:28px;accent-color:var(--accent);margin:0}
 #charts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 28px;padding:20px;border-top:1px solid var(--rule)}
+#more{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 40px;padding:20px;border-top:1px solid var(--rule)}
 figure{margin:0}figcaption{display:flex;gap:8px;justify-content:space-between;font-size:15px}figcaption b{font-variant-numeric:tabular-nums}
 svg{width:100%;height:84px;display:block}path{fill:none;vector-effect:non-scaling-stroke}
 .mine{stroke:var(--accent);stroke-width:2.25}.twin{stroke:var(--soft);stroke-width:1.25}.mark{stroke:var(--home);stroke-width:2}
+#wishes select{width:100%}#proposals{margin-top:10px}#proposals p{margin:0 0 8px;font-size:15px}#proposals button{width:100%;margin-bottom:4px}h3{font-size:16px;margin:0}article{border-top:1px solid var(--rule);padding:10px 0}
+table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}th{text-align:left;font-weight:400}td,th+th{text-align:right}thead th{color:var(--soft)}td,th{padding:3px 0}
 #offer{margin:0 0 10px}#land button{width:100%}#plot{max-height:420px;overflow-y:auto}#plot p{margin:0 0 10px;font-size:15px}dl{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;margin:0 0 12px;font-size:15px}dt{color:var(--soft)}dd{margin:0}
 #test{background:var(--panel);padding:24px 20px}#test>div{max-width:1460px;margin:auto;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center}#test p{margin:0;flex:1 1 320px}
-@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}aside{border-left:0}#stage{height:min(100vw,60vh)}#charts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}aside{border-left:0}#stage{height:min(100vw,60vh)}#charts{grid-template-columns:repeat(2,minmax(0,1fr))}#more{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
 <header>
   <h1>Plotlines market test</h1>
-  <span id="status">Loading…</span><span id="live"></span>
+  <span id="status">Loading…</span><span id="live"></span><a id="ask" href="#wishes" hidden></a>
   <button id="play">Pause</button>
   <select id="speed" aria-label="Speed"><option value="1">1 month a second</option><option value="4" selected>4 months a second</option><option value="1000">As fast as it can</option></select>
 </header>
@@ -56,18 +59,28 @@ svg{width:100%;height:84px;display:block}path{fill:none;vector-effect:non-scalin
       <label for="l-rent"><input type="radio" name="layer" id="l-rent" value="rent">Rent</label>
       <label for="l-land"><input type="radio" name="layer" id="l-land" value="land">Land value</label>
       <label for="l-empty"><input type="radio" name="layer" id="l-empty" value="empty">Empty</label>
+      <label for="l-around"><input type="radio" name="layer" id="l-around" value="around">Surroundings</label>
+      <label for="l-services"><input type="radio" name="layer" id="l-services" value="services">Services</label>
+      <select id="kind" aria-label="Which service"></select>
     </div>
     <p id="legend"></p>
-    <p class="note">Grey lines are car traffic. Green land around the city is for sale: click a tile to buy it. Drag to move the map.</p>
+    <p class="note">Grey lines are car traffic. Letters mark public buildings: police, fire, school, hospital, water and electricity. Green land around the city is for sale: click a tile to buy it. Drag to move the map.</p>
     <div id="charts"></div>
     <p id="log"></p>
+    <div id="more">
+    <section><h2>Public services</h2><div id="public"></div></section>
+    <section><h2>Jobs by trade</h2><table><thead><tr><th scope="col">Trade</th><th scope="col">Pay</th><th scope="col">Open jobs</th></tr></thead><tbody id="trades"></tbody></table></section>
+    </div>
   </section>
   <aside>
+    <section id="wishes"><h2>The city proposes</h2>
+      <label for="r-wait">When there is a proposal <select id="r-wait"><option value="ask">pause and ask me</option><option value="year">decide after a year without my answer</option><option value="self">let the city decide</option></select></label>
+      <div id="proposals"></div></section>
     <section id="plot"></section>
     <section id="land"><h2>City purse and land</h2><dl id="purse"></dl><p id="offer"></p><button id="buy" disabled>Pick a green tile on the map</button>
       <label class="check" for="r-expand"><input id="r-expand" type="checkbox"><span>Buy land by itself while it pays off within 25 years</span></label></section>
     <section><h2>Taxes and rules</h2><div id="rules"></div></section>
-    <section><h2>What the city pays for</h2><div id="spending"></div></section>
+    <section><h2>What else the city pays for</h2><div id="spending"></div></section>
     <section id="world"><h2>The outside world</h2>
       <label for="w-export"><span>Export prices</span><output id="o-export"></output><input id="w-export" type="range" min="70" max="130" step="5" value="100"></label>
       <label for="w-interest"><span>Interest rate</span><output id="o-interest"></output><input id="w-interest" type="range" min="0" max="10" step="0.5" value="3"></label>

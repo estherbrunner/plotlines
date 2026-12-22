@@ -4,9 +4,10 @@ import { Sim, defaultOptions, type Options, type Stats } from './sim.ts'
 
 type Event = [from: number, to: number, set: (s: Sim, on: boolean) => void]
 const always = 1e9
+const level = (s: Sim, x: number) => { for (const k of ['police', 'fire', 'school', 'hospital', 'water', 'power'] as const) s.policy[k] = x }
 export const variants: Record<string, { o?: Partial<Options>; events?: Event[] }> = {
   base: {},
-  placebo: { events: [[20, always, s => { s.policy.incomeTax = .1301 }]] },
+  placebo: { events: [[20, always, s => { s.policy.incomeTax = .1401 }]] },
   floors2: { events: [[20, always, s => { s.policy.maxFloors = 2 }]] },
   cover30: { events: [[20, always, s => { s.policy.maxCoverage = .3 }]] },
   landtax4: { events: [[20, always, s => { s.policy.landTax = .04 }]] },
@@ -25,18 +26,29 @@ export const variants: Record<string, { o?: Partial<Options>; events?: Event[] }
   closedlabour: { o: { openLabour: 0 } },
   drive1: { o: { drive: 1 } },
   wages2: { o: { wageSpeed: 2 } }, grow: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.expand = 25 }]] }, still: { o: { tiles: 3 } },
+  // public services, free time and trades; all on the nine starting tiles
+  calm: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.incomeTax = .1401 }]] },
+  retrain: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.retrain = 1 }]] },
+  childcare: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.childcare = 1 }]] },
+  notrades: { o: { tiles: 3, trades: 0 } },
+  excellent: { o: { tiles: 3 }, events: [[0, always, s => level(s, 1.3)]] },
+  excellent17: { o: { tiles: 3 }, events: [[0, always, s => { level(s, 1.3); s.policy.incomeTax = .17 }]] },
+  thrift: { o: { tiles: 3 }, events: [[0, always, s => { level(s, .6); s.policy.incomeTax = .12 }]] },
+  slump: { o: { tiles: 3 }, events: [[20, 23, (s, on) => { s.world.exportPrice = on ? .85 : 1 }]] },
+  slumpretrain: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.retrain = 1 }], [20, 23, (s, on) => { s.world.exportPrice = on ? .85 : 1 }]] },
+  nobuild: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.wait = 0 }]] },
   drivers: { o: { carCost: 0 } }, driverstax: { o: { carCost: 0 } },
 }
 const [name, ...rest] = process.argv.slice(2), [seed, people, side, years] = rest.map(Number)
 const v = variants[name], s = new Sim({ ...defaultOptions(), seed, people, side, ...v.o })
 const rows: Partial<Stats>[] = [], t = performance.now()
-const flows = new Set(['opened', 'closed', 'moves', 'jobMoves', 'births', 'deaths', 'arrived', 'left', 'started', 'exports', 'imports', 'netOutside', 'fired', 'slowLost', 'midLost', 'fastLost', 'decisions', 'options', 'trips'])
+const flows = new Set(['opened', 'closed', 'moves', 'jobMoves', 'births', 'deaths', 'arrived', 'left', 'started', 'exports', 'imports', 'netOutside', 'fired', 'trained', 'unserved', 'slowLost', 'midLost', 'fastLost', 'decisions', 'options', 'trips'])
 let error = ''
 try {
   for (let m = 0; m < years * 12; m++) {
     for (const [a, b, set] of v.events ?? []) { if (m === a * 12) set(s, true); if (m === b * 12) set(s, false) }
     s.step()
-    if (process.env.LOG && m % 60 === 59) { const h = s.history.at(-1)!; console.log((m + 1) / 12, 'pop', h.pop, 'tiles', h.tiles, 'price', (Math.min(...s.tilePrices()) / 1e6).toFixed(1), 'yield', (s.tileYield() / 1e6).toFixed(2), 'cash', (h.cityCash / 1e6) | 0, 'income', (h.cityIncome / 1e6).toFixed(1), 'un', (h.unemployment * 100).toFixed(1), 'vac', (h.vacancy * 100).toFixed(1), 'rent', h.rent.toFixed(1), 'wage', h.wage | 0, 'land', h.land | 0, 'built', (h.built * 100) | 0, 'commute', h.commute.toFixed(1), 'wb', h.wellbeing.toFixed(2), 's', (performance.now() - t) / 1000 | 0) }
+    if (process.env.LOG && m % 60 === 59) { const h = s.history.at(-1)!; console.log((m + 1) / 12, 'pop', h.pop, 'tiles', h.tiles, 'price', (Math.min(...s.tilePrices()) / 1e6).toFixed(1), 'yield', (s.tileYield() / 1e6).toFixed(2), 'cash', (h.cityCash / 1e6) | 0, 'income', (h.cityIncome / 1e6).toFixed(1), 'un', (h.unemployment * 100).toFixed(1), 'vac', (h.vacancy * 100).toFixed(1), 'rent', h.rent.toFixed(1), 'wage', h.wage | 0, 'land', h.land | 0, 'built', (h.built * 100) | 0, 'commute', h.commute.toFixed(1), 'net', (h.cityNet / 1e6).toFixed(2), 'fac', h.facilities, 'q', [h.police, h.fire, h.school, h.hospital, h.water, h.power].map(x => x.toFixed(2)).join('/'), 'lost', h.unserved, 'rest', h.restaurants, 'shops', h.shops, 'care', h.carePlaces.toFixed(2), 'home', h.stayHome, 'fee', h.careFee | 0, 'learn', h.learning, 'free', h.freeHours.toFixed(1), 'w', [h.wageOther, h.wageTech, h.wageNurse, h.wageTeacher, h.wageBuilder].map(x => x | 0).join('/'), 'open', h.openOther, h.openTrade, 'wb', h.wellbeing.toFixed(2), 's', (performance.now() - t) / 1000 | 0) }
     if (m % 12 === 11) {
       const y = s.history.slice(-12), r: Record<string, number> = {}
       for (const k of Object.keys(y[0]) as (keyof Stats)[]) r[k] = +(y.reduce((a, x) => a + x[k], 0) / (flows.has(k) ? 1 : 12)).toPrecision(6)
