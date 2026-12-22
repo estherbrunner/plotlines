@@ -1,4 +1,4 @@
-import { KINDS } from './services.ts'
+import { KINDS, ESSENTIAL, PARK, LANDMARK, STREET } from './services.ts'
 import type { FromWorker, PlotInfo, PublicInfo, SiteInfo, ToWorker, View } from './worker.ts'
 import { defaultOptions, defaultPolicy, type Policy, type Stats, type World } from './sim.ts'
 
@@ -12,22 +12,24 @@ type Mapping = Extract<FromWorker, { type: 'map' }>
 interface City { w: Worker; rows: Stats[]; busy: boolean; ms: number }
 let mine: City | undefined, twin: City | undefined
 let map: Mapping | undefined, view: View | undefined, city: PublicInfo | undefined, shown: SiteInfo | undefined, playing = true, picked = -1, tile = -1, layer = 'use', run = 0
-let paths: Path2D[] = [], marks: { month: number; text: string }[] = []
+let paths: Path2D[] = [], marks: { month: number; text: string; /** decided by you, so it gets a line in the charts */ mine?: boolean }[] = []
 let zoom = 1, panX = 0, panY = 0
 
 const num = (x: number) => Math.round(x).toLocaleString('en-GB')
 const million = (x: number) => `${x < 0 ? '−' : ''}${(Math.abs(x) / 1e6).toFixed(Math.abs(x) < 1e7 ? 1 : 0)} m`
 
-const SERVICE = { police: 'Police', fire: 'Firefighters', school: 'Schools', hospital: 'Hospitals', water: 'Water', power: 'Power', waste: 'Waste', sewage: 'Sewage' }
+const SERVICE = { police: 'Police', fire: 'Firefighters', school: 'Schools', hospital: 'Hospitals', water: 'Water', power: 'Power', waste: 'Waste', sewage: 'Sewage', park: 'Parks' }
+const TOPIC = [...KINDS.map(k => SERVICE[k.id]), 'Landmark', 'Streets']
 
 // ---------- rules ----------
 const rules: { id: keyof Policy; group: 'rules' | 'spending' | 'public'; label: string; min: number; max: number; step: number; start: number; show: (v: number) => string }[] = [
   { id: 'maxFloors', group: 'rules', label: 'Height limit', min: 1, max: 12, step: 1, start: 8, show: v => `${v} floors` },
   { id: 'maxCoverage', group: 'rules', label: 'Plot coverage', min: 20, max: 70, step: 5, start: 55, show: v => `${v}%` },
   { id: 'landTax', group: 'rules', label: 'Land tax', min: 0, max: 8, step: .5, start: 1, show: v => `${v}% a year` },
-  { id: 'incomeTax', group: 'rules', label: 'Income tax', min: 5, max: 40, step: 1, start: 18, show: v => `${v}%` },
+  { id: 'incomeTax', group: 'rules', label: 'Income tax', min: 5, max: 40, step: 1, start: 19, show: v => `${v}%` },
   { id: 'streets', group: 'spending', label: 'Street budget', min: 0, max: 30, step: 1, start: 15, show: v => `${v}% of taxes` },
   { id: 'carTax', group: 'rules', label: 'Commuting by car', min: 0, max: 600, step: 20, start: 0, show: v => v ? `+${v} a month` : 'no charge' },
+  { id: 'touristTax', group: 'rules', label: 'Tourist tax', min: 0, max: 60, step: 5, start: 0, show: v => v ? `${v} per hotel night` : 'none' },
   { id: 'services', group: 'spending', label: 'Administration', min: 50, max: 200, step: 10, start: 100, show: v => `${v}% of usual staff` },
   { id: 'support', group: 'spending', label: 'Unemployment support', min: 0, max: 3000, step: 100, start: 1300, show: v => `${num(v)} a month` },
   { id: 'pension', group: 'spending', label: 'Added to every pension', min: 0, max: 1500, step: 50, start: 0, show: v => v ? `${num(v)} a month` : 'nothing' },
@@ -43,7 +45,7 @@ $('public').innerHTML = sliders('public')
 $('spending').innerHTML = sliders('spending')
 $('rules').innerHTML = sliders('rules') + `<label class="check" for="r-zoning"><input id="r-zoning" type="checkbox"><span>Shops and firms only in the centre</span></label>`
 const val = (id: string) => +$<HTMLInputElement>(`r-${id}`).value
-const policy = (): Policy => ({ ...defaultPolicy(), ...Object.fromEntries(rules.map(r => [r.id, val(r.id) / (percent.has(r.id) ? 100 : 1)])), zoning: $<HTMLInputElement>('r-zoning').checked, expand: $<HTMLInputElement>('r-expand').checked ? 25 : 0, wait: ({ ask: 0, year: 12, self: 6 } as Record<string, number>)[$<HTMLSelectElement>('r-wait').value] } as unknown as Policy)
+const policy = (): Policy => ({ ...defaultPolicy(), ...Object.fromEntries(rules.map(r => [r.id, val(r.id) / (percent.has(r.id) ? 100 : 1)])), zoning: $<HTMLInputElement>('r-zoning').checked, renew: $<HTMLInputElement>('r-renew').checked, expand: $<HTMLInputElement>('r-expand').checked ? 25 : 0, wait: ({ ask: 0, year: 12, self: 6 } as Record<string, number>)[$<HTMLSelectElement>('r-wait').value] } as unknown as Policy)
 const world = (): World => ({ exportPrice: +$<HTMLInputElement>('w-export').value / 100, interest: +$<HTMLInputElement>('w-interest').value / 100 })
 const showRules = () => {
   for (const r of rules) $(`o-${r.id}`).textContent = r.show(val(r.id))
@@ -57,7 +59,7 @@ const applyRules = (e?: Event) => {
   // the twin feels the same world, but never your rules
   if (twin) post(twin.w, { type: 'rules', policy: { ...startPolicy, wait: 6 }, world: world() })
   const t = e?.target as HTMLElement | undefined
-  if (e?.type === 'change' && t) marks.push({ month: month(), text: t.closest('label')?.innerText.replace(/\s+/g, ' ').trim() ?? '' })
+  if (e?.type === 'change' && t) marks.push({ month: month(), mine: true, text: t instanceof HTMLSelectElement ? `Proposals: ${t.selectedOptions[0].text}` : t.closest('label')?.innerText.replace(/\s+/g, ' ').trim() ?? '' })
 }
 let startPolicy = policy()
 for (const id of ['rules', 'spending', 'public', 'world', 'land', 'wishes']) { $(id).addEventListener('input', showRules); $(id).addEventListener('change', applyRules) }
@@ -74,9 +76,9 @@ const start = () => {
     const c: City = { w: spawn(), rows: [], busy: true, ms: 0 }
     c.w.onmessage = ({ data }: MessageEvent<FromWorker>) => {
       if (id !== run) return
-      if (data.type === 'map') { if (main) { map = data; outline() } c.busy = false; post(c.w, { type: 'rules', policy: main ? startPolicy : { ...startPolicy, wait: 6 }, world: world() }); tick() }
+      if (data.type === 'map') { if (main) { map = data; outline(); startPolicy = policy() } c.busy = false; post(c.w, { type: 'rules', policy: main ? startPolicy : { ...startPolicy, wait: 6 }, world: world() }); tick() }
       else if (data.type === 'state') { c.busy = false; c.ms = c.ms ? c.ms * .8 + data.ms * .2 : data.ms; c.rows.push(...data.stats); if (data.view && main) { view = data.view; news(data.city!); budget() } if (main && picked >= 0) post(c.w, { type: 'plot', plot: picked }); dirty = true; tick() }
-      else if (data.type === 'bought') { if (data.ok) { marks.push({ month: month(), text: 'Bought land' }); tile = -1 } view = data.view; budget(); dirty = true }
+      else if (data.type === 'bought') { if (data.ok) { marks.push({ month: month(), mine: true, text: 'Bought land' }); tile = -1 } view = data.view; budget(); dirty = true }
       else if (data.type === 'answered') { view = data.view; news(data.city); budget(); dirty = true; tick() }
       else if (data.type === 'plot') { if (data.plot === picked) showPlot(data.lines) }
       else if (data.type === 'error') { playing = false; $('status').textContent = data.text; buttons() }
@@ -171,7 +173,7 @@ const mixHex = (a: string, b: string, t: number) => {
 const payback = (y: number) => y === Infinity ? 'not paying off yet' : y > 99 ? 'over 99 years' : `${Math.max(1, Math.round(y))} years`
 const shades = (a: string, b: string) => Array.from({ length: 24 }, (_, i) => mixHex(a, b, i / 23))
 const legend: Record<string, string> = {
-  use: 'Darker means taller. <i class="home"></i> homes <i class="firm"></i> workplaces <i class="shop"></i> with a shop or restaurant <i class="lab"></i> research <i class="civic"></i> public <i class="site"></i> building site',
+  use: 'Darker means taller. <i class="home"></i> homes <i class="firm"></i> workplaces <i class="shop"></i> with a shop, restaurant or hotel <i class="lab"></i> research <i class="civic"></i> public <i class="park"></i> park <i class="site"></i> building site',
   rent: 'Rent per m²: pale is 5, strong is 35 or more a month', land: 'Land value per m²: pale is 20, strong is 1,500 or more', services: 'Quality of public services: strong is full quality, pale is out of reach. Letters mark facilities.', around: '<i class="good"></i> good neighbours such as a school <i class="bad"></i> traffic noise, sirens and fumes', empty: 'Share of homes or premises standing empty: strong is all',
 }
 const draw = () => {
@@ -189,6 +191,10 @@ const draw = () => {
   const { nx, ny, from, to, major, ptile } = map
   ctx.lineCap = 'round'
   if (view) for (let t = 0; t < tilePaths.length; t++) if (!view.open[t]) { ctx.fillStyle = field; ctx.fill(tilePaths[t]) }
+  if (view) {
+    ctx.strokeStyle = dark ? '#565c6b' : '#a3a8b3'
+    for (let e = 0; e < from.length; e += 2) if (view.lanes[e]) { ctx.lineWidth = 8 + 5 * view.lanes[e]; ctx.beginPath(); ctx.moveTo(nx[from[e]], ny[from[e]]); ctx.lineTo(nx[to[e]], ny[to[e]]); ctx.stroke() }
+  }
   if (view) for (const [big, lo, hi] of [[0, 25, 1e9], [1, 25, 1e9]]) {
     ctx.strokeStyle = dark ? '#7f8696' : '#5a5f6b'
     for (let e = 0; e < from.length; e += 2) {
@@ -202,15 +208,16 @@ const draw = () => {
   const strong = shades(dark ? '#33313f' : '#f0ecf7', dark ? '#c9a2ff' : '#5b1fa8')
   const civic = dark ? '#e8eaf0' : '#2b303b', good = shades(ground, dark ? '#4cc9f0' : '#00708f'), bad = shades(ground, dark ? '#ff8a4c' : '#c2410c')
   const plots = paths.length, kind = +$<HTMLSelectElement>('kind').value
-  const service = (p: number) => { if (kind >= 0) return view!.cover[kind * plots + p]; let q = 1; for (let k = 0; k < KINDS.length; k++) q = Math.min(q, view!.cover[k * plots + p]); return q }
-  const owned = new Set(city?.facilities.flatMap(f => f.ready ? f.plots : []))
+  const service = (p: number) => { if (kind >= 0) return view!.cover[kind * plots + p]; let q = 1; for (let k = 0; k < ESSENTIAL; k++) q = Math.min(q, view!.cover[k * plots + p]); return q }
+  const owned = new Set(city?.facilities.flatMap(f => f.ready ? f.plots : [])), green = new Set(city?.facilities.flatMap(f => f.kind === PARK ? f.plots : []))
   const step = (x: number) => Math.max(0, Math.min(23, x * 23 | 0))
   for (let p = 0; p < paths.length; p++) {
     if (view && !view.open[ptile[p]]) continue
     let c = empty
     if (view) {
       const u = view.use[p]
-      if (owned.has(p)) c = civic
+      if (green.has(p)) c = dark ? '#2f7d46' : '#8fcf7a'
+      else if (owned.has(p)) c = civic
       else if (view.busy[p]) c = dark ? '#3fae6a' : '#4cc38a'
       else if (layer === 'land') c = strong[step(Math.log(Math.max(20, view.land[p]) / 20) / Math.log(75))]
       else if (layer === 'services') c = strong[step(service(p))]
@@ -235,8 +242,13 @@ const draw = () => {
     ctx.fillStyle = back; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.strokeStyle = front; ctx.lineWidth = 1.5 / scale; ctx.stroke()
     ctx.fillStyle = front; ctx.font = `800 ${11 / scale}px Overpass, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(LETTER[k], x, y + .5 / scale)
   }
-  for (const f of city?.facilities ?? []) if (layer !== 'services' || kind < 0 || kind === f.kind) badge(f.plots, f.kind, f.ready ? civic : '#4cc38a', f.ready ? ground : '#10251a')
+  for (const f of city?.facilities ?? []) if (layer !== 'services' || kind < 0 || kind === f.kind) badge(f.plots, f.kind, !f.ready ? '#4cc38a' : f.state < .75 ? '#e8893a' : civic, f.ready && f.state >= .75 ? ground : '#10251a')
   for (const q of city?.proposals ?? []) for (const s of shown && q.sites.includes(shown) ? [shown] : [q.sites[q.pick]]) {
+    if (s.links.length) {
+      ctx.strokeStyle = dark ? '#ff5c93' : '#b3124f'; ctx.lineWidth = 14
+      for (const e of s.links) { ctx.beginPath(); ctx.moveTo(nx[from[e]], ny[from[e]]); ctx.lineTo(nx[to[e]], ny[to[e]]); ctx.stroke() }
+      continue
+    }
     ctx.strokeStyle = dark ? '#ff5c93' : '#b3124f'; ctx.lineWidth = (s === shown ? 5 : 2) / scale; for (const p of s.plots) ctx.stroke(paths[p])
     badge(s.plots, q.kind, dark ? '#ff5c93' : '#b3124f', dark ? '#1b1d24' : '#fff')
   }
@@ -288,8 +300,9 @@ const showPlot = (i: PlotInfo | null) => {
 }
 
 // ---------- proposals ----------
-const LETTER = ['P', 'F', 'S', 'H', 'W', 'E', 'G', 'D']
-const asking = () => !!city?.proposals.length && $<HTMLSelectElement>('r-wait').value === 'ask'
+const LETTER = ['P', 'F', 'S', 'H', 'W', 'E', 'G', 'D', 'K', '★', '↔']
+/** the city stops for a question only when there is a choice the reserve can pay for */
+const asking = () => $<HTMLSelectElement>('r-wait').value === 'ask' && !!city?.proposals.some(p => p.sites.some(s => s.price <= (mine?.rows.at(-1)?.cityCash ?? 0)))
 let listed = ''
 const wishes = () => {
   const cash = mine?.rows.at(-1)?.cityCash ?? 0, list = city?.proposals ?? []
@@ -298,8 +311,17 @@ const wishes = () => {
   if (key === listed) return
   $('ask').hidden = !asking(); $('ask').textContent = list.length > 1 ? `Answer ${list.length} proposals` : 'Answer the proposal'
   listed = key
-  const option = (p: PublicInfo['proposals'][number], s: SiteInfo, i: number) => `<button data-id="${p.id}" data-choice="${i}"${s.price > cash ? ' disabled' : ''}>${s.name}: ${million(s.price)}</button><p>${i === p.pick ? '<b>Recommended.</b> ' : ''}Room for ${num(s.room)}, about ${num(s.monthly / s.room * 1000)} a month to run per 1,000 people. ${s.effect > 0 ? `A good neighbour for the ${num(s.near)} people around it.` : `${s.effect < -.2 ? 'Strong' : s.effect < -.06 ? 'Some' : 'Little'} nuisance for the ${num(s.near)} people around it.`}${s.price > cash ? ' Not enough in reserve.' : ''}</p>`
-  $('proposals').innerHTML = list.length ? (asking() ? '<p>The city waits for your answer.</p>' : '') + list.map(p => `<article><h3>${LETTER[p.kind]} · ${SERVICE[KINDS[p.kind].id]}</h3><p>${p.pop * 1.08 > p.cap ? `The city has ${num(p.pop)} people, and what it has is built for ${num(p.cap)}${p.pop < p.cap ? ', so it will soon be too small' : ''}.` : `${num(p.far)} people live too far from what there is, or it is too crowded.`}</p>${p.sites.map((s, i) => option(p, s, i)).join('')}<button data-id="${p.id}" data-choice="later">Not for two years</button></article>`).join('') : '<p>No proposal at the moment.</p>'
+  const about = (s: SiteInfo) => s.what === 'widen' ? `Saves drivers about ${num(s.gain * .5)} hours a month. Upkeep ${num(s.monthly)} a month.`
+    : s.what === 'patch' ? 'Buys a few more years.' : s.what === 'renew' ? 'As good as new.' : s.what === 'cleaner' ? 'As good as new, cleaner and cheaper to run.'
+    : s.what === 'extend' ? `Room for ${num(s.room)} more on the same site. Every extension costs more than the last.`
+    : s.draw ? `Draws up to ${num(s.draw)} hotel nights a month and costs ${num(s.monthly)} a month to run.` : `Room for ${num(s.room)}, about ${num(s.monthly / s.room * 1000)} a month to run per 1,000 people.`
+  const why = (p: PublicInfo['proposals'][number]) => p.topic === 'renew' ? `${p.name}: condition ${Math.round(p.state * 100)}% and getting worse, and the reserve is too low to renew everything as a matter of course.${p.pop ? ` ${num(p.pop)} people depend on it.` : ''}`
+    : p.kind === LANDMARK ? 'The city can afford something to be proud of. Visitors spend their money in hotels, restaurants and shops, so little of it reaches the city itself.'
+    : p.kind === STREET ? `Drivers lose about ${num(p.far)} hours a month on this stretch.`
+    : p.kind === PARK ? `${num(p.far)} people have no park within a short walk.`
+    : p.pop * 1.08 > p.cap ? `The city has ${num(p.pop)} people, and what it has is built for ${num(p.cap)}${p.pop < p.cap ? ', so it will soon be too small' : ''}.` : `${num(p.far)} people live too far from what there is, or it is too crowded.`
+  const option = (p: PublicInfo['proposals'][number], s: SiteInfo, i: number) => `<button data-id="${p.id}" data-choice="${i}"${s.price > cash ? ' disabled' : ''}>${s.name}: ${million(s.price)}</button><p>${i === p.pick ? '<b>Recommended.</b> ' : ''}${about(s)} ${s.what !== 'new' ? '' : s.effect > 0 ? `A good neighbour for the ${num(s.near)} people around it.` : `${s.effect < -.2 ? 'Strong' : s.effect < -.06 ? 'Some' : 'Little'} nuisance for the ${num(s.near)} people around it.`}${s.price > cash ? ' Not enough in reserve.' : ''}</p>`
+  $('proposals').innerHTML = list.length ? `<p>${asking() ? 'The city waits for your answer.' : 'Life goes on meanwhile.'}</p>` + list.map(p => `<article><h3>${LETTER[p.kind]} · ${TOPIC[p.kind]}</h3><p>${why(p)}</p>${p.sites.map((s, i) => option(p, s, i)).join('')}<button data-id="${p.id}" data-choice="later">Not for two years</button></article>`).join('') : '<p>No proposal at the moment.</p>'
 }
 const news = (c: PublicInfo) => {
   city = c; shown = undefined
@@ -312,7 +334,7 @@ const news = (c: PublicInfo) => {
 }
 $('proposals').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button')
-  if (b && mine) { for (const o of $('proposals').querySelectorAll('button')) o.disabled = true; listed = ''; post(mine.w, { type: 'answer', id: +b.dataset.id!, choice: b.dataset.choice === 'later' ? 'later' : +b.dataset.choice! }) }
+  if (b && mine) { const p = city?.proposals.find(x => x.id === +b.dataset.id!), s = p?.sites[+b.dataset.choice!]; if (s) marks.push({ month: month(), mine: true, text: `You chose: ${s.name}` }); for (const o of $('proposals').querySelectorAll('button')) o.disabled = true; listed = ''; post(mine.w, { type: 'answer', id: +b.dataset.id!, choice: b.dataset.choice === 'later' ? 'later' : +b.dataset.choice! }) }
 })
 for (const type of ['pointerover', 'focusin']) $('proposals').addEventListener(type, e => {
   const b = (e.target as HTMLElement).closest('button'), p = b && city?.proposals.find(x => x.id === +b.dataset.id!)
@@ -323,11 +345,15 @@ $('kind').innerHTML = '<option value="-1">Weakest of all eight</option>' + KINDS
 $('kind').onchange = () => { $<HTMLInputElement>('l-services').checked = true; layer = 'services'; dirty = true }
 
 // ---------- city purse and land ----------
+const BOOKS: [keyof Stats, string][] = [['bTax', 'Taxes'], ['bGuests', 'Tourist tax'], ['bStaff', 'Service staff'], ['bRunning', 'Energy and material'], ['bRepairs', 'Repairs'], ['bStreets', 'Streets'], ['bAdmin', 'Administration'], ['bSupport', 'Support and interest'], ['bBuild', 'Building, renewal, land']]
 const budget = () => {
   const x = mine?.rows.at(-1), top = view ? view.years.reduce((b, y, t) => view!.price[t] < Infinity && (b < 0 || y < view!.years[b]) ? t : b, -1) : -1
   if (!x || !view) return
   const t = tile >= 0 ? tile : top, price = t < 0 ? Infinity : view.price[t], years = t < 0 ? Infinity : view.years[t]
-  $('purse').innerHTML = [['Reserve', million(x.cityCash)], ['Income a month', million(x.cityIncome)], ['Left over a month', million(x.cityNet)], ['Land', `${x.tiles} of ${view.open.length} tiles`]].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')
+  $('purse').innerHTML = [['Reserve', million(x.cityCash)], ['Income a month', million(x.cityIncome)], ['Left over a month', million(x.cityNet)], ['Needed for renewal', `${million(x.provision)} a month`], ['Land', `${x.tiles} of ${view.open.length} tiles`]].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')
+  // a year's average, or single building bills would hide the rest
+  const year = mine!.rows.slice(-12), mean = (k: keyof Stats) => year.reduce((s, r) => s + r[k], 0) / year.length, all = BOOKS.map(([k]) => mean(k)), top1 = Math.max(...all)
+  $('books').innerHTML = BOOKS.map(([k, name], i) => `<tr><th scope="row">${name}</th><td>${million(all[i])}</td><td><i style="width:${Math.round(all[i] / top1 * 100)}%"${i < 2 ? ' class="in"' : ''}></i></td></tr>`).join('')
   $('offer').textContent = price === Infinity ? 'There is no more land to buy.'
     : `${tile >= 0 ? 'This tile' : 'The most promising tile'} costs ${million(price)}. ${years < Infinity ? `Judging by land values and building next to it, it pays for itself in about ${num(Math.max(1, years))} years.` : 'The city spends more than it takes in, so new land would not pay for itself.'}`
   const b = $<HTMLButtonElement>('buy')
@@ -355,6 +381,9 @@ const series: { key: keyof Stats; label: string; show: (v: number) => string }[]
   { key: 'tech', label: 'Technology level', show: v => v.toFixed(2) },
   { key: 'exportShare', label: 'Jobs in export firms', show: v => `${Math.round(v * 100)}%` },
   { key: 'labs', label: 'Research firms', show: num },
+  { key: 'nights', label: 'Hotel nights a month', show: num },
+  { key: 'condition', label: 'Condition of public buildings', show: v => `${Math.round(v * 100)}%` },
+  { key: 'level', label: 'Local cost level', show: v => `${Math.round(v * 100)}%` },
   { key: 'exports', label: 'Exports per import', show: v => v.toFixed(2) },
 ]
 $('charts').innerHTML = series.map(s => `<figure><figcaption>${s.label}<b id="v-${s.key}"></b></figcaption><svg id="c-${s.key}" preserveAspectRatio="none" viewBox="0 0 300 70" role="img" aria-label="${s.label} over time"></svg></figure>`).join('')
@@ -373,7 +402,7 @@ const chart = () => {
     if (hi - lo < Math.abs(hi) * .05 + 1e-6) { hi += Math.abs(hi) * .03 + .01; lo -= Math.abs(lo) * .03 }
     const X = (i: number) => (i - from) / Math.max(1, n - 1 - from) * 300, Y = (v: number) => 66 - (v - lo) / (hi - lo) * 62
     const line = (o: [number, number][]) => o.map(([i, v], k) => `${k ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join('')
-    $(`c-${s.key}`).innerHTML = marks.filter(m => m.month > from).map(m => `<path class="mark" d="M${X(m.month)} 0V70"/>`).join('') + (q.length ? `<path class="twin" d="${line(q)}"/>` : '') + `<path class="mine" d="${line(p)}"/>`
+    $(`c-${s.key}`).innerHTML = marks.filter(m => m.mine && m.month > from).map(m => `<path class="mark" d="M${X(m.month)} 0V70"/>`).join('') + (q.length ? `<path class="twin" d="${line(q)}"/>` : '') + `<path class="mine" d="${line(p)}"/>`
     $(`v-${s.key}`).textContent = s.show(at(a, n - 1))
   }
   $('log').textContent = marks.length ? marks.slice(-4).map(m => `Year ${1 + (m.month / 12 | 0)}: ${m.text}`).join(' · ') : 'Change a rule: a line marks the month, and the thin line shows the same city without it.'

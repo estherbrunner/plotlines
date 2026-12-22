@@ -19,6 +19,8 @@ export class Traffic {
   nx = new Int32Array(0); at = new Int32Array(0); dest = new Int32Array(0)
   /** junctions the city has reached */
   open: Uint8Array
+  /** how often each street was widened */
+  lanes: Uint8Array
   trips = 0
   events = 0
   hk: Float64Array; hv: Int32Array; dist: Float64Array
@@ -29,6 +31,7 @@ export class Traffic {
     this.time = new Float32Array(N * N); this.next = new Int32Array(N * N).fill(-1)
     this.T = new Float32Array(L); this.free = new Float32Array(L); this.headway = new Float32Array(L)
     this.sum = new Float64Array(L); this.cnt = new Float64Array(L); this.last = new Float64Array(L); this.flow = new Float32Array(L)
+    this.lanes = new Uint8Array(L)
     this.hk = new Float64Array(L + 4); this.hv = new Int32Array(L + 4); this.dist = new Float64Array(N)
     this.setQuality(1)
     this.T.set(this.free)
@@ -56,8 +59,9 @@ export class Traffic {
   setQuality(q: number) {
     const { m } = this
     for (let e = 0; e < m.links; e++) {
-      this.free[e] = m.len[e] / (m.major[e] ? 11 : 6.5) / Math.min(1.1, .5 + .5 * q) + 4
-      this.headway[e] = (m.major[e] ? 1.6 : 3.6) / Math.min(1.25, .4 + .6 * q)
+      this.free[e] = m.len[e] / (m.major[e] ? 11 : 6.5) / Math.min(1.1, .5 + .5 * q) / (1 + .12 * this.lanes[e]) + 4
+      // each car stands for a few vans, buses and lorries as well
+      this.headway[e] = (m.major[e] ? 20 : 36) / Math.min(1.25, .4 + .6 * q) / 2 ** this.lanes[e]
     }
   }
 

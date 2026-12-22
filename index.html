@@ -27,10 +27,10 @@ main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);max-width:
 input[type=radio],input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent);flex:none;margin:0}
 #legend,#log,.note{color:var(--soft);font-size:14px;padding:0 20px;margin:0 0 12px}
 #legend i{display:inline-block;width:14px;height:14px;border-radius:3px;margin:0 3px 0 10px;vertical-align:-2px}
-.home{background:var(--home)}.firm{background:var(--accent)}.shop{background:var(--shop)}.site{background:#4cc38a}.civic{background:light-dark(#2b303b,#e8eaf0)}.lab{background:light-dark(#5b1fa8,#c9a2ff)}.good{background:var(--shop)}.bad{background:light-dark(#c2410c,#ff8a4c)}
+.home{background:var(--home)}.firm{background:var(--accent)}.shop{background:var(--shop)}.site{background:#4cc38a}.civic{background:light-dark(#2b303b,#e8eaf0)}.lab{background:light-dark(#5b1fa8,#c9a2ff)}.park{background:light-dark(#8fcf7a,#2f7d46)}#books td:last-child{width:34%}#books td:last-child{padding-left:12px}#books i{display:block;height:10px;background:var(--accent)}#books .in{background:var(--shop)}.good{background:var(--shop)}.bad{background:light-dark(#c2410c,#ff8a4c)}
 aside{padding:16px 20px;border-left:1px solid var(--rule);display:grid;gap:22px;align-content:start}
 #rules label,#spending label,#public label,#world label{display:grid;grid-template-columns:1fr auto;gap:0 10px;margin-bottom:6px}
-#rules .check,#land .check{gap:8px;display:flex;align-items:center;min-height:44px}
+#rules .check,#land .check,#wishes .check{gap:8px;display:flex;align-items:center;min-height:44px}
 output{font-weight:600}input[type=range]{grid-column:1/-1;width:100%;height:28px;accent-color:var(--accent);margin:0}
 #charts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 28px;padding:20px;border-top:1px solid var(--rule)}
 #more{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 40px;padding:20px;border-top:1px solid var(--rule)}
@@ -64,7 +64,7 @@ table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:ta
       <select id="kind" aria-label="Which service"></select>
     </div>
     <p id="legend"></p>
-    <p class="note">Grey lines are car traffic. Letters mark public buildings: police, fire, school, hospital, water, electricity, garbage and drains. Green land around the city is for sale: click a tile to buy it. The years say how soon it should pay for itself. Drag to move the map.</p>
+    <p class="note">Grey lines are car traffic. Letters mark public buildings: police, fire, school, hospital, water, electricity, garbage and drains, K for parks and a star for landmarks. Orange letters mark worn buildings. Green land around the city is for sale: click a tile to buy it. The years say how soon it should pay for itself. Drag to move the map.</p>
     <div id="charts"></div>
     <p id="log"></p>
     <div id="more">
@@ -75,9 +75,10 @@ table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:ta
   <aside>
     <section id="wishes"><h2>The city proposes</h2>
       <label for="r-wait">When there is a proposal <select id="r-wait"><option value="ask">pause and ask me</option><option value="year">decide after a year without my answer</option><option value="self">let the city decide</option></select></label>
+      <label class="check" for="r-renew"><input id="r-renew" type="checkbox" checked><span>Renew worn buildings without asking while the reserve allows it</span></label>
       <div id="proposals"></div></section>
     <section id="plot"></section>
-    <section id="land"><h2>City purse and land</h2><dl id="purse"></dl><p id="offer"></p><button id="buy" disabled>Pick a green tile on the map</button>
+    <section id="land"><h2>City purse and land</h2><dl id="purse"></dl><h3>In and out a month, average of a year</h3><table><tbody id="books"></tbody></table><p id="offer"></p><button id="buy" disabled>Pick a green tile on the map</button>
       <label class="check" for="r-expand"><input id="r-expand" type="checkbox"><span>Buy land by itself while it pays off within 25 years</span></label></section>
     <section><h2>Taxes and rules</h2><div id="rules"></div></section>
     <section><h2>What else the city pays for</h2><div id="spending"></div></section>

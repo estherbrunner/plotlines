@@ -27,18 +27,23 @@ export const variants: Record<string, { o?: Partial<Options>; events?: Event[] }
   drive1: { o: { drive: 1 } },
   wages2: { o: { wageSpeed: 2 } }, grow: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.expand = 25 }]] }, still: { o: { tiles: 3 } },
   // public services, free time and trades; all on the nine starting tiles
-  calm: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.incomeTax = .1801 }]] },
+  calm: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.incomeTax = .1901 }]] },
   retrain: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.retrain = 1 }]] },
   childcare: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.childcare = 1 }]] },
   notrades: { o: { tiles: 3, trades: 0 } },
   excellent: { o: { tiles: 3 }, events: [[0, always, s => level(s, 1.3)]] },
-  excellent21: { o: { tiles: 3 }, events: [[0, always, s => { level(s, 1.3); s.policy.incomeTax = .21 }]] },
+  excellent22: { o: { tiles: 3 }, events: [[0, always, s => { level(s, 1.3); s.policy.incomeTax = .22 }]] },
   thrift: { o: { tiles: 3 }, events: [[0, always, s => { level(s, .6); s.policy.incomeTax = .16 }]] },
   slump: { o: { tiles: 3 }, events: [[20, 23, (s, on) => { s.world.exportPrice = on ? .85 : 1 }]] },
   slumpretrain: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.retrain = 1 }], [20, 23, (s, on) => { s.world.exportPrice = on ? .85 : 1 }]] },
   nobuild: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.wait = 0 }]] },
   // one stabiliser switched off at a time
   impatient: { o: { tiles: 3, patience: 0 } }, notech: { o: { tiles: 3, invest: 0 } }, nofounders: { o: { tiles: 3, startups: 0 } }, nolocal: { o: { tiles: 3, local: 0 } },
+  // what makes the budget tight, one at a time
+  noinflation: { o: { tiles: 3, inflation: 0 } }, noageing: { o: { tiles: 3, ageing: 0 } }, noluxury: { o: { tiles: 3, luxury: 0 } }, nothing: { o: { tiles: 3, inflation: 0, ageing: 0, luxury: 0 } },
+  tax16: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.incomeTax = .16 }]] }, tax22: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.incomeTax = .22 }]] },
+  touristtax: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.touristTax = 15 }]] },
+  neglect: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.wait = 0; s.policy.renew = false }]] },
   drivers: { o: { carCost: 0 } }, driverstax: { o: { carCost: 0 } },
 }
 const [name, ...rest] = process.argv.slice(2), [seed, people, side, years] = rest.map(Number)
