@@ -1,4 +1,4 @@
-import { Sim, defaultOptions, CLASS_AREA, type Options, type Policy, type World, type Stats, TRADES } from './sim.ts'
+import { Sim, defaultOptions, CLASS_AREA, NOISE, type Options, type Policy, type World, type Stats, TRADES } from './sim.ts'
 import { KINDS, LANDMARKS, type Deed, type Site } from './services.ts'
 import { hash } from './rng.ts'
 
@@ -39,7 +39,7 @@ const view = (s: Sim): View => {
   v.price = Float64Array.from(s.tilePrices(edge)); v.years = Float64Array.from(s.tileYears(edge, v.price))
   for (let p = 0; p < n; p++) {
     for (let k = 0; k < KINDS.length; k++) v.cover[k * n + p] = s.services.cover[k * N + s.map.pnode[p]]
-    v.around[p] = s.services.ext[s.map.pnode[p]]
+    v.around[p] = s.services.ext[s.map.pnode[p]] - NOISE * s.loud[p]
     v.land[p] = s.bLand[p] / s.map.area[p]
     let r = 0, a = 0, e = 0
     for (let u = s.bFirst[p]; u >= 0; u = s.uNext[u]) {
@@ -73,6 +73,8 @@ const describe = (s: Sim, p: number): PlotInfo => {
     if (own.firm >= 0) f.push(['Staff', `${s.fHeads[own.firm]}, ${s.fVac[own.firm]} jobs open`], ['Pay', `${money(s.fWage[own.firm])} a month`])
     return info
   }
+  const cars = s.map.plink[p] < 0 ? 0 : s.traffic.flow[s.map.plink[p]] + s.traffic.flow[s.map.plink[p] ^ 1]
+  f.push(['Street in front', `${s.loud[p] < .15 ? 'quiet' : s.loud[p] < .45 ? 'lively' : 'busy'}, ${money(cars)} simulated cars a day`])
   f.push(['Land value', `${money(s.bLand[p] / s.map.area[p])} per m²`], ['Plot', `${money(s.map.area[p])} m²`], ['Owner', owner < 0 ? 'outside investor' : `${names[s.hUid[owner] % names.length]}, who lives here`])
   if (c < 0) { info.title = s.bBusy[p] ? 'Building site' : 'Empty plot'; return info }
   info.title = `${s.bUnits[p]} ${use[c]}, ${s.bFloors[p]} ${s.bFloors[p] > 1 ? 'floors' : 'floor'}`

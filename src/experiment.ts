@@ -45,6 +45,8 @@ export const variants: Record<string, { o?: Partial<Options>; events?: Event[] }
   tax26: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.incomeTax = .26 }]] }, tax32: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.incomeTax = .32 }]] },
   touristtax: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.touristTax = 15 }]] },
   neglect: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.wait = 0; s.policy.renew = false }]] },
+  // who goes where
+  nonoise: { o: { tiles: 3, noise: 0 } }, nocluster: { o: { tiles: 3, cluster: 0 } }, nofair: { o: { tiles: 3, fair: 0 } }, oldplaces: { o: { tiles: 3, noise: 0, cluster: 0, fair: 0 } },
   drivers: { o: { carCost: 0 } }, driverstax: { o: { carCost: 0 } },
 }
 const [name, ...rest] = process.argv.slice(2), [seed, people, side, years] = rest.map(Number)
