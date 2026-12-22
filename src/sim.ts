@@ -96,7 +96,7 @@ const SEVERANCE = 2, HIRING = 1.5
 const FARMLAND = 15, LAND_SHARE = .4, TILE_RISE = 1.02
 const FIXED = [11000, 9000, 9000, 0, 4000, 1500, 10000, 4500], START_SIZE = [14, 8, 10, 10, 6, 4, 6, 6]
 /** the average city elsewhere: rent per m2 and minutes to work */
-const ELSE_RENT = 18, ELSE_MIN = 22
+const ELSE_RENT = 18, ELSE_MIN = 22, ELSE_TAX = .19
 /** months without migration, so the first homes and jobs get filled */
 const WARMUP = 12
 const BASKETS = 4
@@ -499,7 +499,9 @@ export class Sim {
   // ---------- people ----------
   retired(i: number) { return this.pAge[i] >= this.policy.retire * 12 }
   isAdult(i: number) { return this.pAge[i] >= 228 }
-  seeksWork(i: number) { const a = this.pAge[i]; return a >= 228 && a < this.policy.retire * 12 && !this.pStay[i] && !this.pTrain[i] && hash(this.pUid[i], 5, 0, 0) % 10 > 0 }
+  seeksWork(i: number) { const a = this.pAge[i]; return a >= 228 && a < this.policy.retire * 12 && !this.pStay[i] && !this.pTrain[i] && hash(this.pUid[i], 5, 0, 0) % 10 > 0 && (this.policy.incomeTax <= ELSE_TAX || h01(this.pUid[i], 15, 0, 0) > .6 * (this.policy.incomeTax - ELSE_TAX)) }
+  /** People compare the income tax with other cities. What lies above hurts more with every point, some more than others; above, work also stops being worth it for a few. */
+  resent(h: number) { const x = this.policy.incomeTax - ELSE_TAX; return x > 0 ? (2 * x + 14 * x * x) * (.5 + h01(this.hUid[h], 16, 0, 0)) : 1.5 * x }
   net(gross: number) { return gross * (1 - this.policy.incomeTax - PENSION_RATE) }
   /** steady monthly income after tax */
   income(h: number) {
@@ -547,7 +549,7 @@ export class Sim {
     return (c > floor ? Math.log(c / 1000) : Math.log(floor / 1000) - (floor - c) / 300) - .6 * Math.log(size)
       + .3 * this.hSpace[h] * Math.log(CLASS_AREA[this.uCls[u]] / (20 + 18 * size))
       - .005 * pain + .3 * Math.log(free / 40) + .07 * this.dine[n] * Math.min(1.5, free / 30) + .25 * this.hGreen[h] * this.green[n] + .1 * this.access[n] + .4 * Math.log(this.wear(this.uPlot[u]))
-      + this.services.feel(h, n) + .24 * h01(this.hUid[h], this.uPlot[u], 7, 0)
+      + this.services.feel(h, n) - this.resent(h) + .24 * h01(this.hUid[h], this.uPlot[u], 7, 0)
   }
   /** compares a random sample of empty homes with the present one */
   findHome(h: number, purpose: number, need = -1e9): boolean {

@@ -42,6 +42,7 @@ export const variants: Record<string, { o?: Partial<Options>; events?: Event[] }
   // what makes the budget tight, one at a time
   noinflation: { o: { tiles: 3, inflation: 0 } }, noageing: { o: { tiles: 3, ageing: 0 } }, noluxury: { o: { tiles: 3, luxury: 0 } }, nothing: { o: { tiles: 3, inflation: 0, ageing: 0, luxury: 0 } },
   tax16: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.incomeTax = .16 }]] }, tax22: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.incomeTax = .22 }]] },
+  tax26: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.incomeTax = .26 }]] }, tax32: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.incomeTax = .32 }]] },
   touristtax: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.touristTax = 15 }]] },
   neglect: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.wait = 0; s.policy.renew = false }]] },
   drivers: { o: { carCost: 0 } }, driverstax: { o: { carCost: 0 } },
