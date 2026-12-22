@@ -275,7 +275,12 @@ export class Sim {
     const own = this.plotOwner(p)
     if (own >= 0) { this.hCash[own] += price - this.bDebt[p]; this.fromOutside(-this.bDebt[p]) } else this.fromOutside(-price)
     this.bDebt[p] = 0
-    if (this.bCls[p] >= 0) this.demolish(p)
+    if (this.bCls[p] >= 0) {
+      this.demolish(p)
+      // this month's lists of empty units still name the ones just torn down
+      const stands = (u: number) => this.uPlot[u] >= 0
+      this.vacantRes = this.vacantRes.filter(stands); this.vacantCom = this.vacantCom.filter(stands)
+    }
     this.bLand[p] = 0
   }
 
