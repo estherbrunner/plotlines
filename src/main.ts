@@ -1,32 +1,42 @@
 import type { FromWorker, PlotInfo, ToWorker, View } from './worker.ts'
-import type { Policy, Stats, World } from './sim.ts'
+import { defaultOptions, defaultPolicy, type Policy, type Stats, type World } from './sim.ts'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
-const SIDES: Record<string, number> = { 5000: 14, 10000: 18, 25000: 26, 50000: 34, 100000: 44 }
+/** blocks per side of the whole region, and land tiles per side at the start */
+const REGION = 66, START_TILES: Record<string, number> = { 5000: 3, 10000: 3, 25000: 5, 50000: 5, 100000: 7 }
 const spawn = () => new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
 const post = (w: Worker, m: ToWorker) => w.postMessage(m)
 
 type Mapping = Extract<FromWorker, { type: 'map' }>
 interface City { w: Worker; rows: Stats[]; busy: boolean; ms: number }
 let mine: City | undefined, twin: City | undefined
-let map: Mapping | undefined, view: View | undefined, playing = true, picked = -1, layer = 'use', run = 0
+let map: Mapping | undefined, view: View | undefined, playing = true, picked = -1, tile = -1, layer = 'use', run = 0
 let paths: Path2D[] = [], marks: { month: number; text: string }[] = []
 let zoom = 1, panX = 0, panY = 0
 
+const num = (x: number) => Math.round(x).toLocaleString('en-GB')
+const million = (x: number) => `${x < 0 ? '−' : ''}${(Math.abs(x) / 1e6).toFixed(Math.abs(x) < 1e7 ? 1 : 0)} m`
+
 // ---------- rules ----------
-const rules: { id: keyof Policy; label: string; min: number; max: number; step: number; start: number; show: (v: number) => string }[] = [
-  { id: 'maxFloors', label: 'Height limit', min: 1, max: 12, step: 1, start: 8, show: v => `${v} floors` },
-  { id: 'maxCoverage', label: 'Plot coverage', min: 20, max: 70, step: 5, start: 55, show: v => `${v}%` },
-  { id: 'landTax', label: 'Land tax', min: 0, max: 8, step: .5, start: 1, show: v => `${v}% a year` },
-  { id: 'incomeTax', label: 'Income tax', min: 5, max: 40, step: 1, start: 15, show: v => `${v}%` },
-  { id: 'streets', label: 'Street budget', min: 0, max: 30, step: 1, start: 15, show: v => `${v}% of taxes` },
-  { id: 'carTax', label: 'Commuting by car', min: 0, max: 600, step: 20, start: 0, show: v => v ? `+${v} a month` : 'no charge' },
+const rules: { id: keyof Policy; group: 'rules' | 'spending'; label: string; min: number; max: number; step: number; start: number; show: (v: number) => string }[] = [
+  { id: 'maxFloors', group: 'rules', label: 'Height limit', min: 1, max: 12, step: 1, start: 8, show: v => `${v} floors` },
+  { id: 'maxCoverage', group: 'rules', label: 'Plot coverage', min: 20, max: 70, step: 5, start: 55, show: v => `${v}%` },
+  { id: 'landTax', group: 'rules', label: 'Land tax', min: 0, max: 8, step: .5, start: 1, show: v => `${v}% a year` },
+  { id: 'incomeTax', group: 'rules', label: 'Income tax', min: 5, max: 40, step: 1, start: 13, show: v => `${v}%` },
+  { id: 'streets', group: 'spending', label: 'Street budget', min: 0, max: 30, step: 1, start: 15, show: v => `${v}% of taxes` },
+  { id: 'carTax', group: 'rules', label: 'Commuting by car', min: 0, max: 600, step: 20, start: 0, show: v => v ? `+${v} a month` : 'no charge' },
+  { id: 'services', group: 'spending', label: 'City services', min: 50, max: 200, step: 10, start: 100, show: v => `${v}% of usual staff` },
+  { id: 'support', group: 'spending', label: 'Unemployment support', min: 0, max: 3000, step: 100, start: 1300, show: v => `${num(v)} a month` },
+  { id: 'pension', group: 'spending', label: 'Added to every pension', min: 0, max: 1500, step: 50, start: 0, show: v => v ? `${num(v)} a month` : 'nothing' },
+  { id: 'retire', group: 'spending', label: 'Retirement age', min: 58, max: 72, step: 1, start: 65, show: v => `${v}` },
+  { id: 'works', group: 'spending', label: 'Extra street works in a slump', min: 0, max: 200, step: 25, start: 0, show: v => v ? `${v}% of lost jobs above 4%` : 'none' },
 ]
-const percent = new Set(['maxCoverage', 'landTax', 'incomeTax', 'streets'])
-$('rules').innerHTML = rules.map(r => `<label for="r-${r.id}"><span>${r.label}</span><output id="o-${r.id}"></output><input id="r-${r.id}" type="range" min="${r.min}" max="${r.max}" step="${r.step}" value="${r.start}"></label>`).join('')
-  + `<label class="check" for="r-zoning"><input id="r-zoning" type="checkbox"><span>Shops and firms only in the centre</span></label>`
+const percent = new Set(['maxCoverage', 'landTax', 'incomeTax', 'streets', 'services', 'works'])
+const sliders = (g: string) => rules.filter(r => r.group === g).map(r => `<label for="r-${r.id}"><span>${r.label}</span><output id="o-${r.id}"></output><input id="r-${r.id}" type="range" min="${r.min}" max="${r.max}" step="${r.step}" value="${r.start}"></label>`).join('')
+$('spending').innerHTML = sliders('spending')
+$('rules').innerHTML = sliders('rules') + `<label class="check" for="r-zoning"><input id="r-zoning" type="checkbox"><span>Shops and firms only in the centre</span></label>`
 const val = (id: string) => +$<HTMLInputElement>(`r-${id}`).value
-const policy = (): Policy => ({ ...Object.fromEntries(rules.map(r => [r.id, val(r.id) / (percent.has(r.id) ? 100 : 1)])), zoning: $<HTMLInputElement>('r-zoning').checked } as unknown as Policy)
+const policy = (): Policy => ({ ...defaultPolicy(), ...Object.fromEntries(rules.map(r => [r.id, val(r.id) / (percent.has(r.id) ? 100 : 1)])), zoning: $<HTMLInputElement>('r-zoning').checked, expand: $<HTMLInputElement>('r-expand').checked ? 25 : 0 } as unknown as Policy)
 const world = (): World => ({ exportPrice: +$<HTMLInputElement>('w-export').value / 100, interest: +$<HTMLInputElement>('w-interest').value / 100 })
 const showRules = () => {
   for (const r of rules) $(`o-${r.id}`).textContent = r.show(val(r.id))
@@ -43,14 +53,14 @@ const applyRules = (e?: Event) => {
   if (e?.type === 'change' && t) marks.push({ month: month(), text: t.closest('label')?.innerText.replace(/\s+/g, ' ').trim() ?? '' })
 }
 let startPolicy = policy()
-for (const id of ['rules', 'world']) { $(id).addEventListener('input', showRules); $(id).addEventListener('change', applyRules) }
+for (const id of ['rules', 'spending', 'world', 'land']) { $(id).addEventListener('input', showRules); $(id).addEventListener('change', applyRules) }
 
 // ---------- running ----------
 const start = () => {
   const id = ++run, people = +$<HTMLSelectElement>('size').value, seed = +$<HTMLInputElement>('seed').value || 1
   mine?.w.terminate(); twin?.w.terminate()
-  const options = { seed, people, side: SIDES[people], days: 7 as const, samples: 40, rentSpeed: 1, wageSpeed: 1, carCost: 1 }
-  marks = []; view = undefined; map = undefined; picked = -1; zoom = 1; panX = panY = 0; showPlot(null)
+  const options = { ...defaultOptions(), seed, people, side: REGION, tiles: START_TILES[people], purse: 3000 }
+  marks = []; view = undefined; map = undefined; picked = tile = -1; zoom = 1; panX = panY = 0; showPlot(null)
   startPolicy = policy()
   $('status').textContent = 'Founding the city…'
   const make = (main: boolean): City => {
@@ -58,7 +68,8 @@ const start = () => {
     c.w.onmessage = ({ data }: MessageEvent<FromWorker>) => {
       if (id !== run) return
       if (data.type === 'map') { if (main) { map = data; outline() } c.busy = false; post(c.w, { type: 'rules', policy: startPolicy, world: world() }); tick() }
-      else if (data.type === 'state') { c.busy = false; c.ms = c.ms ? c.ms * .8 + data.ms * .2 : data.ms; c.rows.push(...data.stats); if (data.view) view = data.view; if (main && picked >= 0) post(c.w, { type: 'plot', plot: picked }); dirty = true; tick() }
+      else if (data.type === 'state') { c.busy = false; c.ms = c.ms ? c.ms * .8 + data.ms * .2 : data.ms; c.rows.push(...data.stats); if (data.view && main) { view = data.view; budget() } if (main && picked >= 0) post(c.w, { type: 'plot', plot: picked }); dirty = true; tick() }
+      else if (data.type === 'bought') { if (data.ok) { marks.push({ month: month(), text: 'Bought land' }); tile = -1 } view = data.view; budget(); dirty = true }
       else if (data.type === 'plot') { if (data.plot === picked) showPlot(data.lines) }
       else if (data.type === 'error') { playing = false; $('status').textContent = data.text; buttons() }
     }
@@ -117,7 +128,31 @@ const outline = () => {
     q.moveTo(poly[o], poly[o + 1]); for (let k = 1; k < 4; k++) q.lineTo(poly[o + k * 2], poly[o + k * 2 + 1])
     q.closePath(); return q
   })
+  const { side, tiles, nx, ny } = map!, S = side + 1, step = side / tiles
+  tilePaths = []; tileMid = []
+  for (let t = 0; t < tiles * tiles; t++) {
+    const x = t % tiles * step, y = (t / tiles | 0) * step, rim: number[] = []
+    for (let k = 0; k < step; k++) rim.push(y * S + x + k)
+    for (let k = 0; k < step; k++) rim.push((y + k) * S + x + step)
+    for (let k = step; k > 0; k--) rim.push((y + step) * S + x + k)
+    for (let k = step; k > 0; k--) rim.push((y + k) * S + x)
+    const q = new Path2D()
+    rim.forEach((n, k) => k ? q.lineTo(nx[n], ny[n]) : q.moveTo(nx[n], ny[n])); q.closePath()
+    tilePaths.push(q); tileMid.push([rim.reduce((s, n) => s + nx[n], 0) / rim.length, rim.reduce((s, n) => s + ny[n], 0) / rim.length])
+  }
   dirty = true
+}
+let tilePaths: Path2D[] = [], tileMid: [number, number][] = []
+/** show the city with one ring of land around it */
+const frame = (w: number, h: number) => {
+  const { tiles, size } = map!, unit = size / tiles
+  let a = 0, b = tiles - 1, c = 0, d = tiles - 1
+  if (view) {
+    const on = Array.from(view.open, (o, t) => o ? t : -1).filter(t => t >= 0), xs = on.map(t => t % tiles), ys = on.map(t => t / tiles | 0)
+    a = Math.max(0, Math.min(...xs) - 1); b = Math.min(tiles - 1, Math.max(...xs) + 1); c = Math.max(0, Math.min(...ys) - 1); d = Math.min(tiles - 1, Math.max(...ys) + 1)
+  }
+  scale = Math.min(w / ((b - a + 1) * unit + 110), h / ((d - c + 1) * unit + 110)) * zoom
+  ox = w / 2 - (a + b + 1) / 2 * unit * scale + panX; oy = h / 2 - (c + d + 1) / 2 * unit * scale + panY
 }
 const css = (v: string) => getComputedStyle(document.documentElement).getPropertyValue(v).trim()
 const isDark = () => { const t = document.documentElement.dataset.theme; return t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches }
@@ -138,12 +173,13 @@ const draw = () => {
   if (!map) return
   const w = canvas.clientWidth, h = canvas.clientHeight, d = devicePixelRatio
   if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d) }
-  scale = Math.min(w, h) / (map.size + 130) * zoom; ox = w / 2 - map.size / 2 * scale + panX; oy = h / 2 - map.size / 2 * scale + panY
-  const dark = isDark(), ground = dark ? '#1b1d24' : '#ffffff', empty = dark ? '#272a33' : '#ece9e1'
+  frame(w, h)
+  const dark = isDark(), ground = dark ? '#1b1d24' : '#ffffff', empty = dark ? '#272a33' : '#ece9e1', field = dark ? '#1f2c22' : '#e3edd6', sale = dark ? '#7fc08c' : '#3d7a4a'
   ctx.setTransform(d, 0, 0, d, 0, 0); ctx.fillStyle = ground; ctx.fillRect(0, 0, w, h)
   ctx.setTransform(d * scale, 0, 0, d * scale, d * ox, d * oy)
-  const { nx, ny, from, to, major } = map
+  const { nx, ny, from, to, major, ptile } = map
   ctx.lineCap = 'round'
+  if (view) for (let t = 0; t < tilePaths.length; t++) if (!view.open[t]) { ctx.fillStyle = field; ctx.fill(tilePaths[t]) }
   if (view) for (const [big, lo, hi] of [[0, 25, 1e9], [1, 25, 1e9]]) {
     ctx.strokeStyle = dark ? '#7f8696' : '#5a5f6b'
     for (let e = 0; e < from.length; e += 2) {
@@ -157,6 +193,7 @@ const draw = () => {
   const strong = shades(dark ? '#33313f' : '#f0ecf7', dark ? '#c9a2ff' : '#5b1fa8')
   const step = (x: number) => Math.max(0, Math.min(23, x * 23 | 0))
   for (let p = 0; p < paths.length; p++) {
+    if (view && !view.open[ptile[p]]) continue
     let c = empty
     if (view) {
       const u = view.use[p]
@@ -169,8 +206,19 @@ const draw = () => {
     }
     ctx.fillStyle = c; ctx.fill(paths[p])
   }
+  if (view) for (let t = 0; t < tilePaths.length; t++) if (view.price[t] < Infinity) {
+    const afford = view.price[t] <= (mine?.rows.at(-1)?.cityCash ?? 0)
+    ctx.strokeStyle = sale; ctx.lineWidth = (t === tile ? 4 : 1.5) / scale; ctx.setLineDash(t === tile || afford ? [] : [8 / scale, 6 / scale]); ctx.stroke(tilePaths[t])
+    const size = Math.min(16 / scale, 130)
+    if (size * scale >= 11) { ctx.fillStyle = sale; ctx.font = `600 ${size}px Overpass, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(million(view.price[t]), tileMid[t][0], tileMid[t][1]) }
+  }
+  ctx.setLineDash([])
   if (picked >= 0) { ctx.strokeStyle = dark ? '#fff' : '#111'; ctx.lineWidth = Math.max(3, 2.5 / scale); ctx.stroke(paths[picked]) }
   $('legend').innerHTML = legend[layer]
+}
+const hitTile = (x: number, y: number) => {
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  return tilePaths.findIndex(q => ctx.isPointInPath(q, (x - ox) / scale, (y - oy) / scale))
 }
 const hit = (x: number, y: number) => {
   if (!map) return -1
@@ -194,7 +242,11 @@ canvas.addEventListener('pointermove', e => {
   panX += dx; panY += dy; drag = { x: e.clientX, y: e.clientY, moved: true }; dirty = true
 })
 canvas.addEventListener('pointerup', e => {
-  if (drag && !drag.moved) { const b = canvas.getBoundingClientRect(); picked = hit(e.clientX - b.left, e.clientY - b.top); if (picked >= 0 && mine) post(mine.w, { type: 'plot', plot: picked }); else showPlot(null); dirty = true }
+  if (drag && !drag.moved) { const b = canvas.getBoundingClientRect(); const x = e.clientX - b.left, y = e.clientY - b.top, p = hit(x, y), t = hitTile(x, y)
+    picked = tile = -1
+    if (t >= 0 && view && !view.open[t]) { if (view.price[t] < Infinity) tile = t; showPlot(null); if (tile >= 0) $('land').scrollIntoView({ block: 'nearest' }) }
+    else if (p >= 0 && mine) { picked = p; post(mine.w, { type: 'plot', plot: p }) } else showPlot(null)
+    budget(); dirty = true }
   drag = undefined
 })
 const zoomBy = (f: number) => { const z = Math.max(1, Math.min(12, zoom * f)); panX *= z / zoom; panY *= z / zoom; zoom = z; if (z === 1) panX = panY = 0; dirty = true }
@@ -208,6 +260,20 @@ const showPlot = (i: PlotInfo | null) => {
     : '<h2>Who lives here?</h2><p>Click a building to meet its residents or firms and see why they moved there.</p>'
 }
 
+// ---------- city purse and land ----------
+const budget = () => {
+  const x = mine?.rows.at(-1), best = view ? Math.min(...view.price) : Infinity
+  if (!x || !view) return
+  const price = tile >= 0 ? view.price[tile] : best, yearly = x.cityNet * 12 / x.tiles
+  $('purse').innerHTML = [['Reserve', million(x.cityCash)], ['Income a month', million(x.cityIncome)], ['Left over a month', million(x.cityNet)], ['Land', `${x.tiles} of ${view.open.length} tiles`]].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')
+  $('offer').textContent = price === Infinity ? 'There is no more land to buy.'
+    : `${tile >= 0 ? 'This tile' : 'The next tile'} costs ${million(price)}. ${yearly > 0 ? `If it fills up like the rest of the city, it pays for itself in ${Math.max(1, Math.round(price / yearly))} years.` : 'The city spends more than it takes in, so new land would not pay for itself.'}`
+  const b = $<HTMLButtonElement>('buy')
+  b.disabled = tile < 0 || price > x.cityCash
+  b.textContent = tile < 0 ? 'Pick a green tile on the map' : price > x.cityCash ? 'Not enough in reserve' : `Buy for ${million(price)}`
+}
+$('buy').onclick = () => { if (mine && tile >= 0) post(mine.w, { type: 'buy', tile }) }
+
 // ---------- charts ----------
 const series: { key: keyof Stats; label: string; show: (v: number) => string }[] = [
   { key: 'pop', label: 'People', show: v => Math.round(v).toLocaleString('en-GB') },
@@ -217,7 +283,11 @@ const series: { key: keyof Stats; label: string; show: (v: number) => string }[]
   { key: 'wage', label: 'Monthly wage', show: v => Math.round(v).toLocaleString('en-GB') },
   { key: 'land', label: 'Land per m²', show: v => Math.round(v).toLocaleString('en-GB') },
   { key: 'wellbeing', label: 'Well-being', show: v => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)}` },
-  { key: 'exports', label: 'Exports for 1 of imports', show: v => v.toFixed(2) },
+  { key: 'tiles', label: 'Land tiles', show: v => `${Math.round(v)}` },
+  { key: 'cityCash', label: 'City reserve', show: million },
+  { key: 'service', label: 'City services', show: v => `${Math.round(v * 100)}%` },
+  { key: 'fired', label: 'Dismissed', show: num },
+  { key: 'exports', label: 'Exports per import', show: v => v.toFixed(2) },
 ]
 $('charts').innerHTML = series.map(s => `<figure><figcaption>${s.label}<b id="v-${s.key}"></b></figcaption><svg id="c-${s.key}" preserveAspectRatio="none" viewBox="0 0 300 70" role="img" aria-label="${s.label} over time"></svg></figure>`).join('')
 const chart = () => {

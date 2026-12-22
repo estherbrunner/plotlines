@@ -1,13 +1,15 @@
-import { Sim, CLASS_AREA, type Options, type Policy, type World, type Stats } from './sim.ts'
+import { Sim, defaultOptions, CLASS_AREA, type Options, type Policy, type World, type Stats } from './sim.ts'
 import { hash } from './rng.ts'
 
-export interface View { use: Int8Array; floors: Uint8Array; rent: Float32Array; land: Float32Array; empty: Float32Array; busy: Uint8Array; flow: Float32Array }
+export interface View { use: Int8Array; floors: Uint8Array; rent: Float32Array; land: Float32Array; empty: Float32Array; busy: Uint8Array; flow: Float32Array
+  /** per land tile: already part of the city, and the asking price (Infinity: not for sale) */
+  open: Uint8Array; price: Float64Array }
 export type ToWorker =
   | { type: 'new'; options: Options } | { type: 'step'; months: number; view: boolean }
-  | { type: 'rules'; policy: Policy; world: World } | { type: 'plot'; plot: number } | { type: 'bench'; people: number; side: number; months: number }
+  | { type: 'rules'; policy: Policy; world: World } | { type: 'plot'; plot: number } | { type: 'buy'; tile: number } | { type: 'bench'; people: number; side: number; months: number }
 export type FromWorker =
-  | { type: 'map'; nx: Float32Array; ny: Float32Array; from: Int32Array; to: Int32Array; major: Uint8Array; poly: Float32Array; size: number }
-  | { type: 'state'; stats: Stats[]; ms: number; view?: View } | { type: 'plot'; plot: number; lines: PlotInfo | null }
+  | { type: 'map'; nx: Float32Array; ny: Float32Array; from: Int32Array; to: Int32Array; major: Uint8Array; poly: Float32Array; size: number; side: number; tiles: number; ptile: Int32Array }
+  | { type: 'state'; stats: Stats[]; ms: number; view?: View } | { type: 'plot'; plot: number; lines: PlotInfo | null } | { type: 'bought'; tile: number; ok: boolean; view: View }
   | { type: 'bench'; done: number; total: number; ms: number; pop: number; decisions: number } | { type: 'error'; text: string }
 export interface PlotInfo { title: string; facts: [string, string][]; people: { who: string; why: string }[]; more: number }
 
@@ -15,12 +17,13 @@ const send = (m: FromWorker, t: Transferable[] = []) => (self as unknown as Work
 let sim: Sim | undefined
 
 const names = 'Ada Ben Carla David Elif Finn Greta Hugo Ines Jonas Kaja Luca Mara Nils Olga Pablo Rahel Sami Tilda Urs Vera Wim Yara Zeno Alma Bruno Chiara Dario Emma Felix Hana Ivo Lena Marco Noor Otto Pia Reto Sofia Theo'.split(' ')
+const mood = ['The owner waits long before changing anything.', 'The owner reacts at an average pace.', 'The owner reacts fast to every change.']
 const work = ['an export firm', 'a shop', 'a builder', 'the city']
 const money = (x: number) => Math.round(x).toLocaleString('en-GB')
 const use = ['small flats', 'two-room flats', 'family flats', 'large homes', 'small premises', 'medium premises', 'large premises']
 
 const view = (s: Sim): View => {
-  const n = s.map.plots, v: View = { use: s.bCls.slice(), floors: s.bFloors.slice(), rent: new Float32Array(n), land: new Float32Array(n), empty: new Float32Array(n), busy: s.bBusy.slice(), flow: s.traffic.flow.slice() }
+  const n = s.map.plots, v: View = { use: s.bCls.slice(), floors: s.bFloors.slice(), rent: new Float32Array(n), land: new Float32Array(n), empty: new Float32Array(n), busy: s.bBusy.slice(), flow: s.traffic.flow.slice(), open: s.open.slice(), price: s.tilePrices() }
   for (let p = 0; p < n; p++) {
     v.land[p] = s.bLand[p] / s.map.area[p]
     let r = 0, a = 0, e = 0
@@ -47,7 +50,7 @@ const describe = (s: Sim, p: number): PlotInfo => {
     if (info.people.length >= 14) continue
     if (k >= 0) {
       const sec = ['Export firm', 'Shop', 'Builder', 'City office'][s.fSector[k]]
-      info.people.push({ who: `${sec}, ${s.fHeads[k]} staff`, why: `Pays ${money(s.fWage[k])} a month, rent ${money(s.uRent[u])}, profit ${money(s.fProfit[k])}` })
+      info.people.push({ who: `${sec}, ${s.fHeads[k]} staff`, why: `Pays ${money(s.fWage[k])} a month, rent ${money(s.uRent[u])}, profit ${money(s.fProfit[k])}.${s.fSector[k] === 3 ? '' : ` ${mood[s.mood(k)]}`}` })
       continue
     }
     const who: string[] = [], jobs: string[] = []
@@ -77,10 +80,10 @@ self.onmessage = ({ data }: MessageEvent<ToWorker>) => {
   try {
     if (data.type === 'new') {
       sim = new Sim(data.options)
-      const { nx, ny, from, to, major, poly, size } = sim.map
-      send({ type: 'map', nx, ny, from, to, major, poly, size })
+      const { nx, ny, from, to, major, poly, size, side, tiles, ptile } = sim.map
+      send({ type: 'map', nx, ny, from, to, major, poly, size, side, tiles, ptile })
     } else if (data.type === 'bench') {
-      const s = new Sim({ seed: 1, people: data.people, side: data.side, days: 7, samples: 40, rentSpeed: 1, wageSpeed: 1, carCost: 1 })
+      const s = new Sim({ ...defaultOptions(), people: data.people, side: data.side })
       // the first year is untypical: everyone looks for a home at once
       for (let m = 0; m < 12; m++) { s.step(); send({ type: 'bench', done: m + 1, total: data.months + 12, ms: 0, pop: 0, decisions: 0 }) }
       let ms = 0, d = 0
@@ -97,6 +100,7 @@ self.onmessage = ({ data }: MessageEvent<ToWorker>) => {
       sim.history.length = 0
       if (data.view) { const v = view(sim); send({ type: 'state', stats, ms, view: v }, Object.values(v).map(a => a.buffer)) } else send({ type: 'state', stats, ms })
     } else if (data.type === 'rules') { sim.policy = data.policy; sim.world = data.world }
+    else if (data.type === 'buy') { const ok = sim.buyTile(data.tile); send({ type: 'bought', tile: data.tile, ok, view: view(sim) }) }
     else if (data.type === 'plot') send({ type: 'plot', plot: data.plot, lines: describe(sim, data.plot) })
   } catch (e) { send({ type: 'error', text: String(e) }) }
 }

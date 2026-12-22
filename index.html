@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Plotlines market test</title>
-<meta name="claude:search" content="A 2D city economy simulation for Plotlines, a city planning game. Simulated people choose homes, jobs and shops while owners build on their plots. Change taxes and building rules, compare with a twin city, click a building to meet its residents, and measure the pace at 100,000 people. Looks like a planning map with yellow, red and blue plots beside line charts.">
+<meta name="claude:search" content="A 2D city economy simulation for Plotlines, a city planning game. Simulated people choose homes, jobs and shops while owners build on their plots. Set taxes, building rules, unemployment support, pensions and city services, buy land tiles so the city can grow, compare with a twin city, click a building to meet its residents, and measure the pace at 100,000 people. Looks like a planning map with yellow, red and blue plots in green fields beside line charts.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
 <style>
@@ -29,14 +29,14 @@ input[type=radio],input[type=checkbox]{width:20px;height:20px;accent-color:var(-
 #legend i{display:inline-block;width:14px;height:14px;border-radius:3px;margin:0 3px 0 10px;vertical-align:-2px}
 .home{background:var(--home)}.firm{background:var(--accent)}.shop{background:var(--shop)}.site{background:#4cc38a}
 aside{padding:16px 20px;border-left:1px solid var(--rule);display:grid;gap:22px;align-content:start}
-#rules label,#world label{display:grid;grid-template-columns:1fr auto;gap:0 10px;margin-bottom:6px}
-#rules .check{display:flex;align-items:center;min-height:44px}
+#rules label,#spending label,#world label{display:grid;grid-template-columns:1fr auto;gap:0 10px;margin-bottom:6px}
+#rules .check,#land .check{gap:8px;display:flex;align-items:center;min-height:44px}
 output{font-weight:600}input[type=range]{grid-column:1/-1;width:100%;height:28px;accent-color:var(--accent);margin:0}
-#charts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px 28px;padding:20px;border-top:1px solid var(--rule);max-width:1500px;margin:auto}
-figure{margin:0}figcaption{display:flex;justify-content:space-between;font-size:15px}figcaption b{font-variant-numeric:tabular-nums}
+#charts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 28px;padding:20px;border-top:1px solid var(--rule)}
+figure{margin:0}figcaption{display:flex;gap:8px;justify-content:space-between;font-size:15px}figcaption b{font-variant-numeric:tabular-nums}
 svg{width:100%;height:84px;display:block}path{fill:none;vector-effect:non-scaling-stroke}
 .mine{stroke:var(--accent);stroke-width:2.25}.twin{stroke:var(--soft);stroke-width:1.25}.mark{stroke:var(--home);stroke-width:2}
-#plot{max-height:420px;overflow-y:auto}#plot p{margin:0 0 10px;font-size:15px}dl{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;margin:0 0 12px;font-size:15px}dt{color:var(--soft)}dd{margin:0}
+#offer{margin:0 0 10px}#land button{width:100%}#plot{max-height:420px;overflow-y:auto}#plot p{margin:0 0 10px;font-size:15px}dl{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;margin:0 0 12px;font-size:15px}dt{color:var(--soft)}dd{margin:0}
 #test{background:var(--panel);padding:24px 20px}#test>div{max-width:1460px;margin:auto;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center}#test p{margin:0;flex:1 1 320px}
 @media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}aside{border-left:0}#stage{height:min(100vw,60vh)}#charts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
@@ -58,19 +58,22 @@ svg{width:100%;height:84px;display:block}path{fill:none;vector-effect:non-scalin
       <label for="l-empty"><input type="radio" name="layer" id="l-empty" value="empty">Empty</label>
     </div>
     <p id="legend"></p>
-    <p class="note">Grey lines are car traffic. Drag to move the map.</p>
+    <p class="note">Grey lines are car traffic. Green land around the city is for sale: click a tile to buy it. Drag to move the map.</p>
+    <div id="charts"></div>
+    <p id="log"></p>
   </section>
   <aside>
     <section id="plot"></section>
-    <section><h2>Your rules</h2><div id="rules"></div></section>
+    <section id="land"><h2>City purse and land</h2><dl id="purse"></dl><p id="offer"></p><button id="buy" disabled>Pick a green tile on the map</button>
+      <label class="check" for="r-expand"><input id="r-expand" type="checkbox"><span>Buy land by itself while it pays off within 25 years</span></label></section>
+    <section><h2>Taxes and rules</h2><div id="rules"></div></section>
+    <section><h2>What the city pays for</h2><div id="spending"></div></section>
     <section id="world"><h2>The outside world</h2>
       <label for="w-export"><span>Export prices</span><output id="o-export"></output><input id="w-export" type="range" min="70" max="130" step="5" value="100"></label>
       <label for="w-interest"><span>Interest rate</span><output id="o-interest"></output><input id="w-interest" type="range" min="0" max="10" step="0.5" value="3"></label>
     </section>
   </aside>
 </main>
-<div id="charts"></div>
-<p id="log"></p>
 <div class="row">
   <label for="size">Starting size <select id="size"><option value="5000">5,000</option><option value="10000" selected>10,000</option><option value="25000">25,000</option><option value="50000">50,000</option><option value="100000">100,000</option></select></label>
   <label for="seed">City number <input id="seed" type="number" min="1" max="99999" value="1"></label>

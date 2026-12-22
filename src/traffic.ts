@@ -17,12 +17,14 @@ export class Traffic {
   last: Float64Array
   head = new Int32Array(DAY)
   nx = new Int32Array(0); at = new Int32Array(0); dest = new Int32Array(0)
+  /** junctions the city has reached */
+  open: Uint8Array
   trips = 0
   events = 0
   hk: Float64Array; hv: Int32Array; dist: Float64Array
 
-  constructor(m: CityMap) {
-    this.m = m
+  constructor(m: CityMap, open: Uint8Array) {
+    this.m = m; this.open = open
     const { nodes: N, links: L } = m
     this.time = new Float32Array(N * N); this.next = new Int32Array(N * N).fill(-1)
     this.T = new Float32Array(L); this.free = new Float32Array(L); this.headway = new Float32Array(L)
@@ -31,6 +33,24 @@ export class Traffic {
     this.setQuality(1)
     this.T.set(this.free)
     for (let d = 0; d < N; d++) this.route(d)
+  }
+
+  /** connect fresh junctions: full routes into them, and routes from them into every old one */
+  extend(fresh: number[]) {
+    const { m, T, next, time, open } = this, isFresh = new Set(fresh)
+    for (let d = 0; d < m.nodes; d++) if (open[d] && !isFresh.has(d)) {
+      const o = d * m.nodes
+      for (const u of fresh) time[o + u] = 1e18
+      for (let again = true; again;) {
+        again = false
+        for (const v of fresh) for (let j = m.inStart[v]; j < m.inStart[v + 1]; j++) {
+          // streets run both ways, and each pair of links is stored side by side
+          const e = m.inLink[j] ^ 1, u = m.to[e], w = time[o + u] + T[e]
+          if (open[u] && w < time[o + v] - 1e-3) { time[o + v] = w; next[o + v] = e; again = true }
+        }
+      }
+    }
+    for (const d of fresh) this.route(d)
   }
 
   setQuality(q: number) {
@@ -43,7 +63,8 @@ export class Traffic {
 
   /** All shortest paths into node d. */
   route(d: number) {
-    const { m, hk, hv, dist, T, next, time } = this, o = d * m.nodes
+    if (!this.open[d]) return
+    const { m, hk, hv, dist, T, next, time, open } = this, o = d * m.nodes
     dist.fill(1e18); dist[d] = 0; hk[0] = 0; hv[0] = d
     let n = 1
     while (n) {
@@ -63,7 +84,7 @@ export class Traffic {
       if (kk > dist[v]) continue
       for (let j = m.inStart[v]; j < m.inStart[v + 1]; j++) {
         const e = m.inLink[j], u = m.from[e], w = kk + T[e]
-        if (w < dist[u]) {
+        if (w < dist[u] && open[u]) {
           dist[u] = w; next[o + u] = e
           let i = n++
           while (i) { const p = i - 1 >> 1; if (hk[p] <= w) break; hk[i] = hk[p]; hv[i] = hv[p]; i = p }

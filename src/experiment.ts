@@ -1,12 +1,12 @@
 /** node src/experiment.ts <variant> <seed> <people> <side> <years>: one city, yearly averages to results/ */
 import { writeFileSync, mkdirSync } from 'node:fs'
-import { Sim, type Options, type Stats } from './sim.ts'
+import { Sim, defaultOptions, type Options, type Stats } from './sim.ts'
 
 type Event = [from: number, to: number, set: (s: Sim, on: boolean) => void]
 const always = 1e9
 export const variants: Record<string, { o?: Partial<Options>; events?: Event[] }> = {
   base: {},
-  placebo: { events: [[20, always, s => { s.policy.incomeTax = .1501 }]] },
+  placebo: { events: [[20, always, s => { s.policy.incomeTax = .1301 }]] },
   floors2: { events: [[20, always, s => { s.policy.maxFloors = 2 }]] },
   cover30: { events: [[20, always, s => { s.policy.maxCoverage = .3 }]] },
   landtax4: { events: [[20, always, s => { s.policy.landTax = .04 }]] },
@@ -19,17 +19,24 @@ export const variants: Record<string, { o?: Partial<Options>; events?: Event[] }
   ratehike: { events: [[20, 23, (s, on) => { s.world.interest = on ? .07 : .03 }]] },
   slowrents: { o: { rentSpeed: .5 } }, fastrents: { o: { rentSpeed: 2 } },
   look10: { o: { samples: 10 } }, look160: { o: { samples: 160 } }, fastwages: { o: { wageSpeed: 3 } }, days3: { o: { days: 3 } },
+  freestaff: { o: { staffCost: 0 } }, alike: { o: { temper: 0 } }, blind: { o: { foresight: 0 } }, old: { o: { staffCost: 0, temper: 0, foresight: 0, openLabour: 0 } },
+  support0: { events: [[0, always, s => { s.policy.support = 0 }]] }, support2600: { events: [[0, always, s => { s.policy.support = 2600 }]] },
+  works: { events: [[0, always, s => { s.policy.works = 1 }]] },
+  closedlabour: { o: { openLabour: 0 } },
+  drive1: { o: { drive: 1 } },
+  wages2: { o: { wageSpeed: 2 } }, grow: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.expand = 25 }]] }, still: { o: { tiles: 3 } },
   drivers: { o: { carCost: 0 } }, driverstax: { o: { carCost: 0 } },
 }
 const [name, ...rest] = process.argv.slice(2), [seed, people, side, years] = rest.map(Number)
-const v = variants[name], s = new Sim({ seed, people, side, days: 7, samples: 40, rentSpeed: 1, wageSpeed: 1, carCost: 1, ...v.o })
+const v = variants[name], s = new Sim({ ...defaultOptions(), seed, people, side, ...v.o })
 const rows: Partial<Stats>[] = [], t = performance.now()
-const flows = new Set(['opened', 'closed', 'moves', 'jobMoves', 'births', 'deaths', 'arrived', 'left', 'started', 'exports', 'imports', 'netOutside', 'decisions', 'options', 'trips'])
+const flows = new Set(['opened', 'closed', 'moves', 'jobMoves', 'births', 'deaths', 'arrived', 'left', 'started', 'exports', 'imports', 'netOutside', 'fired', 'slowLost', 'midLost', 'fastLost', 'decisions', 'options', 'trips'])
 let error = ''
 try {
   for (let m = 0; m < years * 12; m++) {
     for (const [a, b, set] of v.events ?? []) { if (m === a * 12) set(s, true); if (m === b * 12) set(s, false) }
     s.step()
+    if (process.env.LOG && m % 60 === 59) { const h = s.history.at(-1)!; console.log((m + 1) / 12, 'pop', h.pop, 'tiles', h.tiles, 'price', (Math.min(...s.tilePrices()) / 1e6).toFixed(1), 'yield', (s.tileYield() / 1e6).toFixed(2), 'cash', (h.cityCash / 1e6) | 0, 'income', (h.cityIncome / 1e6).toFixed(1), 'un', (h.unemployment * 100).toFixed(1), 'vac', (h.vacancy * 100).toFixed(1), 'rent', h.rent.toFixed(1), 'wage', h.wage | 0, 'land', h.land | 0, 'built', (h.built * 100) | 0, 'commute', h.commute.toFixed(1), 'wb', h.wellbeing.toFixed(2), 's', (performance.now() - t) / 1000 | 0) }
     if (m % 12 === 11) {
       const y = s.history.slice(-12), r: Record<string, number> = {}
       for (const k of Object.keys(y[0]) as (keyof Stats)[]) r[k] = +(y.reduce((a, x) => a + x[k], 0) / (flows.has(k) ? 1 : 12)).toPrecision(6)

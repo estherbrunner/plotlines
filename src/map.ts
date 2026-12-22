@@ -1,6 +1,8 @@
 import { Rng } from './rng.ts'
 
 export const BLOCK = 90
+/** blocks per side of a land tile */
+export const TILE = 6
 
 export interface CityMap {
   side: number; nodes: number; nx: Float32Array; ny: Float32Array
@@ -10,12 +12,14 @@ export interface CityMap {
   inStart: Int32Array; inLink: Int32Array
   /** plots: 4 corners each */
   plots: number; poly: Float32Array; area: Float32Array; pnode: Int32Array
+  /** land tiles per side, and the tile of each plot */
+  tiles: number; ptile: Int32Array
   size: number
 }
 
 export const makeMap = (seed: number, side: number): CityMap => {
   const r = new Rng(seed, 1, 0, 0)
-  const S = side + 1, N = S * S
+  const S = side + 1, N = S * S, T = Math.ceil(side / TILE)
   const nx = new Float32Array(N), ny = new Float32Array(N)
   const p1 = r.next() * 6, p2 = r.next() * 6, size = side * BLOCK
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
@@ -24,8 +28,8 @@ export const makeMap = (seed: number, side: number): CityMap => {
     ny[k] = v + 38 * Math.sin(u / 270 + p2) + (r.next() - .5) * 34
   }
   const from: number[] = [], to: number[] = [], len: number[] = [], major: number[] = []
-  const mid = side >> 1
-  const isMajor = (i: number) => (i - mid) % 6 === 0
+  // main streets follow the borders of land tiles
+  const isMajor = (i: number) => i % TILE === 0
   const link = (a: number, b: number, m: boolean) => {
     const l = Math.hypot(nx[a] - nx[b], ny[a] - ny[b])
     from.push(a, b); to.push(b, a); len.push(l, l); major.push(+m, +m)
@@ -42,7 +46,7 @@ export const makeMap = (seed: number, side: number): CityMap => {
   const c = inStart.slice()
   for (let e = 0; e < L; e++) inLink[c[to[e]]++] = e
 
-  const poly: number[] = [], pnode: number[] = [], area: number[] = []
+  const poly: number[] = [], pnode: number[] = [], ptile: number[] = [], area: number[] = []
   for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) {
     const a = j * S + i, q = [a, a + 1, a + S + 1, a + S]
     const cx = q.reduce((s, k) => s + nx[k], 0) / 4, cy = q.reduce((s, k) => s + ny[k], 0) / 4
@@ -69,13 +73,13 @@ export const makeMap = (seed: number, side: number): CityMap => {
         const mx = (P[0][0] + P[2][0]) / 2, my = (P[0][1] + P[2][1]) / 2
         let best = q[0], bd = 1e9
         for (const k of q) { const d = Math.hypot(nx[k] - mx, ny[k] - my); if (d < bd) { bd = d; best = k } }
-        pnode.push(best); u = u2
+        pnode.push(best); ptile.push((j / TILE | 0) * T + (i / TILE | 0)); u = u2
       }
     }
   }
   return {
     side, nodes: N, nx, ny, links: L, from: Int32Array.from(from), to: Int32Array.from(to), len: Float32Array.from(len),
     major: Uint8Array.from(major), inStart, inLink, plots: area.length, poly: Float32Array.from(poly),
-    area: Float32Array.from(area), pnode: Int32Array.from(pnode), size,
+    area: Float32Array.from(area), pnode: Int32Array.from(pnode), size, tiles: T, ptile: Int32Array.from(ptile),
   }
 }
