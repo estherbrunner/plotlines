@@ -6,6 +6,8 @@ export const BLOCK = 90
 export const TILE = 6
 /** nobody builds on slopes above this */
 export const STEEP = .3
+/** a tunnel is worth looking at where a hill rises this many metres above the straight line */
+const RIDGE = 30
 /** longest bridge of a main street, in blocks */
 const SPAN = 4
 
@@ -26,7 +28,15 @@ export interface CityMap {
   nz: Float32Array; nwoods: Float32Array; pz: Float32Array; slope: Float32Array; woods: Float32Array
   /** 1 where a street crosses water */
   bridge: Uint8Array
+  /** bridges and tunnels the city can build, and which one each street belongs to, or -1 */
+  crossings: Crossing[]; crossing: Int32Array
+  /** the piece of dry land each crossing of streets lies on; water separates them */
+  bank: Int32Array
+  /** 0 to 1, per crossing of streets: how much there is to see from there, above the surroundings or near water */
+  view: Float32Array
 }
+/** `ends` are the junctions it connects on dry ground, `span` its metres over water or under the hill */
+export interface Crossing { tunnel: boolean; links: number[]; ends: [number, number]; span: number; major: boolean }
 
 export const makeMap = (seed: number, side: number, ground?: Ground): CityMap => {
   const r = new Rng(seed, 1, 0, 0)
@@ -54,6 +64,8 @@ export const makeMap = (seed: number, side: number, ground?: Ground): CityMap =>
   const met = new Set(from)
   for (let k = 0; k < N; k++) if (!met.has(k)) link(k, k + 1, false)
   if (ground) bridges(ground, N, nx, ny, from, to, len, major)
+  const surface = from.length
+  if (ground) tunnels(ground, side, nx, ny, (a, b) => link(a, b, true))
   const L = from.length
   const inStart = new Int32Array(N + 1), inLink = new Int32Array(L)
   for (let e = 0; e < L; e++) inStart[to[e] + 1]++
@@ -62,7 +74,7 @@ export const makeMap = (seed: number, side: number, ground?: Ground): CityMap =>
   for (let e = 0; e < L; e++) inLink[c[to[e]]++] = e
 
   const poly: number[] = [], pnode: number[] = [], ptile: number[] = [], area: number[] = [], plink: number[] = [], pz: number[] = [], slope: number[] = [], woods: number[] = []
-  const street = new Map(from.map((a, e) => [a * N + to[e], e]))
+  const street = new Map(from.slice(0, surface).map((a, e) => [a * N + to[e], e]))
   for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) {
     const a = j * S + i, q = [a, a + 1, a + S + 1, a + S]
     const cx = q.reduce((s, k) => s + nx[k], 0) / 4, cy = q.reduce((s, k) => s + ny[k], 0) / 4
@@ -100,13 +112,14 @@ export const makeMap = (seed: number, side: number, ground?: Ground): CityMap =>
       }
     }
   }
+  const wet = Uint8Array.from(from, (a, e) => +(e < surface && !!ground && crosses(ground, nx[a], ny[a], nx[to[e]], ny[to[e]])))
   return {
     side, nodes: N, nx, ny, links: L, from: Int32Array.from(from), to: Int32Array.from(to), len: Float32Array.from(len),
     major: Uint8Array.from(major), inStart, inLink, plots: area.length, poly: Float32Array.from(poly),
     area: Float32Array.from(area), pnode: Int32Array.from(pnode), plink: Int32Array.from(plink), size, tiles: T, ptile: Int32Array.from(ptile),
     nz: Float32Array.from(nx, (x, k) => ground?.height(x, ny[k]) ?? 0), pz: Float32Array.from(pz), slope: Float32Array.from(slope), woods: Float32Array.from(woods),
     nwoods: Float32Array.from(nx, (x, k) => ground && !ground.depth(x, ny[k]) ? ground.woods(x, ny[k]) : 0),
-    bridge: Uint8Array.from(from, (a, e) => +!!ground && +crosses(ground!, nx[a], ny[a], nx[to[e]], ny[to[e]])),
+    bridge: wet, ...spans(ground, nx, ny, from, to, len, major, wet, surface), view: Float32Array.from(nx, (x, k) => ground ? outlook(ground, x, ny[k]) : 0),
   }
 }
 
@@ -145,4 +158,49 @@ const bridges = (g: Ground, N: number, nx: Float32Array, ny: Float32Array, from:
     }
   }
   for (const a of [from, to, len, major]) { const kept = a.filter((_, e) => keep[e >> 1]); a.length = 0; for (const x of kept) a.push(x) }
+}
+
+/** straight ways under a hill, along main streets, from one main crossing to the next or the one after */
+const tunnels = (g: Ground, side: number, nx: Float32Array, ny: Float32Array, dig: (a: number, b: number) => void) => {
+  const S = side + 1
+  for (let j = 0; j < S; j += TILE) for (let i = 0; i < S; i += TILE) for (const [di, dj] of [[1, 0], [0, 1]]) for (const n of [1, 2]) {
+    const i2 = i + di * TILE * n, j2 = j + dj * TILE * n
+    if (i2 >= S || j2 >= S) continue
+    const a = j * S + i, b = j2 * S + i2, ha = g.height(nx[a], ny[a]), hb = g.height(nx[b], ny[b]), len = Math.hypot(nx[b] - nx[a], ny[b] - ny[a])
+    if (g.depth(nx[a], ny[a]) || g.depth(nx[b], ny[b]) || Math.abs(ha - hb) / len > .07) continue
+    let rise = 0, low = 0
+    for (let k = 1; k < 24; k++) { const t = k / 24, h = g.height(nx[a] + (nx[b] - nx[a]) * t, ny[a] + (ny[b] - ny[a]) * t) - ha - (hb - ha) * t; rise = Math.max(rise, h); low = Math.min(low, h) }
+    if (rise > RIDGE && low > -12) { dig(a, b); break }
+  }
+}
+
+/** Streets over the same water form one bridge; every tunnel stands for itself. */
+const spans = (g: Ground | undefined, nx: Float32Array, ny: Float32Array, from: number[], to: number[], len: number[], major: number[], wet: Uint8Array, surface: number) => {
+  const N = nx.length, crossing = new Int32Array(from.length).fill(-1), crossings: Crossing[] = [], root = Int32Array.from(nx, (_, k) => k)
+  const find = (k: number) => { while (root[k] !== k) k = root[k] = root[root[k]]; return k }
+  for (let e = 0; e < surface; e += 2) if (!wet[e]) root[find(from[e])] = find(to[e])
+  const bank = Int32Array.from(nx, (_, k) => find(k))
+  if (!g) return { crossings, crossing, bank }
+  const under = Uint8Array.from(nx, (x, k) => +(g.depth(x, ny[k]) > 0)), at: number[][] = Array.from({ length: N }, () => [])
+  for (let e = 0; e < surface; e += 2) if (wet[e]) { at[from[e]].push(e); at[to[e]].push(e) }
+  for (let e0 = 0; e0 < surface; e0 += 2) if (wet[e0] && crossing[e0] < 0) {
+    const links = [e0]
+    crossing[e0] = crossings.length
+    for (const e of links) for (const k of [from[e], to[e]]) if (under[k]) for (const q of at[k]) if (crossing[q] < 0) { crossing[q] = crossings.length; links.push(q) }
+    const shore = links.flatMap(e => [from[e], to[e]]).filter(k => !under[k])
+    let ends: [number, number] = [from[e0], to[e0]], far = -1
+    for (const a of shore) for (const b of shore) { const d = Math.hypot(nx[a] - nx[b], ny[a] - ny[b]) + (bank[a] !== bank[b] ? 1e5 : 0); if (a < b && d > far) { far = d; ends = [a, b] } }
+    let span = 0
+    for (const e of links) for (let k = 0; k < 16; k++) if (g.depth(nx[from[e]] + (nx[to[e]] - nx[from[e]]) * (k + .5) / 16, ny[from[e]] + (ny[to[e]] - ny[from[e]]) * (k + .5) / 16) > 0) span += len[e] / 16
+    crossings.push({ tunnel: false, links, ends, span: Math.max(20, span), major: links.some(e => major[e] > 0) })
+  }
+  for (let e = surface; e < from.length; e += 2) { crossing[e] = crossings.length; crossings.push({ tunnel: true, links: [e], ends: [from[e], to[e]], span: len[e], major: true }) }
+  for (let e = 0; e < from.length; e += 2) crossing[e + 1] = crossing[e]
+  return { crossings, crossing, bank }
+}
+
+const outlook = (g: Ground, x: number, y: number) => {
+  let sum = 0, water = 0
+  for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, r = k % 2 ? 300 : 650; sum += g.height(x + r * Math.cos(a), y + r * Math.sin(a)); water = Math.max(water, +(g.depth(x + 130 * Math.cos(a), y + 130 * Math.sin(a)) > 0)) }
+  return Math.min(1, Math.max(0, Math.min(1, (g.height(x, y) - sum / 12) / 40)) + water * .6)
 }

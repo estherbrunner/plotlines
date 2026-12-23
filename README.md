@@ -18,7 +18,9 @@ Firms ride out short slumps on their reserves, invest in technology that saves l
 
 People get used to wealth. As wages rise, or the city hoards more than two months of income, they expect more staff and room per head, so every facility serves fewer of them. Once all eight landmarks stand, each can be extended, at ever higher prices.
 
-The city lies on land made by `src/terrain.ts`: flat, or gentle to mountainous, in any climate and with or without a coast. Nobody builds on water or on slopes above 30%. Side streets stop at the water, main streets cross up to 360 m of it. Bridges and slopes cost nothing extra yet.
+The city lies on land made by `src/terrain.ts`: flat, or gentle to mountainous, in any climate and with or without a coast. Nobody builds on water or on slopes above 30%. Side streets stop at the water, main streets cross up to 360 m of it.
+
+The terrain has a price. Levelling a building's ground costs more the steeper it is, and cars climb slowly. Where a street meets water there is only a slow ferry until the city builds a bridge; the first bridges stand at the start. Where a hill stands between two main streets the city can dig a tunnel. It proposes the crossings that save commuters most time for their price, and pays their upkeep. People like to live where they have a view.
 
 Every building but a park pollutes: homes and shops a little, export firms four to five times as much per m² and less with better technology, power plants, waste and sewage works most, by class. Fumes thin out to a third every 250 m. Trees nearby die within years where they get too dense, and take decades to grow back. Building on a plot fells its trees. Living among trees makes a home nicer, so all this moves rents. The strengths are guesses.
 

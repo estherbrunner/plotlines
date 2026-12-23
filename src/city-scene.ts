@@ -17,7 +17,7 @@ const FLOOR = 3.1, DECK = 3.5
 /** height in metres of each kind of public building, and of each landmark */
 const TALL = [10, 9, 11, 22, 8, 32, 14, 6, 0], PRIDE = [18, 8, 28, 110, 20, 34, 36, 24]
 const SIDE_STREET = 8, MAIN_STREET = 14, LANE = 3
-const LETTERS = 'PFSHWEGDK★'
+const LETTERS = 'PFSHWEGDK★↔B'
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x
 
 /** everything drawn for one land tile */
@@ -132,11 +132,11 @@ export class CityScene {
     for (const f of city?.facilities ?? []) for (const p of f.plots) role.set(p, { h: f.mark >= 0 ? PRIDE[f.mark] : TALL[f.kind] * (.7 + .3 * Math.min(3, f.size)), park: f.kind === PARK, ready: f.ready })
     const built = new Uint8Array(m.from.length)
     for (let p = 0; p < m.plink.length; p++) if (m.plink[p] >= 0 && (v.use[p] >= 0 || v.busy[p] || role.has(p))) built[m.plink[p] & ~1] = 1
-    for (let e = 0; e < built.length; e += 2) this.shown[e] = +(built[e] || v.lanes[e] || v.flow[e] + v.flow[e + 1] > 1)
+    for (let e = 0; e < built.length; e += 2) if (m.crossing[e] >= 0) this.shown[e] = v.stands[m.crossing[e]]; else this.shown[e] = +(built[e] || v.lanes[e] || v.flow[e] + v.flow[e + 1] > 1)
     for (let t = 0; t < this.parts.length; t++) {
       const part = this.parts[t], open = v.open[t]
       // tiles share their border streets, so a closed one may still have some
-      const plots = open ? part.plots.map(p => { const r = role.get(p); return r ? `${r.h | 0}${r.park ? 'k' : ''}${r.ready ? '' : 'b'}` : v.busy[p] ? 'b' : v.use[p] < 0 ? '' : `${v.floors[p]}/${v.foot[p].toFixed(1)}` }) : [], key = plots.join() + '|' + part.links.map(e => this.shown[e] ? 1 + v.lanes[e] : 0).join('')
+      const plots = open ? part.plots.map(p => { const r = role.get(p); return r ? `${r.h | 0}${r.park ? 'k' : ''}${r.ready ? '' : 'b'}` : v.busy[p] ? 'b' : v.use[p] < 0 ? '' : `${v.floors[p]}/${v.foot[p].toFixed(1)}` }) : [], key = plots.join() + '|' + part.links.map(e => this.shown[e] ? this.shown[e] === 2 ? 'w' : 1 + v.lanes[e] : 0).join('')
       if (key !== part.key) { this.empty(part); this.raise(part, look, role); part.key = key; part.tint = '' }
       const tint = part.ids.map(p => look.colour(p)).join()
       if (part.blocks && tint !== part.tint) { part.ids.forEach((p, i) => part.blocks!.setColorAt(i, this.hue(look.colour(p)))); part.blocks.instanceColor!.needsUpdate = true; part.tint = tint }
@@ -174,7 +174,9 @@ export class CityScene {
     }
     if (idx.length) mesh(pos, idx, this.lot, col)
     const way: number[] = [], ways: number[] = [], deck: number[] = [], decks: number[] = []
-    for (const e of part.links) if (this.shown[e]) this.street(m, e, (m.major[e] ? MAIN_STREET : SIDE_STREET) + LANE * v.lanes[e], way, ways, deck, decks)
+    for (const e of part.links) if (this.shown[e] && m.crossing[e] >= 0 && m.tunnel[m.crossing[e]]) this.portals(m, e, deck, decks)
+    // while a bridge is being built it has no roadway yet
+    else if (this.shown[e]) this.street(m, e, (m.major[e] ? MAIN_STREET : SIDE_STREET) + LANE * v.lanes[e], ...(this.shown[e] === 2 ? [[], []] : [way, ways]) as [number[], number[]], deck, decks)
     if (ways.length) mesh(way, ways, this.road)
     if (decks.length) mesh(deck, decks, this.bridge)
     part.ids = walls.map(w => w.p)
@@ -195,6 +197,16 @@ export class CityScene {
   surface(x: number, z: number) {
     const l = this.data!, c = clamp(Math.round((z + WORLD / 2) / l.cell), 0, l.n - 1) * l.n + clamp(Math.round((x + WORLD / 2) / l.cell), 0, l.n - 1)
     return Number.isNaN(l.level[c]) || l.level[c] <= l.height[c] ? -1e9 : l.level[c]
+  }
+
+  /** the two mouths of a tunnel */
+  portals(m: Mapping, e: number, deck: number[], decks: number[]) {
+    const s = this.shift, a = m.from[e], b = m.to[e], len = Math.hypot(m.nx[b] - m.nx[a], m.ny[b] - m.ny[a]), dx = (m.nx[b] - m.nx[a]) / len, dz = (m.ny[b] - m.ny[a]) / len
+    for (const [k, way] of [[a, 1], [b, -1]]) {
+      const x = m.nx[k] - s + dx * way * 14, z = m.ny[k] - s + dz * way * 14, y = this.land.heightAt(x, z) - 1, o = deck.length / 3, w = MAIN_STREET / 2 + 2, d = 16 * way
+      for (const [p, q, h] of [[-w, 0, 0], [w, 0, 0], [w, 0, 9], [-w, 0, 9], [-w, d, 0], [w, d, 0], [w, d, 9], [-w, d, 9]]) deck.push(x - dz * p + dx * q, y + h, z + dx * p + dz * q)
+      for (const f of [[0, 1, 2, 3], [0, 3, 7, 4], [1, 5, 6, 2], [3, 2, 6, 7]]) decks.push(o + f[0], o + f[1], o + f[2], o + f[0], o + f[2], o + f[3])
+    }
   }
 
   street(m: Mapping, e: number, wide: number, pos: number[], idx: number[], deck: number[], decks: number[]) {
@@ -298,7 +310,7 @@ export class CityScene {
       const [x, z] = mid(f.plots[0])
       this.sprite(this.glyph(LETTERS[f.kind], !f.ready ? '#4cc38a' : f.state < .75 ? '#e8893a' : '#2b303b', f.ready && f.state >= .75 ? '#ffffff' : '#10251a'), x, this.land.heightAt(x, z) + (f.kind === LANDMARK ? PRIDE[f.mark] : TALL[f.kind]) + 24, z)
     }
-    for (const q of city?.proposals ?? []) { const p = q.sites[q.pick]?.plots[0]; if (p !== undefined && q.kind <= LANDMARK) { const [x, z] = mid(p); this.sprite(this.glyph(LETTERS[q.kind], '#b3124f', '#ffffff'), x, this.land.heightAt(x, z) + 40, z) } }
+    for (const q of city?.proposals ?? []) { const w = q.sites[q.pick], e = w.links[w.links.length >> 1], p = w.plots[0]; if (p !== undefined || e !== undefined) { const [x, z] = p !== undefined ? mid(p) : [(m.nx[m.from[e]] + m.nx[m.to[e]]) / 2 - s, (m.ny[m.from[e]] + m.ny[m.to[e]]) / 2 - s]; this.sprite(this.glyph(LETTERS[q.kind], '#b3124f', '#ffffff'), x, this.land.heightAt(x, z) + 40, z) } }
     if (plot >= 0) { const [x, z] = mid(plot); this.sprite(this.glyph('▼', '#ffd84d', '#16181d'), x, this.land.heightAt(x, z) + Math.max(10, v.floors[plot] * FLOOR) + 22, z) }
     const T = m.tiles, sale = Array.from({ length: T * T }, (_, t) => t).filter(t => v.price[t] < Infinity), S = m.side + 1
     for (const t of sale) {

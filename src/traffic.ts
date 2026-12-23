@@ -1,6 +1,8 @@
 import type { CityMap } from './map.ts'
 
 const DAY = 90000
+/** ferries: metres a second, and seconds until one leaves */
+const FERRY = 1.5, WAIT = 420
 
 /** Shortest-path tables plus a queueing simulation of every car trip. */
 export class Traffic {
@@ -21,6 +23,10 @@ export class Traffic {
   open: Uint8Array
   /** how often each street was widened */
   lanes: Uint8Array
+  /** 1 once a bridge or tunnel stands; until then a slow ferry crosses the water, and nobody gets through the hill */
+  stands: Uint8Array
+  /** how much a slope slows a car down */
+  climb: Float32Array
   trips = 0
   events = 0
   hk: Float64Array; hv: Int32Array; dist: Float64Array
@@ -31,7 +37,8 @@ export class Traffic {
     this.time = new Float32Array(N * N); this.next = new Int32Array(N * N).fill(-1)
     this.T = new Float32Array(L); this.free = new Float32Array(L); this.headway = new Float32Array(L)
     this.sum = new Float64Array(L); this.cnt = new Float64Array(L); this.last = new Float64Array(L); this.flow = new Float32Array(L)
-    this.lanes = new Uint8Array(L)
+    this.lanes = new Uint8Array(L); this.stands = new Uint8Array(m.crossings.length)
+    this.climb = Float32Array.from(m.len, (l, e) => m.crossing[e] >= 0 ? 1 : 1 + 6 * Math.min(.4, Math.abs(m.nz[m.from[e]] - m.nz[m.to[e]]) / l))
     this.hk = new Float64Array(L + 4); this.hv = new Int32Array(L + 4); this.dist = new Float64Array(N)
     this.setQuality(1)
     this.T.set(this.free)
@@ -59,10 +66,22 @@ export class Traffic {
   setQuality(q: number) {
     const { m } = this
     for (let e = 0; e < m.links; e++) {
-      this.free[e] = m.len[e] / (m.major[e] ? 11 : 6.5) / Math.min(1.1, .5 + .5 * q) / (1 + .12 * this.lanes[e]) + 4
+      const c = m.crossing[e]
+      if (c >= 0 && !this.stands[c]) {
+        this.free[e] = m.crossings[c].tunnel ? 1e9 : m.len[e] / FERRY + WAIT / m.crossings[c].links.length; this.headway[e] = 45
+        continue
+      }
+      this.free[e] = this.climb[e] * m.len[e] / (m.major[e] ? 11 : 6.5) / Math.min(1.1, .5 + .5 * q) / (1 + .12 * this.lanes[e]) + 4
       // each car stands for a few vans, buses and lorries as well
       this.headway[e] = (m.major[e] ? 20 : 36) / Math.min(1.25, .4 + .6 * q) / 2 ** this.lanes[e]
     }
+  }
+
+  /** a bridge or tunnel opens */
+  connect(c: number, quality: number) {
+    this.stands[c] = 1; this.setQuality(quality)
+    for (const e of this.m.crossings[c].links) for (const q of [e, e ^ 1]) this.T[q] = this.free[q]
+    for (let d = 0; d < this.m.nodes; d++) this.route(d)
   }
 
   /** All shortest paths into node d. */

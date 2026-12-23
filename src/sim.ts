@@ -3,7 +3,7 @@ import { makeMap, BLOCK, TILE, type CityMap } from './map.ts'
 import type { Ground } from './ground.ts'
 import { Air } from './air.ts'
 import { Traffic } from './traffic.ts'
-import { Services, KINDS, ESSENTIAL } from './services.ts'
+import { GROUNDWORK, Services, KINDS, ESSENTIAL } from './services.ts'
 
 export interface Policy {
   incomeTax: number; landTax: number; maxFloors: number; maxCoverage: number
@@ -140,7 +140,7 @@ export interface Stats {
   decisions: number; options: number; trips: number; ledger: number; fired: number; service: number; unserved: number; restaurants: number; carePlaces: number; stayHome: number; learning: number; trained: number; freeHours: number; careFee: number
   wageTech: number; wageNurse: number; wageTeacher: number; wageBuilder: number; wageOther: number; wageResearch: number; tech: number; invested: number; selfmade: number; labs: number; exportShare: number; publicShare: number; localShare: number; openTrade: number; openOther: number; facilities: number; proposals: number; police: number; fire: number; school: number; hospital: number; water: number; power: number; waste: number; sewage: number; park: number; running: number;
   bTax: number; bGuests: number; bAdmin: number; bStaff: number; bRunning: number; bRepairs: number; bStreets: number; bSupport: number; bBuild: number
-  hotels: number; nights: number; guestShare: number; landmarks: number; level: number; provision: number; /** share of the trees of the city's land still standing */ woods: number; expect: number; condition: number; streetQuality: number; lanes: number; tiles: number; tilePrice: number; built: number; cityNet: number
+  hotels: number; nights: number; guestShare: number; landmarks: number; level: number; provision: number; /** share of the trees of the city's land still standing */ woods: number; expect: number; condition: number; streetQuality: number; lanes: number; bridges: number; tunnels: number; tiles: number; tilePrice: number; built: number; cityNet: number
   slowFirms: number; midFirms: number; fastFirms: number; slowLost: number; midLost: number; fastLost: number
 }
 
@@ -557,7 +557,11 @@ export class Sim {
   }
 
   // ---------- travel ----------
-  walkMin(a: number, b: number) { const m = this.map; return Math.sqrt((m.nx[a] - m.nx[b]) ** 2 + (m.ny[a] - m.ny[b]) ** 2) * 1.25 / 80 }
+  walkMin(a: number, b: number) {
+    const m = this.map, w = Math.sqrt((m.nx[a] - m.nx[b]) ** 2 + (m.ny[a] - m.ny[b]) ** 2) * 1.25 / 80
+    // to the other side of the water people walk the way the streets go, over a bridge or by ferry; walking takes about 4.5 times as long as driving
+    return m.bank[a] === m.bank[b] ? w : Math.max(w, this.traffic.time[b * m.nodes + a] / 60 * 4.5)
+  }
   carMin(a: number, b: number) { return this.traffic.time[b * this.map.nodes + a] / 60 + 5 }
   /** minutes one way; negative when by car */
   trip(a: number, b: number, tasteCar: number) {
@@ -1664,6 +1668,7 @@ export class Sim {
       const wet = this.services.cover, dry = wet[4 * m.nodes + m.pnode[p]] < .3 || wet[5 * m.nodes + m.pnode[p]] < .3 || wet[7 * m.nodes + m.pnode[p]] < .3
       this.c.decisions++
       const n = m.pnode[p], A = m.area[p], own = this.plotOwner(p), r = new Rng(o.seed, p, month, 71)
+      const dig = m.slope[p] * GROUNDWORK * this.buildPrice
       let best = -1e12, bc = 0, bu = 0, bf = 0, bv = 0, cost = 0
       for (let c = 0; c < CLASSES; c++) {
         if (c >= RES && !this.allowedCom(n)) continue
@@ -1675,7 +1680,7 @@ export class Sim {
             const units = A * cov * f * .85 / area | 0
             this.c.options++
             if (units < 1 || units > 90) continue
-            const net = units * area, k = net / .85 * BUILD_COST * (1 + .035 * (f - 1) ** 1.3) * this.buildPrice
+            const net = units * area, k = net / .85 * BUILD_COST * (1 + .035 * (f - 1) ** 1.3) * this.buildPrice + A * cov * dig
             const bonus = 1 + (c < RES ? .25 * (.55 - cov) + (units < 3 ? .06 : 0) : 0)
             const v = 12 * (base * bonus - OPEX) * net / yieldNeed - k
             if (v > best) { best = v; bc = c; bu = units; bf = f; bv = cov; cost = k }
@@ -1806,7 +1811,7 @@ export class Sim {
       moves: c.moves, jobMoves: c.jobMoves, births: c.births, deaths: c.deaths, arrived: c.arrived, left: c.left, started: c.started,
       cityCash: this.cityCash, cityIncome: this.cityIncome, exports: c.exports, imports: c.imports, netOutside: this.outsideNet - net, wellbeing: wb / Math.max(1, wbn), consumption: this.spent / Math.max(1, pop),
       decisions: c.decisions, options: c.options, trips: c.trips, fired: c.fired, service: this.service, unserved: c.unserved, restaurants: n[FOOD], carePlaces: small ? placed / small : 0, stayHome: home, learning, trained: c.trained, freeHours: hoursN ? hours / hoursN : 0, careFee: careN ? fee / careN : 0,
-      wageOther: this.tradeWage[0], wageTech: this.tradeWage[1], wageNurse: this.tradeWage[2], wageTeacher: this.tradeWage[3], wageBuilder: this.tradeWage[4], wageResearch: this.tradeWage[5], tech: this.meanTech, invested: c.invested, selfmade: c.selfmade, labs: n[LAB], exportShare: L[EXPORT] / Math.max(1, work), publicShare: L[CITY] / Math.max(1, work), localShare: this.localShare, openOther: this.tradeOpen[0], openTrade: this.tradeOpen[1] + this.tradeOpen[2] + this.tradeOpen[3] + this.tradeOpen[4] + this.tradeOpen[5], facilities: this.services.list.length, proposals: this.services.proposals.length, ...Object.fromEntries(KINDS.map((k, i) => [k.id, this.services.mean[i]])) as Record<'police' | 'fire' | 'school' | 'hospital' | 'water' | 'power' | 'waste' | 'sewage' | 'park', number>, ...this.books, hotels: n[HOTEL], nights: this.nights, guestShare: L[HOTEL] / Math.max(1, work), landmarks: this.services.list.reduce((s, f) => s + +(f.mark >= 0), 0), level: this.level, provision: this.services.provision, woods: this.standing(), expect: this.services.expect, condition: this.services.list.reduce((s, f) => s + this.services.condition(f), 0) / Math.max(1, this.services.list.length), streetQuality: this.quality, lanes: this.traffic.lanes.reduce((s, x) => s + x, 0) / 2, running: this.services.running, tiles: this.openTiles, built: used / plots, tilePrice: this.month % 12 === 0 && this.o.tiles ? Math.min(...this.tilePrices()) : 0, cityNet: this.cityNet, slowFirms: moods[0], midFirms: moods[1], fastFirms: moods[2], slowLost: c.slowLost, midLost: c.midLost, fastLost: c.fastLost, ledger: this.month % 12 === 0 ? this.money() - this.ledger0 : 0,
+      wageOther: this.tradeWage[0], wageTech: this.tradeWage[1], wageNurse: this.tradeWage[2], wageTeacher: this.tradeWage[3], wageBuilder: this.tradeWage[4], wageResearch: this.tradeWage[5], tech: this.meanTech, invested: c.invested, selfmade: c.selfmade, labs: n[LAB], exportShare: L[EXPORT] / Math.max(1, work), publicShare: L[CITY] / Math.max(1, work), localShare: this.localShare, openOther: this.tradeOpen[0], openTrade: this.tradeOpen[1] + this.tradeOpen[2] + this.tradeOpen[3] + this.tradeOpen[4] + this.tradeOpen[5], facilities: this.services.list.length, proposals: this.services.proposals.length, ...Object.fromEntries(KINDS.map((k, i) => [k.id, this.services.mean[i]])) as Record<'police' | 'fire' | 'school' | 'hospital' | 'water' | 'power' | 'waste' | 'sewage' | 'park', number>, ...this.books, hotels: n[HOTEL], nights: this.nights, guestShare: L[HOTEL] / Math.max(1, work), landmarks: this.services.list.reduce((s, f) => s + +(f.mark >= 0), 0), level: this.level, provision: this.services.provision, woods: this.standing(), expect: this.services.expect, condition: this.services.list.reduce((s, f) => s + this.services.condition(f), 0) / Math.max(1, this.services.list.length), streetQuality: this.quality, lanes: this.traffic.lanes.reduce((s, x) => s + x, 0) / 2, bridges: this.services.spansOf(false), tunnels: this.services.spansOf(true), running: this.services.running, tiles: this.openTiles, built: used / plots, tilePrice: this.month % 12 === 0 && this.o.tiles ? Math.min(...this.tilePrices()) : 0, cityNet: this.cityNet, slowFirms: moods[0], midFirms: moods[1], fastFirms: moods[2], slowLost: c.slowLost, midLost: c.midLost, fastLost: c.fastLost, ledger: this.month % 12 === 0 ? this.money() - this.ledger0 : 0,
     }
     this.history.push(this.last)
   }

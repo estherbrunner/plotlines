@@ -1,4 +1,4 @@
-import { KINDS, ESSENTIAL, PARK, LANDMARK, STREET } from './services.ts'
+import { KINDS, ESSENTIAL, PARK, LANDMARK, STREET, CROSSING } from './services.ts'
 import type { FromWorker, PlotInfo, PublicInfo, SiteInfo, ToWorker, View } from './worker.ts'
 import type { CityScene } from './city-scene.ts'
 import { CLIMATES } from './climate.ts'
@@ -24,7 +24,7 @@ const num = (x: number) => Math.round(x).toLocaleString('en-GB')
 const million = (x: number) => `${x < 0 ? '−' : ''}${(Math.abs(x) / 1e6).toFixed(Math.abs(x) < 1e7 ? 1 : 0)} m`
 
 const SERVICE = { police: 'Police', fire: 'Firefighters', school: 'Schools', hospital: 'Hospitals', water: 'Water', power: 'Power', waste: 'Waste', sewage: 'Sewage', park: 'Parks' }
-const TOPIC = [...KINDS.map(k => SERVICE[k.id]), 'Landmark', 'Streets']
+const TOPIC = [...KINDS.map(k => SERVICE[k.id]), 'Landmark', 'Streets', 'Bridge or tunnel']
 
 // ---------- rules ----------
 const rules: { id: keyof Policy; group: 'rules' | 'spending' | 'public'; label: string; min: number; max: number; step: number; start: number; show: (v: number) => string }[] = [
@@ -253,7 +253,7 @@ const draw = () => {
   const label = (text: string, x: number, y: number) => { if (land) { ctx.strokeStyle = '#10251acc'; ctx.lineWidth = 4 / scale; ctx.lineJoin = 'round'; ctx.strokeText(text, x, y) } ctx.fillText(text, x, y) }
   ctx.setTransform(d, 0, 0, d, 0, 0); ctx.fillStyle = ground; ctx.fillRect(0, 0, w, h)
   ctx.setTransform(d * scale, 0, 0, d * scale, d * ox, d * oy)
-  const { nx, ny, from, to, major, ptile } = map
+  const { nx, ny, from, to, major, ptile, crossing, tunnel } = map
   ctx.lineCap = 'round'
   if (land) { ctx.drawImage(land, 0, 0, map.size, map.size); ctx.fillStyle = dark ? '#1b1d2466' : '#ffffff26'; ctx.fillRect(0, 0, map.size, map.size); if (view) { dying(view.alive); ctx.drawImage(water!, 0, 0, map.size, map.size) } }
   else if (view) for (let t = 0; t < tilePaths.length; t++) if (!view.open[t]) { ctx.fillStyle = field; ctx.fill(tilePaths[t]) }
@@ -265,10 +265,19 @@ const draw = () => {
     ctx.strokeStyle = dark ? '#7f8696' : '#5a5f6b'
     for (let e = 0; e < from.length; e += 2) {
       const f = view.flow[e] + view.flow[e + 1]
-      if (major[e] !== big || f < lo || f > hi) continue
+      if (major[e] !== big || f < lo || f > hi || crossing[e] >= 0) continue
       ctx.lineWidth = Math.min(13, 1.2 + Math.sqrt(f) / 11)
       ctx.beginPath(); ctx.moveTo(nx[from[e]], ny[from[e]]); ctx.lineTo(nx[to[e]], ny[to[e]]); ctx.stroke()
     }
+  }
+  if (view) for (let e = 0; e < from.length; e += 2) {
+    const c = crossing[e], state = c < 0 ? 0 : view.stands[c], used = view.flow[e] + view.flow[e + 1] > 1
+    if (c < 0 || !state && (tunnel[c] || !used)) continue
+    // bridges are solid, tunnels and ferry lines dashed
+    ctx.strokeStyle = !state ? '#ffffffb0' : state === 2 ? '#4cc38a' : tunnel[c] ? '#16181d' : dark ? '#c9cdd6' : '#5a5f6b'
+    ctx.lineWidth = !state ? 5 : tunnel[c] ? 14 : 12; ctx.lineCap = 'butt'; ctx.setLineDash(!state ? [10, 14] : tunnel[c] ? [24, 14] : [])
+    ctx.beginPath(); ctx.moveTo(nx[from[e]], ny[from[e]]); ctx.lineTo(nx[to[e]], ny[to[e]]); ctx.stroke()
+    ctx.setLineDash([]); ctx.lineCap = 'round'
   }
   const colour = painter(dark, ground, empty, civic)
   for (let p = 0; p < paths.length; p++) {
@@ -375,7 +384,7 @@ const showPlot = (i: PlotInfo | null) => {
 }
 
 // ---------- proposals ----------
-const LETTER = ['P', 'F', 'S', 'H', 'W', 'E', 'G', 'D', 'K', '★', '↔']
+const LETTER = ['P', 'F', 'S', 'H', 'W', 'E', 'G', 'D', 'K', '★', '↔', 'B']
 /** the city stops for a question only when there is a choice the reserve can pay for */
 const asking = () => $<HTMLSelectElement>('r-wait').value === 'ask' && !!city?.proposals.some(p => p.sites.some(s => s.price <= (mine?.rows.at(-1)?.cityCash ?? 0)))
 let listed = ''
@@ -386,13 +395,14 @@ const wishes = () => {
   if (key === listed) return
   $('ask').hidden = !asking(); $('ask').textContent = list.length > 1 ? `Answer ${list.length} proposals` : 'Answer the proposal'
   listed = key
-  const about = (s: SiteInfo) => s.what === 'widen' ? `Saves drivers about ${num(s.gain * .5)} hours a month. Upkeep ${num(s.monthly)} a month.`
+  const about = (s: SiteInfo) => s.what === 'bridge' || s.what === 'tunnel' ? `Saves about ${num(s.gain)} hours of travel a month and opens in ${s.what === 'tunnel' ? 'three' : 'two'} years. Upkeep ${num(s.monthly)} a month.` : s.what === 'widen' ? `Saves drivers about ${num(s.gain * .5)} hours a month. Upkeep ${num(s.monthly)} a month.`
     : s.what === 'patch' ? 'Buys a few more years.' : s.what === 'renew' ? 'As good as new.' : s.what === 'cleaner' ? 'As good as new, cleaner and cheaper to run.'
     : s.what === 'extend' && !s.draw ? `Room for ${num(s.room)} more on the same site. Every extension costs more than the last.`
     : s.draw ? `Draws up to ${num(s.draw)} hotel nights a month and costs ${num(s.monthly)} a month to run.` : `Room for ${num(s.room)}, about ${num(s.monthly / s.room * 1000)} a month to run per 1,000 people.`
   const why = (p: PublicInfo['proposals'][number]) => p.topic === 'renew' ? `${p.name}: condition ${Math.round(p.state * 100)}% and getting worse, and the reserve is too low to renew everything as a matter of course.${p.pop ? ` ${num(p.pop)} people depend on it.` : ''}`
     : p.kind === LANDMARK ? `${p.sites[0].what === 'extend' ? 'All landmarks stand, and the city can afford to extend one.' : 'The city can afford something to be proud of.'} Visitors spend their money in hotels, restaurants and shops, so little of it reaches the city itself.`
     : p.kind === STREET ? `Drivers lose about ${num(p.far)} hours a month on this stretch.`
+    : p.kind === CROSSING ? (p.sites[0].what === 'tunnel' ? 'A hill stands in the way of many commuters.' : 'Many people have to wait for the ferry, or work on their own side of the water because of it.')
     : p.kind === PARK ? `${num(p.far)} people have no park within a short walk.`
     : p.pop * 1.08 > p.cap || p.far < 100 ? `The city has ${num(p.pop)} people, and what it has is built for ${num(p.cap)}${p.pop < p.cap ? ', which will be too small in a few years' : ''}.${(mine?.rows.at(-1)?.expect ?? 1) > 1.1 ? ' People expect more per head than they used to, so everything serves fewer of them.' : ''}` : `${num(p.far)} people live too far from what there is, or it is too crowded.`
   const option = (p: PublicInfo['proposals'][number], s: SiteInfo, i: number) => `<button data-id="${p.id}" data-choice="${i}"${s.price > cash ? ' disabled' : ''}>${s.name}: ${million(s.price)}</button><p>${i === p.pick ? '<b>Recommended.</b> ' : ''}${about(s)} ${s.what !== 'new' ? '' : s.effect > 0 ? `A good neighbour for the ${num(s.near)} people around it.` : `${s.effect < -.2 ? 'Strong' : s.effect < -.06 ? 'Some' : 'Little'} nuisance for the ${num(s.near)} people around it.`}${s.price > cash ? ' Not enough in reserve.' : ''}</p>`
@@ -466,6 +476,8 @@ const series: { key: keyof Stats; label: string; show: (v: number) => string }[]
   { key: 'nights', label: 'Hotel nights a month', show: num },
   { key: 'condition', label: 'Condition of public buildings', show: v => `${Math.round(v * 100)}%` },
   { key: 'level', label: 'Local cost level', show: v => `${Math.round(v * 100)}%` },
+  { key: 'bridges', label: 'Bridges', show: num },
+  { key: 'tunnels', label: 'Tunnels', show: num },
   { key: 'exports', label: 'Exports per import', show: v => v.toFixed(2) },
 ]
 $('charts').innerHTML = series.map(s => `<figure><figcaption>${s.label}<b id="v-${s.key}"></b></figcaption><svg id="c-${s.key}" preserveAspectRatio="none" viewBox="0 0 300 70" role="img" aria-label="${s.label} over time"></svg></figure>`).join('')
