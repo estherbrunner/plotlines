@@ -1,6 +1,6 @@
 # Plotlines
 
-A city planning game whose city emerges from the choices of its inhabitants. This is the proof of concept: a market test on a flat 2D map, without terrain or 3D.
+A city planning game whose city emerges from the choices of its inhabitants. The market test simulates the city on a 2D map of real land; the same land can be seen in 3D, still without the city.
 
 The city starts on 9 land tiles and can buy up to 121, at prices that rise with its size and land value. Owners pay to hire and dismiss staff and differ in how fast they react. Taxes, building rules, administration, unemployment support, pensions, retirement age and street works in a slump are adjustable.
 
@@ -16,6 +16,12 @@ People differ in nine tastes: quiet streets, green surroundings, space at home, 
 
 Firms ride out short slumps on their reserves, invest in technology that saves labour, and buy technical services and goods from other firms in the city. Land tiles are priced and chosen by land values and building next to them. Left alone, the city saves up for a tile that pays for itself within a horizon you set (50 years by default, expecting growth to go on as in the last ten years).
 
+People get used to wealth. As wages rise, or the city hoards more than two months of income, they expect more staff and room per head, so every facility serves fewer of them. Once all eight landmarks stand, each can be extended, at ever higher prices.
+
+The city lies on land made by `src/terrain.ts`: flat, or gentle to mountainous, in any climate and with or without a coast. Nobody builds on water or on slopes above 30%. Side streets stop at the water, main streets cross up to 360 m of it. Bridges and slopes cost nothing extra yet.
+
+Every building but a park pollutes: homes and shops a little, export firms four to five times as much per m² and less with better technology, power plants, waste and sewage works most, by class. Fumes thin out to a third every 250 m. Trees nearby die within years where they get too dense, and take decades to grow back. Building on a plot fells its trees. Living among trees makes a home nicer, so all this moves rents. The strengths are guesses.
+
 ## Run it
 
 Needs Node 22.18 or newer; the market test page has no dependencies, the 3D land uses Three.js through Vite.
@@ -28,7 +34,7 @@ npm run pace       # seconds per simulated year with 100,000 people
 
 ## The land (3D)
 
-`land.html` makes the empty land a city will grow in, in 3D: hills or mountains, a main valley through the middle, rivers, lakes, woods and, if wanted, the sea at one edge. Nothing is built yet. Players choose how hilly it is, the climate zone (nine of them, shifted warmer or colder, wetter or drier) and the coast; a slider runs through the months.
+`land.html` makes the empty land a city will grow in, in 3D: hills or mountains, a main valley through the middle, rivers, lakes, woods and, if wanted, the sea at one edge. Players choose how hilly it is, the climate zone (nine of them, shifted warmer or colder, wetter or drier) and the coast; a slider runs through the months.
 
 The world is 12.8 km across on a grid of 12.5 m. The city may grow over the middle 5.94 km (yellow) and starts on the middle 1.62 km (white). Generation runs in a worker and takes about two seconds:
 
@@ -64,6 +70,8 @@ npm run report     # compares every variant in results/ with the same city under
 | `src/services.ts` | Public facilities, parks, landmarks, coverage, ageing, effects on neighbours, proposals |
 | `src/traffic.ts` | Shortest routes and every car trip, 84 days a year |
 | `src/map.ts` | Streets, plots and land tiles |
+| `src/ground.ts` | What the simulation knows about the land: height, water, slope, trees |
+| `src/air.ts` | Pollution, and trees dying and growing back |
 | `src/rng.ts` | Chance tied to city, actor, month and purpose, so replays are exact |
 | `src/worker.ts`, `src/main.ts` | The page |
 | `src/experiment.ts`, `src/report.ts`, `src/pace.ts` | Measurements |

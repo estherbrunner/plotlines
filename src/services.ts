@@ -66,6 +66,8 @@ export interface Site { what: Deed; name: string; mark: number; of?: Facility; l
 export interface Proposal { id: number; kind: number; topic: 'build' | 'renew'; /** condition of the facility, for a renewal */ state: number; month: number; far: number; pop: number; cap: number; sites: Site[]; /** index of the one the executive recommends */ pick: number }
 
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x
+/** effect of living among trees on well-being */
+const WOODS = .04
 /** on the well-being of those next door */
 const effectOf = (kind: number, level: number) => { const e = KINDS[kind].effect, c = CLASSES[level]; return e < 0 ? e * c.harm * (.5 + .5 * Math.min(1, c.size)) : e * (.5 + .5 * c.size) }
 
@@ -92,8 +94,8 @@ export class Services {
   raise() {
     const { sim } = this
     if (!sim.o.rising || sim.month < 36) return
-    const idle = Math.max(0, sim.cityCash / Math.max(1, sim.cityIncome) - 3), aim = clamp(Math.max(1, sim.level / 1.2) * (1 + .06 * idle), 1, 3)
-    this.expect += (aim - this.expect) / (aim > this.expect ? 96 : 240)
+    const idle = Math.max(0, sim.cityCash / Math.max(1, sim.cityIncome) - 2), aim = clamp(Math.max(1, sim.level / 1.2) * (1 + .1 * idle), 1, 3)
+    this.expect += (aim - this.expect) / (aim > this.expect ? 72 : 240)
   }
   /** residents a facility serves at the standard they expect */
   room(k: number, size: number) { return KINDS[k].capacity * size / this.expect }
@@ -148,7 +150,7 @@ export class Services {
       for (let k = 0; k < ESSENTIAL; k++) if (this.cover[k * m.nodes + n] < COVERED) c = 1
       this.without[n] = c ? Math.min(99, this.without[n] + 1) : 0
     }
-    this.surroundings()
+    this.sim.air.step(); this.surroundings()
     if (month >= 24 && month % 3 === 0) {
       if (sim.o.ageing) this.renewals()
       for (let k = 0; k < (sim.o.luxury ? K : ESSENTIAL); k++) this.propose(k)
@@ -201,11 +203,14 @@ export class Services {
   /** noise of streets and sirens, fumes, and good neighbours */
   surroundings() {
     const { map: m, traffic: t, nodeOpen } = this.sim, { ext } = this
+    const trees = new Float32Array(m.nodes), ground = new Float32Array(m.nodes)
+    for (let p = 0; p < m.plots; p++) { trees[m.pnode[p]] += this.sim.woods[p] * m.area[p]; ground[m.pnode[p]] += m.area[p] }
     for (let n = 0; n < m.nodes; n++) {
       if (!nodeOpen[n]) { ext[n] = 0; continue }
       let cars = 0
       for (let j = m.inStart[n]; j < m.inStart[n + 1]; j++) cars += t.flow[m.inLink[j]]
       ext[n] = (this.sim.o.noise ? -.08 * (1 - Math.exp(-cars / 600)) : -.12 * Math.min(1.5, cars / 1500))
+      if (trees[n]) ext[n] += WOODS * trees[n] / ground[n]
       for (const f of this.list) {
         if (f.opens > this.sim.month) continue
         const d = Math.hypot(m.nx[f.node] - m.nx[n], m.ny[f.node] - m.ny[n]), radius = f.mark < 0 ? KINDS[f.kind].radius : 600
@@ -465,7 +470,7 @@ export class Services {
     }
     if (free) { for (const p of s.plots) if (sim.bCls[p] >= 0) sim.demolish(p) }
     else for (const p of s.plots) sim.buyPlot(p, s.land / s.plots.length)
-    for (const p of s.plots) { sim.bPub[p] = k + 1; sim.bCls[p] = -1; sim.setOwner(p, -1); sim.bBusy[p] = free ? 0 : 1 }
+    for (const p of s.plots) { sim.bPub[p] = k + 1; sim.bCls[p] = -1; sim.setOwner(p, -1); if (k !== PARK) sim.woods[p] = 0; sim.bBusy[p] = free ? 0 : 1 }
     // what the founders left is already up to fifteen years old
     const opens = free ? 0 : month + BUILD_MONTHS + (s.mark >= 0 ? 12 : 0)
     const made: Facility = { kind: k, level: s.level, plots: s.plots, node: s.node, size: s.size, firm: -1, opens, load: 0, quality: free ? 1 : 0, renewed: free ? -new Rng(sim.o.seed, s.node, k, 83).int(180) : opens, works: 0, steps: 0, mark: s.mark, ask: 0 }

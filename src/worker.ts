@@ -1,13 +1,18 @@
 import { Sim, defaultOptions, CLASS_AREA, NOISE, type Options, type Policy, type World, type Stats, TRADES, TASTES, KEEN, COOL } from './sim.ts'
 import { KINDS, LANDMARKS, type Deed, type Site } from './services.ts'
 import { hash } from './rng.ts'
+import { BLOCK } from './map.ts'
+import { groundOf } from './ground.ts'
+import { makeLand, WORLD, type Land, type Setup } from './terrain.ts'
+import { paint, slopes } from './land-view.ts'
 
 export interface View { use: Int8Array; floors: Uint8Array; rent: Float32Array; land: Float32Array; empty: Float32Array; busy: Uint8Array; flow: Float32Array
   /** per land tile: already part of the city, and the asking price (Infinity: not for sale) */
   open: Uint8Array; price: Float64Array; /** years until a tile has paid for itself */ years: Float64Array
   /** service quality per kind at [kind * plots + plot], and the effect of streets and neighbours on well-being */
   cover: Float32Array; around: Float32Array; /** how often each street was widened */ lanes: Uint8Array
-  /** how much residents care, on average, at [taste * plots + plot]; -1: nobody lives there */ taste: Float32Array }
+  /** how much residents care, on average, at [taste * plots + plot]; -1: nobody lives there */ taste: Float32Array
+  /** fumes and share of the natural trees still standing, per crossing; trees per plot */ smog: Float32Array; alive: Float32Array; woods: Float32Array }
 export interface PublicInfo {
   /** share of the wanted staff the budget pays for */
   funded: number
@@ -19,13 +24,28 @@ export interface PublicInfo {
 }
 export interface SiteInfo { what: Deed; name: string; links: number[]; gain: number; /** guest nights a month */ draw: number; plots: number[]; price: number; monthly: number; room: number; /** people living close by, and its effect on their well-being */ near: number; effect: number }
 export type ToWorker =
-  | { type: 'new'; options: Options } | { type: 'step'; months: number; view: boolean }
+  | { type: 'new'; options: Options; /** left out: flat land */ land?: Setup; /** send a picture of the land */ picture?: boolean } | { type: 'step'; months: number; view: boolean }
   | { type: 'rules'; policy: Policy; world: World } | { type: 'plot'; plot: number } | { type: 'buy'; tile: number } | { type: 'answer'; id: number; choice: number | 'later' } | { type: 'bench'; people: number; side: number; months: number }
 export type FromWorker =
-  | { type: 'map'; nx: Float32Array; ny: Float32Array; from: Int32Array; to: Int32Array; major: Uint8Array; poly: Float32Array; size: number; side: number; tiles: number; ptile: Int32Array }
+  | { type: 'map'; nx: Float32Array; ny: Float32Array; from: Int32Array; to: Int32Array; major: Uint8Array; poly: Float32Array; size: number; side: number; tiles: number; ptile: Int32Array; pnode: Int32Array; bridge: Uint8Array; picture?: Picture }
+  | { type: 'progress'; text: string }
   | { type: 'state'; stats: Stats[]; ms: number; view?: View; city?: PublicInfo } | { type: 'plot'; plot: number; lines: PlotInfo | null } | { type: 'bought'; tile: number; ok: boolean; view: View } | { type: 'answered'; ok: boolean; view: View; city: PublicInfo }
   | { type: 'bench'; done: number; total: number; ms: number; pop: number; decisions: number } | { type: 'error'; text: string }
+/** the city's region from above, `side` pixels wide and high */
+export interface Picture { side: number; pixels: Uint8ClampedArray<ArrayBuffer>; /** 1 where there is water */ wet: Uint8Array }
 export interface PlotInfo { title: string; facts: [string, string][]; people: { who: string; why: string }[]; more: number }
+
+/** the land in midsummer, lit from the north-west */
+const picture = (l: Land, size: number): Picture => {
+  const { n, cell, height: h } = l, side = Math.round(size / cell) + 1, first = Math.round((WORLD - size) / 2 / cell), pixels = new Uint8ClampedArray(side * side * 4), water = new Uint8Array(side * side), colour = paint(l, slopes(l), 6)
+  for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) {
+    const c = (first + j) * n + first + i, o = (j * side + i) * 4, wet = !Number.isNaN(l.level[c])
+    const light = wet ? 1 : 1.05 + Math.max(-.45, Math.min(.45, (h[c + 1] - h[c - 1] + h[c + n] - h[c - n]) / (4 * cell) * 1.6))
+    for (let k = 0; k < 3; k++) pixels[o + k] = wet ? [92, 138, 172][k] : colour[c * 4 + k] * light
+    pixels[o + 3] = 255; water[j * side + i] = +wet
+  }
+  return { side, pixels, wet: water }
+}
 
 const send = (m: FromWorker, t: Transferable[] = []) => (self as unknown as Worker).postMessage(m, t)
 let sim: Sim | undefined
@@ -43,7 +63,10 @@ const money = (x: number) => Math.round(x).toLocaleString('en-GB')
 const use = ['small flats', 'two-room flats', 'family flats', 'large homes', 'small premises', 'medium premises', 'large premises']
 
 const view = (s: Sim): View => {
-  const n = s.map.plots, v: View = { use: s.bCls.slice(), floors: s.bFloors.slice(), rent: new Float32Array(n), land: new Float32Array(n), empty: new Float32Array(n), busy: s.bBusy.slice(), flow: s.traffic.flow.slice(), open: s.open.slice(), price: new Float64Array(0), years: new Float64Array(0), cover: new Float32Array(n * KINDS.length), around: new Float32Array(n), lanes: s.traffic.lanes.slice(), taste: new Float32Array(n * TASTES.length).fill(-1) }
+  const n = s.map.plots, v: View = { use: s.bCls.slice(), floors: s.bFloors.slice(), rent: new Float32Array(n), land: new Float32Array(n), empty: new Float32Array(n), busy: s.bBusy.slice(), flow: s.traffic.flow.slice(), open: s.open.slice(), price: new Float64Array(0), years: new Float64Array(0), cover: new Float32Array(n * KINDS.length), around: new Float32Array(n), lanes: s.traffic.lanes.slice(), taste: new Float32Array(n * TASTES.length).fill(-1), smog: s.air.smog.slice(), alive: new Float32Array(s.map.nodes), woods: s.woods.slice() }
+  const once = new Float32Array(s.map.nodes)
+  for (let p = 0; p < n; p++) { const k = s.map.pnode[p]; once[k] += s.map.woods[p]; v.alive[k] += s.woods[p] }
+  for (let k = 0; k < once.length; k++) v.alive[k] = once[k] ? v.alive[k] / once[k] : s.map.nwoods[k] ? s.air.alive(k) : 1
   const N = s.map.nodes, edge = s.frontier()
   v.price = Float64Array.from(s.tilePrices(edge)); v.years = Float64Array.from(s.tileYears(edge, v.price))
   for (let p = 0; p < n; p++) {
@@ -94,7 +117,7 @@ const describe = (s: Sim, p: number): PlotInfo => {
   }
   const cars = s.map.plink[p] < 0 ? 0 : s.traffic.flow[s.map.plink[p]] + s.traffic.flow[s.map.plink[p] ^ 1]
   f.push(['Street in front', `${s.loud[p] < .15 ? 'quiet' : s.loud[p] < .45 ? 'lively' : 'busy'}, ${money(cars)} simulated cars a day`])
-  f.push(['Land value', `${money(s.bLand[p] / s.map.area[p])} per m²`], ['Plot', `${money(s.map.area[p])} m²`], ['Owner', owner < 0 ? 'outside investor' : `${names[s.hUid[owner] % names.length]}, who lives here`])
+  f.push(['Land value', `${money(s.bLand[p] / s.map.area[p])} per m²`], ['Plot', `${money(s.map.area[p])} m²`], ...(s.map.pz[p] ? [['Lies at', `${money(s.map.pz[p])} m above the sea, ${s.map.slope[p] < .03 ? 'level' : `sloping ${Math.round(s.map.slope[p] * 100)}%`}${s.woods[p] > .3 ? ', wooded' : ''}`]] as [string, string][] : []), ['Owner', owner < 0 ? 'outside investor' : `${names[s.hUid[owner] % names.length]}, who lives here`])
   if (c < 0) { info.title = s.bBusy[p] ? 'Building site' : 'Empty plot'; return info }
   info.title = `${s.bUnits[p]} ${use[c]}, ${s.bFloors[p]} ${s.bFloors[p] > 1 ? 'floors' : 'floor'}`
   f.push(['Owner earns', `${money(s.bIncome[p])} a month after costs`])
@@ -135,9 +158,10 @@ const describe = (s: Sim, p: number): PlotInfo => {
 self.onmessage = ({ data }: MessageEvent<ToWorker>) => {
   try {
     if (data.type === 'new') {
-      sim = new Sim(data.options)
-      const { nx, ny, from, to, major, poly, size, side, tiles, ptile } = sim.map
-      send({ type: 'map', nx, ny, from, to, major, poly, size, side, tiles, ptile })
+      const land = data.land && makeLand(data.land, text => send({ type: 'progress', text })), width = data.options.side * BLOCK
+      sim = new Sim(data.options, land && groundOf(land, width))
+      const { nx, ny, from, to, major, poly, size, side, tiles, ptile, pnode, bridge } = sim.map, view = land && data.picture ? picture(land, width) : undefined
+      send({ type: 'map', nx, ny, from, to, major, poly, size, side, tiles, ptile, pnode, bridge, picture: view }, view ? [view.pixels.buffer] : [])
     } else if (data.type === 'bench') {
       const s = new Sim({ ...defaultOptions(), people: data.people, side: data.side })
       // the first year is untypical: everyone looks for a home at once

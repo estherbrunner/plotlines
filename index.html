@@ -60,11 +60,12 @@ table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:ta
       <label for="l-land"><input type="radio" name="layer" id="l-land" value="land">Land value</label>
       <label for="l-empty"><input type="radio" name="layer" id="l-empty" value="empty">Empty</label>
       <label for="l-around"><input type="radio" name="layer" id="l-around" value="around">Surroundings</label>
+      <label for="l-air"><input type="radio" name="layer" id="l-air" value="air">Pollution</label>
       <span class="pair"><label for="l-services"><input type="radio" name="layer" id="l-services" value="services">Services</label> <select id="kind" aria-label="Which service"></select></span>
       <span class="pair"><label for="l-taste"><input type="radio" name="layer" id="l-taste" value="taste">Tastes</label> <select id="taste" aria-label="Which taste"></select></span>
     </div>
     <p id="legend"></p>
-    <p class="note">Grey lines are car traffic. Letters mark public buildings: police, fire, school, hospital, water, electricity, garbage and drains, K for parks and a star for landmarks. Orange letters mark worn buildings. Green land around the city is for sale: click a tile to buy it. The years say how soon it should pay for itself. Drag to move the map.</p>
+    <p class="note">Grey lines are car traffic. Letters mark public buildings: police, fire, school, hospital, water, electricity, garbage and drains, K for parks and a star for landmarks. Orange letters mark worn buildings. Land around the city is for sale: click a framed tile to buy it. The years say how soon it should pay for itself. Drag to move the map.</p>
     <div id="charts"></div>
     <p id="log"></p>
     <div id="more">
@@ -93,6 +94,9 @@ table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:ta
 <div class="row">
   <label for="size">Starting size <select id="size"><option value="5000">5,000</option><option value="10000" selected>10,000</option><option value="25000">25,000</option><option value="50000">50,000</option><option value="100000">100,000</option></select></label>
   <label for="seed">City number <input id="seed" type="number" min="1" max="99999" value="1"></label>
+  <label for="relief">Land <select id="relief"><option value="">Flat, no water</option><option value="0.2">Gentle</option><option value="0.4" selected>Hilly</option><option value="0.6">Rugged</option><option value="0.8">Mountainous</option></select></label>
+  <label for="climate">Climate <select id="climate"></select></label>
+  <label for="coast">Coast <select id="coast"><option value="none">None</option><option value="north">Sea to the north</option><option value="east">Sea to the east</option><option value="south">Sea to the south</option><option value="west">Sea to the west</option></select></label>
   <label for="twin"><input id="twin" type="checkbox" checked>Run a twin city without your changes</label>
   <button id="restart">Start again</button>
 </div>

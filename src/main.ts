@@ -1,5 +1,7 @@
 import { KINDS, ESSENTIAL, PARK, LANDMARK, STREET } from './services.ts'
 import type { FromWorker, PlotInfo, PublicInfo, SiteInfo, ToWorker, View } from './worker.ts'
+import { CLIMATES } from './climate.ts'
+import { defaultSetup, type Coast, type Setup } from './terrain.ts'
 import { defaultOptions, defaultPolicy, type Policy, type Stats, type World } from './sim.ts'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -69,6 +71,11 @@ let startPolicy = policy()
 for (const id of ['rules', 'spending', 'public', 'world', 'land', 'wishes']) { $(id).addEventListener('input', showRules); $(id).addEventListener('change', applyRules) }
 
 // ---------- running ----------
+for (const [id, c] of Object.entries(CLIMATES)) $('climate').append(new Option(c.name, id))
+const landSetup = (seed: number): Setup | undefined => {
+  const relief = $<HTMLSelectElement>('relief').value
+  return relief === '' ? undefined : { ...defaultSetup(), seed, relief: +relief, climate: $<HTMLSelectElement>('climate').value, coast: $<HTMLSelectElement>('coast').value as Coast }
+}
 const start = () => {
   const id = ++run, people = +$<HTMLSelectElement>('size').value, seed = +$<HTMLInputElement>('seed').value || 1
   mine?.w.terminate(); twin?.w.terminate()
@@ -80,6 +87,7 @@ const start = () => {
     const c: City = { w: spawn(), rows: [], busy: true, ms: 0 }
     c.w.onmessage = ({ data }: MessageEvent<FromWorker>) => {
       if (id !== run) return
+      if (data.type === 'progress') { if (main) $('status').textContent = `${data.text}…`; return }
       if (data.type === 'map') { if (main) { map = data; outline(); startPolicy = policy() } c.busy = false; post(c.w, { type: 'rules', policy: main ? startPolicy : { ...startPolicy, wait: 6 }, world: world() }); tick() }
       else if (data.type === 'state') { c.busy = false; c.ms = c.ms ? c.ms * .8 + data.ms * .2 : data.ms; c.rows.push(...data.stats); if (data.view && main) { view = data.view; news(data.city!); budget() } if (main && picked >= 0) post(c.w, { type: 'plot', plot: picked }); dirty = true; tick() }
       else if (data.type === 'bought') { if (data.ok) { marks.push({ month: month(), mine: true, text: 'Bought land' }); tile = -1 } view = data.view; budget(); dirty = true }
@@ -88,7 +96,7 @@ const start = () => {
       else if (data.type === 'error') { playing = false; $('status').textContent = data.text; buttons() }
     }
     c.w.onerror = () => { $('status').textContent = 'The simulation could not start in this browser.' }
-    post(c.w, { type: 'new', options })
+    post(c.w, { type: 'new', options, land: landSetup(seed), picture: main })
     return c
   }
   mine = make(true); twin = $<HTMLInputElement>('twin').checked ? make(false) : undefined
@@ -107,6 +115,7 @@ const tick = () => {
 const buttons = () => { $('play').textContent = playing ? 'Pause' : 'Play' }
 $('play').onclick = () => { playing = !playing; buttons(); tick() }
 $('restart').onclick = () => { playing = true; buttons(); start() }
+for (const el of ['relief', 'climate', 'coast']) $(el).onchange = () => { playing = true; buttons(); start() }
 $('size').onchange = $('twin').onchange = () => { playing = true; buttons(); start() }
 $('speed').onchange = () => tick()
 $('layers').addEventListener('change', e => { if (!(e.target instanceof HTMLInputElement)) return; layer = e.target.value; dirty = true })
@@ -135,7 +144,15 @@ $('bench').onclick = () => {
 // ---------- map ----------
 const canvas = $<HTMLCanvasElement>('map'), ctx = canvas.getContext('2d')!
 let dirty = true, scale = 1, ox = 0, oy = 0
+/** the land around the city, drawn once */
+let land: HTMLCanvasElement | undefined, water: HTMLCanvasElement | undefined
 const outline = () => {
+  const { picture } = map!
+  land = undefined
+  if (picture) {
+    const { side, pixels, wet } = picture, layer = (px: Uint8ClampedArray<ArrayBuffer>) => { const c = document.createElement('canvas'); c.width = c.height = side; c.getContext('2d')!.putImageData(new ImageData(px, side, side), 0, 0); return c }
+    land = layer(pixels); water = layer(pixels.map((v, i) => i % 4 < 3 ? v : wet[i >> 2] * 255))
+  }
   const { poly } = map!
   paths = Array.from({ length: poly.length / 8 }, (_, p) => {
     const q = new Path2D(), o = p * 8
@@ -155,6 +172,14 @@ const outline = () => {
     tilePaths.push(q); tileMid.push([rim.reduce((s, n) => s + nx[n], 0) / rim.length, rim.reduce((s, n) => s + ny[n], 0) / rim.length])
   }
   dirty = true
+}
+/** brown where fumes have killed the trees */
+const withered = document.createElement('canvas')
+const dying = (alive: Float32Array) => {
+  const S = map!.side + 1, c = withered.getContext('2d')!, img = new ImageData(S, S), unit = map!.size / map!.side
+  withered.width = withered.height = S
+  for (let k = 0; k < S * S; k++) img.data.set([128, 98, 62, 200 * (1 - alive[k])], k * 4)
+  c.putImageData(img, 0, 0); ctx.drawImage(withered, -unit / 2, -unit / 2, S * unit, S * unit)
 }
 let tilePaths: Path2D[] = [], tileMid: [number, number][] = []
 /** show the city with one ring of land around it */
@@ -178,6 +203,7 @@ const payback = (y: number) => y === Infinity ? 'not paying off yet' : y > 99 ? 
 const shades = (a: string, b: string) => Array.from({ length: 24 }, (_, i) => mixHex(a, b, i / 23))
 const legend: Record<string, string> = {
   taste: 'How much the residents of each building care: strong is a lot, pale is little. Grey: nobody lives there.',
+  air: 'Fumes from homes and shops, more from industry, most from power, waste and sewage: pale does no harm, strong kills every tree. Better technology and cleaner plants help.',
   use: 'Darker means taller. <i class="home"></i> homes <i class="firm"></i> workplaces <i class="shop"></i> with a shop, restaurant or hotel <i class="lab"></i> research <i class="civic"></i> public <i class="park"></i> park <i class="site"></i> building site',
   rent: 'Rent per m²: pale is 5, strong is 35 or more a month', land: 'Land value per m²: pale is 20, strong is 1,500 or more', services: 'Quality of public services: strong is full quality, pale is out of reach. Letters mark facilities.', around: '<i class="good"></i> good neighbours such as a school <i class="bad"></i> traffic noise, sirens and fumes', empty: 'Share of homes or premises standing empty: strong is all',
 }
@@ -190,12 +216,14 @@ const draw = () => {
   const w = canvas.clientWidth, h = canvas.clientHeight, d = devicePixelRatio
   if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d) }
   frame(w, h)
-  const dark = isDark(), ground = dark ? '#1b1d24' : '#ffffff', empty = dark ? '#272a33' : '#ece9e1', field = dark ? '#1f2c22' : '#e3edd6', sale = dark ? '#7fc08c' : '#3d7a4a'
+  const dark = isDark(), ground = dark ? '#1b1d24' : '#ffffff', empty = dark ? '#272a33' : '#ece9e1', field = dark ? '#1f2c22' : '#e3edd6', sale = land ? '#ffffff' : dark ? '#7fc08c' : '#3d7a4a'
+  const label = (text: string, x: number, y: number) => { if (land) { ctx.strokeStyle = '#10251acc'; ctx.lineWidth = 4 / scale; ctx.lineJoin = 'round'; ctx.strokeText(text, x, y) } ctx.fillText(text, x, y) }
   ctx.setTransform(d, 0, 0, d, 0, 0); ctx.fillStyle = ground; ctx.fillRect(0, 0, w, h)
   ctx.setTransform(d * scale, 0, 0, d * scale, d * ox, d * oy)
   const { nx, ny, from, to, major, ptile } = map
   ctx.lineCap = 'round'
-  if (view) for (let t = 0; t < tilePaths.length; t++) if (!view.open[t]) { ctx.fillStyle = field; ctx.fill(tilePaths[t]) }
+  if (land) { ctx.drawImage(land, 0, 0, map.size, map.size); ctx.fillStyle = dark ? '#1b1d2466' : '#ffffff26'; ctx.fillRect(0, 0, map.size, map.size); if (view) { dying(view.alive); ctx.drawImage(water!, 0, 0, map.size, map.size) } }
+  else if (view) for (let t = 0; t < tilePaths.length; t++) if (!view.open[t]) { ctx.fillStyle = field; ctx.fill(tilePaths[t]) }
   if (view) {
     ctx.strokeStyle = dark ? '#565c6b' : '#a3a8b3'
     for (let e = 0; e < from.length; e += 2) if (view.lanes[e]) { ctx.lineWidth = 8 + 5 * view.lanes[e]; ctx.beginPath(); ctx.moveTo(nx[from[e]], ny[from[e]]); ctx.lineTo(nx[to[e]], ny[to[e]]); ctx.stroke() }
@@ -210,6 +238,7 @@ const draw = () => {
     }
   }
   const homes = shades(dark ? '#6b5a1d' : '#ffe58a', dark ? '#ffd23f' : '#d99100'), firms = shades(dark ? '#5c2340' : '#f5a3bf', dark ? '#ff5c93' : '#b3124f'), shops = shades(dark ? '#1f4a5e' : '#8fd6ea', dark ? '#4cc9f0' : '#00708f')
+  const leafy = shades(empty, dark ? '#3b5a3a' : '#a9c795')
   const strong = shades(dark ? '#33313f' : '#f0ecf7', dark ? '#c9a2ff' : '#5b1fa8')
   const civic = dark ? '#e8eaf0' : '#2b303b', good = shades(ground, dark ? '#4cc9f0' : '#00708f'), bad = shades(ground, dark ? '#ff8a4c' : '#c2410c')
   const plots = paths.length, kind = +$<HTMLSelectElement>('kind').value
@@ -220,6 +249,7 @@ const draw = () => {
     if (view && !view.open[ptile[p]]) continue
     let c = empty
     if (view) {
+      if (land && view.use[p] < 0) c = leafy[step(view.woods[p])]
       const u = view.use[p]
       if (green.has(p)) c = dark ? '#2f7d46' : '#8fcf7a'
       else if (owned.has(p)) c = civic
@@ -227,6 +257,7 @@ const draw = () => {
       else if (layer === 'land') c = strong[step(Math.log(Math.max(20, view.land[p]) / 20) / Math.log(75))]
       else if (layer === 'services') c = strong[step(service(p))]
       else if (layer === 'around') c = view.around[p] > 0 ? good[step(view.around[p] / .06)] : bad[step(-view.around[p] / .3)]
+      else if (layer === 'air') c = bad[step(view.smog[map.pnode[p]] / 1050)]
       else if (layer === 'taste') { const x = view.taste[+$<HTMLSelectElement>('taste').value * plots + p]; if (x >= 0) c = strong[step((x - .2) / .6)] }
       else if (u >= 0) {
         if (layer === 'use') c = (u === 10 ? shops : u === 11 ? strong : u < 4 ? homes : firms)[step((view.floors[p] - 1) / 7)]
@@ -237,10 +268,10 @@ const draw = () => {
   }
   if (view) for (let t = 0; t < tilePaths.length; t++) if (view.price[t] < Infinity) {
     const afford = view.price[t] <= (mine?.rows.at(-1)?.cityCash ?? 0)
-    ctx.strokeStyle = sale; ctx.lineWidth = (t === tile ? 4 : 1.5) / scale; ctx.setLineDash(t === tile || afford ? [] : [8 / scale, 6 / scale]); ctx.stroke(tilePaths[t])
+    ctx.strokeStyle = sale; ctx.lineWidth = (t === tile ? 4 : land ? 2 : 1.5) / scale; ctx.setLineDash(t === tile || afford ? [] : [8 / scale, 6 / scale]); ctx.stroke(tilePaths[t])
     const size = Math.min(16 / scale, 130)
-    if (size * scale >= 11) { ctx.fillStyle = sale; ctx.font = `600 ${size}px Overpass, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(million(view.price[t]), tileMid[t][0], tileMid[t][1] - size * .6)
-      ctx.font = `400 ${size * .85}px Overpass, system-ui, sans-serif`; const pay = payback(view.years[t]); if (ctx.measureText(pay).width < map!.size / map!.tiles * .95) ctx.fillText(pay, tileMid[t][0], tileMid[t][1] + size * .6) }
+    if (size * scale >= 11) { ctx.fillStyle = sale; ctx.font = `600 ${size}px Overpass, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; label(million(view.price[t]), tileMid[t][0], tileMid[t][1] - size * .6)
+      ctx.font = `400 ${size * .85}px Overpass, system-ui, sans-serif`; const pay = payback(view.years[t]); if (ctx.measureText(pay).width < map!.size / map!.tiles * .95) label(pay, tileMid[t][0], tileMid[t][1] + size * .6) }
   }
   ctx.setLineDash([])
   const badge = (list: number[], k: number, back: string, front: string) => {
@@ -369,7 +400,7 @@ const budget = () => {
     : `${tile >= 0 ? 'This tile' : 'The most promising tile'} costs ${million(price)}. ${years < Infinity ? `Judging by land values and building next to it, it pays for itself in about ${num(Math.max(1, years))} years.` : 'The city spends more than it takes in, so new land would not pay for itself.'}`
   const b = $<HTMLButtonElement>('buy')
   b.disabled = tile < 0 || price > x.cityCash
-  b.textContent = tile < 0 ? 'Pick a green tile on the map' : price > x.cityCash ? 'Not enough in reserve' : `Buy for ${million(price)}`
+  b.textContent = tile < 0 ? 'Pick a tile next to the city' : price > x.cityCash ? 'Not enough in reserve' : `Buy for ${million(price)}`
 }
 $('buy').onclick = () => { if (mine && tile >= 0) post(mine.w, { type: 'buy', tile }) }
 
@@ -384,6 +415,7 @@ const series: { key: keyof Stats; label: string; show: (v: number) => string }[]
   { key: 'wellbeing', label: 'Well-being', show: v => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)}` },
   { key: 'cityCash', label: 'City reserve', show: million },
   { key: 'service', label: 'Public services', show: v => `${Math.round(Math.min(1, v) * 100)}%` },
+  { key: 'woods', label: 'Trees standing', show: v => `${Math.round(v * 100)}%` },
   { key: 'expect', label: 'Services people expect', show: v => `${Math.round(v * 100)}%` },
   { key: 'unserved', label: 'Left, no services', show: num },
   { key: 'freeHours', label: 'Free hours a week', show: v => v.toFixed(1) },
