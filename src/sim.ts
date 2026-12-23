@@ -196,7 +196,7 @@ export class Sim {
     for (let t = 0; t < T * T; t++) if (this.open[t]) for (const k of this.tileNodes(t)) this.nodeOpen[k] = 1
     this.traffic = new Traffic(m, this.nodeOpen)
     // room to grow to the whole map
-    const P = this.pCap = Math.max(o.people * 3 + 60000, o.tiles ? T * T * 6000 : 0), H = this.hCap = P, U = this.uCap = P + 4000, F = this.fCap = Math.max(o.people * .4 + 12000, P * .15) | 0
+    const P = this.pCap = Math.max(o.people * 3 + 60000, o.tiles ? T * T * 8000 : 0), H = this.hCap = P, U = this.uCap = P + 4000, F = this.fCap = Math.max(o.people * .4 + 12000, P * .15) | 0
     this.pUid = i32(P); this.pAge = new Int16Array(P); this.pHh = i32(P).fill(-1); this.pFirm = i32(P).fill(-1); this.pSkill = f32(P); this.pNext = i32(P).fill(-1)
     this.pTaste = f32(P * WANTS); this.pCar = new Uint8Array(P); this.pMin = f32(P); this.pSchool = f32(P)
     this.pTrade = new Uint8Array(P); this.pTrain = new Uint8Array(P); this.pGoal = new Uint8Array(P); this.pIdle = new Uint8Array(P); this.pStay = new Uint8Array(P); this.pCare = i32(P).fill(-1)
@@ -1297,6 +1297,8 @@ export class Sim {
       if (settled && h01(o.seed, this.hUid[h], month, 53) < 1 / (1 + Math.exp((gap + .55) / .12))) { this.c.left += this.hSize[h]; this.dissolve(h, -1) }
     }
     if (!settled) return
+    // the tables have a fixed size; births still need room
+    if (this.pTop - this.pFree.length > this.pCap * .95) return
     const n = Math.ceil(this.hTop * .012 * o.drive), pay = this.meanWage() / WAGE0
     let eager = 0
     for (let k = 0; k < n; k++) {
