@@ -50,6 +50,7 @@ export class LandScene {
     this.controls = new MapControls(this.camera, canvas)
     Object.assign(this.controls, { enableDamping: true, dampingFactor: .08, maxPolarAngle: 1.42, minDistance: 120, maxDistance: 28000, zoomToCursor: true, keyPanSpeed: 40 })
     this.controls.listenToKeyEvents(canvas)
+    this.trackpad(canvas)
     // a dome around the camera, tone mapped like the land, so the haze at the horizon matches the fog
     const sky = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, fog: false, depthWrite: false })
     sky.colorNode = mix(this.horizon, this.zenith, step(0, .4, positionLocal.normalize().y))
@@ -59,6 +60,68 @@ export class LandScene {
     this.scene.add(this.dome, this.sun, this.sun.target, this.sky, this.ground, this.waters, this.forest, this.lines)
     new ResizeObserver(() => this.resize()).observe(canvas.parentElement!)
     this.ready = this.renderer.init().then(() => { this.resize(); this.renderer.setAnimationLoop(() => this.frame()) })
+  }
+
+  /**
+   * Trackpads send swipes and pinches as wheel events, which the controls only use to zoom.
+   * A sideways two-finger swipe turns the view, Option with an upward or downward swipe tilts it;
+   * Safari also reports the two-finger twist and pinch as gestures; on touchscreens a twist of two fingers turns the view.
+   */
+  trackpad(canvas: HTMLCanvasElement) {
+    canvas.addEventListener('wheel', e => {
+      if (e.ctrlKey) return
+      const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY)
+      if (!sideways && !e.altKey) return
+      e.preventDefault(); e.stopImmediatePropagation()
+      if (sideways) this.orbit(e.deltaX * .004, 0)
+      else this.orbit(0, e.deltaY * .003)
+    }, { capture: true, passive: false })
+    // on touchscreens: the angle between two fingers; pinching and dragging with two fingers stay with the controls
+    const touches = new Map<number, [number, number]>()
+    const angle = () => { const [a, b] = [...touches.values()]; return Math.atan2(b[1] - a[1], b[0] - a[0]) }
+    let twist = 0
+    canvas.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'touch') return
+      touches.set(e.pointerId, [e.clientX, e.clientY])
+      if (touches.size === 2) twist = angle()
+    }, { capture: true })
+    canvas.addEventListener('pointermove', e => {
+      if (e.pointerType !== 'touch' || !touches.has(e.pointerId)) return
+      touches.set(e.pointerId, [e.clientX, e.clientY])
+      if (touches.size !== 2) return
+      const now = angle()
+      let d = now - twist
+      if (d > Math.PI) d -= 2 * Math.PI; else if (d < -Math.PI) d += 2 * Math.PI
+      twist = now
+      // the land follows the fingers: a clockwise twist turns it clockwise
+      this.orbit(d, 0)
+    }, { capture: true })
+    const lift = (e: PointerEvent) => { touches.delete(e.pointerId); if (touches.size === 2) twist = angle() }
+    canvas.addEventListener('pointerup', lift, { capture: true }); canvas.addEventListener('pointercancel', lift, { capture: true })
+
+    type Gesture = Event & { rotation: number; scale: number }
+    let turn = 0, scale = 1
+    canvas.addEventListener('gesturestart', e => { e.preventDefault(); turn = (e as Gesture).rotation; scale = (e as Gesture).scale })
+    canvas.addEventListener('gesturechange', e => {
+      e.preventDefault()
+      // Safari on iPhone and iPad reports touch gestures too; there the touches above already turn, and the controls zoom
+      if (touches.size) return
+      const g = e as Gesture
+      // the land follows the fingers: a clockwise twist turns it clockwise
+      this.orbit((g.rotation - turn) * Math.PI / 180, 0, scale / g.scale)
+      turn = g.rotation; scale = g.scale
+    })
+    canvas.addEventListener('gestureend', e => e.preventDefault())
+  }
+
+  /** turns the camera around the point it looks at, tilts it, and moves it closer or further by a factor */
+  orbit(turn: number, tilt: number, zoom = 1) {
+    const c = this.controls, offset = this.camera.position.clone().sub(c.target), s = new THREE.Spherical().setFromVector3(offset)
+    s.theta += turn
+    s.phi = clamp(s.phi + tilt, c.minPolarAngle + .01, c.maxPolarAngle)
+    s.radius = clamp(s.radius * zoom, c.minDistance, c.maxDistance)
+    this.camera.position.copy(c.target).add(offset.setFromSpherical(s))
+    c.update()
   }
 
   resize() {
