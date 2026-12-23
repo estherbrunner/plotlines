@@ -319,13 +319,13 @@ const wishes = () => {
   listed = key
   const about = (s: SiteInfo) => s.what === 'widen' ? `Saves drivers about ${num(s.gain * .5)} hours a month. Upkeep ${num(s.monthly)} a month.`
     : s.what === 'patch' ? 'Buys a few more years.' : s.what === 'renew' ? 'As good as new.' : s.what === 'cleaner' ? 'As good as new, cleaner and cheaper to run.'
-    : s.what === 'extend' ? `Room for ${num(s.room)} more on the same site. Every extension costs more than the last.`
+    : s.what === 'extend' && !s.draw ? `Room for ${num(s.room)} more on the same site. Every extension costs more than the last.`
     : s.draw ? `Draws up to ${num(s.draw)} hotel nights a month and costs ${num(s.monthly)} a month to run.` : `Room for ${num(s.room)}, about ${num(s.monthly / s.room * 1000)} a month to run per 1,000 people.`
   const why = (p: PublicInfo['proposals'][number]) => p.topic === 'renew' ? `${p.name}: condition ${Math.round(p.state * 100)}% and getting worse, and the reserve is too low to renew everything as a matter of course.${p.pop ? ` ${num(p.pop)} people depend on it.` : ''}`
-    : p.kind === LANDMARK ? 'The city can afford something to be proud of. Visitors spend their money in hotels, restaurants and shops, so little of it reaches the city itself.'
+    : p.kind === LANDMARK ? `${p.sites[0].what === 'extend' ? 'All landmarks stand, and the city can afford to extend one.' : 'The city can afford something to be proud of.'} Visitors spend their money in hotels, restaurants and shops, so little of it reaches the city itself.`
     : p.kind === STREET ? `Drivers lose about ${num(p.far)} hours a month on this stretch.`
     : p.kind === PARK ? `${num(p.far)} people have no park within a short walk.`
-    : p.pop * 1.08 > p.cap || p.far < 100 ? `The city has ${num(p.pop)} people, and what it has is built for ${num(p.cap)}${p.pop < p.cap ? ', which will be too small in a few years' : ''}.` : `${num(p.far)} people live too far from what there is, or it is too crowded.`
+    : p.pop * 1.08 > p.cap || p.far < 100 ? `The city has ${num(p.pop)} people, and what it has is built for ${num(p.cap)}${p.pop < p.cap ? ', which will be too small in a few years' : ''}.${(mine?.rows.at(-1)?.expect ?? 1) > 1.1 ? ' People expect more per head than they used to, so everything serves fewer of them.' : ''}` : `${num(p.far)} people live too far from what there is, or it is too crowded.`
   const option = (p: PublicInfo['proposals'][number], s: SiteInfo, i: number) => `<button data-id="${p.id}" data-choice="${i}"${s.price > cash ? ' disabled' : ''}>${s.name}: ${million(s.price)}</button><p>${i === p.pick ? '<b>Recommended.</b> ' : ''}${about(s)} ${s.what !== 'new' ? '' : s.effect > 0 ? `A good neighbour for the ${num(s.near)} people around it.` : `${s.effect < -.2 ? 'Strong' : s.effect < -.06 ? 'Some' : 'Little'} nuisance for the ${num(s.near)} people around it.`}${s.price > cash ? ' Not enough in reserve.' : ''}</p>`
   $('proposals').innerHTML = list.length ? `<p>${asking() ? 'The city waits for your answer.' : 'Life goes on meanwhile.'}</p>` + list.map(p => `<article><h3>${LETTER[p.kind]} · ${TOPIC[p.kind]}</h3><p>${why(p)}</p>${p.sites.map((s, i) => option(p, s, i)).join('')}<button data-id="${p.id}" data-choice="later">Not for two years</button></article>`).join('') : '<p>No proposal at the moment.</p>'
 }
@@ -384,6 +384,7 @@ const series: { key: keyof Stats; label: string; show: (v: number) => string }[]
   { key: 'wellbeing', label: 'Well-being', show: v => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)}` },
   { key: 'cityCash', label: 'City reserve', show: million },
   { key: 'service', label: 'Public services', show: v => `${Math.round(Math.min(1, v) * 100)}%` },
+  { key: 'expect', label: 'Services people expect', show: v => `${Math.round(v * 100)}%` },
   { key: 'unserved', label: 'Left, no services', show: num },
   { key: 'freeHours', label: 'Free hours a week', show: v => v.toFixed(1) },
   { key: 'restaurants', label: 'Restaurants', show: num },

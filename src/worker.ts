@@ -65,7 +65,7 @@ const view = (s: Sim): View => {
   return v
 }
 
-const site = (x: Site, kind: number): SiteInfo => ({ what: x.what, name: x.name, links: x.links ?? [], gain: x.gain, draw: x.mark < 0 ? 0 : LANDMARKS[x.mark].draw, plots: x.plots, price: x.price, monthly: x.monthly, room: x.mark < 0 && KINDS[kind] ? KINDS[kind].capacity * x.size : 0, near: x.near, effect: x.effect })
+const site = (s: Sim, x: Site, kind: number): SiteInfo => ({ what: x.what, name: x.name, links: x.links ?? [], gain: x.gain, draw: x.mark < 0 ? 0 : LANDMARKS[x.mark].draw * x.size, plots: x.plots, price: x.price, monthly: x.monthly, room: x.mark < 0 && KINDS[kind] ? s.services.room(kind, x.size) : 0, near: x.near, effect: x.effect })
 const culture = (s: Sim) => {
   const T = TASTES.length, keen = new Float64Array(T), cool = new Float64Array(T)
   let n = 0
@@ -76,7 +76,7 @@ const city = (s: Sim): PublicInfo => ({
   culture: culture(s),
   funded: s.services.funded,
   facilities: s.services.list.map(f => ({ kind: f.kind, plots: f.plots, ready: f.opens <= s.month && f.works <= s.month, state: s.services.condition(f) })),
-  proposals: s.services.proposals.map(p => ({ id: p.id, kind: p.kind, topic: p.topic, state: p.state, name: p.sites[0].of ? s.services.nameOf(p.sites[0].of) : '', far: p.far, pop: p.pop, cap: p.cap, sites: p.sites.map(x => site(x, p.kind)), pick: p.pick })),
+  proposals: s.services.proposals.map(p => ({ id: p.id, kind: p.kind, topic: p.topic, state: p.state, name: p.sites[0].of ? s.services.nameOf(p.sites[0].of) : '', far: p.far, pop: p.pop, cap: p.cap, sites: p.sites.map(x => site(s, x, p.kind)), pick: p.pick })),
   trades: TRADES.map((name, t) => ({ name, pay: s.tradeWage[t], open: s.tradeOpen[t] })), news: s.services.log.splice(0),
 })
 
@@ -86,7 +86,7 @@ const describe = (s: Sim, p: number): PlotInfo => {
   if (own) {
     const v = s.services, ready = own.opens <= s.month, name = v.nameOf(own)
     info.title = ready ? own.works > s.month ? `${name}, works for ${own.works - s.month} more months` : name : `${name}, opens in ${own.opens - s.month} months`
-    f.push(own.mark < 0 ? ['Built for', `${money(KINDS[own.kind].capacity * own.size)} people`] : ['Draws', `${money(LANDMARKS[own.mark].draw * v.condition(own))} hotel nights a month`], ['Building it today', money(v.value(own))])
+    f.push(own.mark < 0 ? ['Built for', `${money(s.services.room(own.kind, own.size))} people`] : ['Draws', `${money(LANDMARKS[own.mark].draw * own.size * v.condition(own))} hotel nights a month`], ['Building it today', money(v.value(own))])
     if (ready) f.push(['Last renewed', `${Math.round(v.age(own))} years ago, lasts about ${v.life(own)}`], ['Condition', `${Math.round(v.condition(own) * 100)}%`])
     if (ready && own.mark < 0) f.push(['Serves', `${money(own.load)} people`], ['Quality', `${Math.round(Math.min(1, own.quality) * 100)}%`])
     if (own.firm >= 0) f.push(['Staff', `${s.fHeads[own.firm]}, ${s.fVac[own.firm]} jobs open`], ['Pay', `${money(s.fWage[own.firm])} a month`])

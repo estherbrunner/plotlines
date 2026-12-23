@@ -87,6 +87,16 @@ export class Services {
     for (let p = 0; p < sim.map.plots; p++) this.nodePlots[sim.map.pnode[p]].push(p)
   }
 
+  /** What residents take for granted, against the founding years: more teachers, beds and power per head as wages rise, and as they see the city hoard money. Slow to rise, slower to fall. */
+  expect = 1
+  raise() {
+    const { sim } = this
+    if (!sim.o.rising || sim.month < 36) return
+    const idle = Math.max(0, sim.cityCash / Math.max(1, sim.cityIncome) - 3), aim = clamp(Math.max(1, sim.level / 1.2) * (1 + .06 * idle), 1, 3)
+    this.expect += (aim - this.expect) / (aim > this.expect ? 96 : 240)
+  }
+  /** residents a facility serves at the standard they expect */
+  room(k: number, size: number) { return KINDS[k].capacity * size / this.expect }
   /** from the facility to the homes it serves */
   distance(k: number, from: number, to: number) {
     const { map: m, traffic: t } = this.sim
@@ -119,6 +129,7 @@ export class Services {
 
   step() {
     const { sim } = this, { map: m, month } = sim
+    this.raise()
     this.residents.fill(0)
     for (let h = 0; h < sim.hTop; h++) if (sim.hUnit[h] >= 0 && sim.hSize[h]) this.residents[sim.node(sim.hUnit[h])] += sim.hSize[h]
     let homes = 0
@@ -155,7 +166,7 @@ export class Services {
   /** Homes nearest to a facility fill it first, the others go to the next one with room. Whoever finds none crowds in where it hurts least. */
   assign(k: number) {
     const { sim } = this, { map: m } = sim, N = m.nodes, on = this.list.filter(f => f.kind === k && f.opens <= sim.month), kind = KINDS[k], F = on.length, o = k * N
-    const caps = on.map(f => kind.capacity * f.size), load = on.map(() => 0), pairs: [number, number, number][] = [], left = this.residents.slice()
+    const caps = on.map(f => this.room(k, f.size)), load = on.map(() => 0), pairs: [number, number, number][] = [], left = this.residents.slice()
     const fades = new Float32Array(F * N), part = new Float32Array(F * N)
     for (let n = 0; n < N; n++) if (sim.nodeOpen[n]) for (let i = 0; i < F; i++) {
       const d = this.distance(k, on[i].node, n)
@@ -171,7 +182,7 @@ export class Services {
     }
     on.forEach((f, i) => {
       f.load = load[i]
-      const need = kind.staff * CLASSES[f.level].staff * Math.min(caps[i], Math.max(load[i], caps[i] * .15)) / 1000
+      const need = kind.staff * CLASSES[f.level].staff * Math.min(caps[i], Math.max(load[i], caps[i] * .15)) / 1000 * this.expect
       const staff = f.firm < 0 || sim.month < 6 ? 1 : Math.min(1.3, Math.max(0, sim.fL[f.firm]) / Math.max(.5, need)) ** .7
       f.quality += (staff * this.condition(f) * Math.min(1, caps[i] / Math.max(1, load[i])) - f.quality) * (sim.month < 6 ? 1 : .2)
     })
@@ -206,8 +217,8 @@ export class Services {
     for (const f of this.list) if (f.opens <= this.sim.month) {
       const v = this.value(f), age = this.sim.o.ageing ? this.age(f) / this.life(f) : 0, good = this.condition(f)
       keep += v * UPKEEP * (1 + 1.5 * Math.min(1.5, age) ** 2); if (this.sim.o.ageing) provision += v * .65 / this.life(f) / 12
-      if (f.mark >= 0) { run += LANDMARKS[f.mark].running * this.sim.level; draw += LANDMARKS[f.mark].draw * good; fame += good }
-      else run += KINDS[f.kind].running * CLASSES[f.level].running * Math.min(f.load, KINDS[f.kind].capacity * f.size) / 1000 * this.sim.level
+      if (f.mark >= 0) { run += LANDMARKS[f.mark].running * f.size * this.sim.level; draw += LANDMARKS[f.mark].draw * f.size * good; fame += good * f.size }
+      else run += KINDS[f.kind].running * CLASSES[f.level].running * Math.min(f.load, this.room(f.kind, f.size)) / 1000 * this.expect * this.sim.level
     }
     this.running = run; this.keep = keep; this.provision = provision; this.draw = draw; this.fame = .07 * Math.sqrt(fame)
   }
@@ -221,7 +232,7 @@ export class Services {
   /** as good as new for the first 70% of its life, then ever worse; works get in the way too */
   condition(f: Facility) { return !this.sim.o.ageing ? 1 : clamp(1 - (this.age(f) / this.life(f) - .7) * 1.1, .35, 1) * (f.works > this.sim.month ? .8 : 1) }
   /** what it would cost to build today, without land */
-  value(f: Facility) { return (f.mark < 0 ? KINDS[f.kind].cost * CLASSES[f.level].cost * f.size / CLASSES[f.level].size : LANDMARKS[f.mark].cost) * this.sim.publicPrice }
+  value(f: Facility) { return (f.mark < 0 ? KINDS[f.kind].cost * CLASSES[f.level].cost * f.size / CLASSES[f.level].size : LANDMARKS[f.mark].cost * f.size) * this.sim.publicPrice }
   nameOf(f: Facility) { return f.mark < 0 ? KINDS[f.kind].names[f.level] : LANDMARKS[f.mark].name }
 
   /** staff every facility needs, scaled down together when the budget falls short */
@@ -229,9 +240,9 @@ export class Services {
     const { sim } = this, { policy: P } = sim, want = new Map<number, number>()
     for (const f of offices) want.set(f, pop * .008 * P.services / offices.length)
     for (const f of this.list) if (f.firm >= 0) {
-      if (f.mark >= 0) { want.set(f.firm, LANDMARKS[f.mark].staff); continue }
-      const e = KINDS[f.kind], cap = e.capacity * f.size
-      want.set(f.firm, e.staff * CLASSES[f.level].staff * Math.min(cap, Math.max(f.load, cap * (f.opens > sim.month - 6 ? .6 : .15))) / 1000 * P[e.id])
+      if (f.mark >= 0) { want.set(f.firm, LANDMARKS[f.mark].staff * f.size); continue }
+      const e = KINDS[f.kind], cap = this.room(f.kind, f.size)
+      want.set(f.firm, e.staff * CLASSES[f.level].staff * Math.min(cap, Math.max(f.load, cap * (f.opens > sim.month - 6 ? .6 : .15))) / 1000 * this.expect * P[e.id])
     }
     let sum = 0
     for (const x of want.values()) sum += x
@@ -272,19 +283,19 @@ export class Services {
     let without = 0
     for (let n = 0; n < sim.map.nodes; n++) if (this.now(k, n) < COVERED) without += this.residents[n]
     for (let n = 0; n < sim.map.nodes; n++) pop += this.residents[n]
-    for (const f of this.list) if (f.kind === k) cap += e.capacity * f.size
+    for (const f of this.list) if (f.kind === k) cap += this.room(k, f.size)
     // it takes up to three years to decide and build, so it plans for the residents of then
     if (k === PARK) { if (short < pop * .3 || !this.spare(e.cost * sim.publicPrice)) return } else if (short < Math.min(1500, pop * .05) && (!sim.o.fair || without < Math.max(300, pop * .01)) && pop * (1 + clamp(this.growth * 3, .08, .25)) < cap) return
     const sites = this.search(k, [0, 1, 2], month, false)
     // a facility that is full can be extended where it stands; every extension is harder to fit in than the last
-    const full = this.list.filter(f => f.kind === k && k !== PARK && f.opens <= month && f.works <= month && f.steps < 4 && f.load > e.capacity * f.size * .85).sort((a, b) => a.steps - b.steps || b.load / b.size - a.load / a.size)[0]
+    const full = this.list.filter(f => f.kind === k && k !== PARK && f.opens <= month && f.works <= month && f.steps < 4 && f.load > this.room(k, f.size) * .85).sort((a, b) => a.steps - b.steps || b.load / b.size - a.load / a.size)[0]
     if (full) sites.push(this.site(full, 'extend'))
     if (!sites.length) { this.retry[k] = month + 12; return }
     // what it costs a year per person served over the next fifteen years, interest and upkeep included
     const later = Math.max(short, pop * (1 + clamp(this.growth, .025, .06)) ** 15 - cap)
     const price = (x: Site) => {
-      const c = CLASSES[x.level], users = Math.min(e.capacity * x.size, later)
-      return (x.price * (sim.world.interest + .045) + 12 * users / 1000 * (e.staff * c.staff * sim.meanWageNow + e.running * c.running * sim.level)) / Math.max(1, users) * (1 + x.harm)
+      const c = CLASSES[x.level], users = Math.min(this.room(k, x.size), later)
+      return (x.price * (sim.world.interest + .045) + 12 * users / 1000 * this.expect * (e.staff * c.staff * sim.meanWageNow + e.running * c.running * sim.level)) / Math.max(1, users) * (1 + x.harm)
     }
     let pick = 0
     if (sim.o.fair && (without >= Math.max(300, pop * .01) || short >= Math.min(1500, pop * .05))) {
@@ -301,13 +312,13 @@ export class Services {
   }
   /** works on a facility that stands already */
   site(f: Facility, what: Deed): Site {
-    const { sim } = this, c = CLASSES[f.level], size = what === 'extend' ? c.size * .5 : f.size, v = this.value(f)
+    const { sim } = this, c = CLASSES[f.level], size = what !== 'extend' ? f.size : f.mark < 0 ? c.size * .5 : .5, v = this.value(f)
     const level = what === 'cleaner' ? f.level + 1 : f.level, e = f.mark < 0 ? KINDS[f.kind] : null, d = CLASSES[level]
     const price = what === 'patch' ? v * .22 : what === 'renew' ? v * .65 : what === 'cleaner' ? v * .65 * (CLASSES[level].cost / CLASSES[level].size) / (c.cost / c.size) * 1.25
-      : e!.cost * c.cost * .5 * sim.publicPrice * EXTEND_RISE ** (f.steps + 1)
+      : e ? e.cost * c.cost * .5 * sim.publicPrice * EXTEND_RISE ** (f.steps + 1) : this.landmarkPrice(f.mark) * .5
     const name = what === 'extend' ? `Extend the ${this.nameOf(f).toLowerCase()}` : what === 'patch' ? 'Patch it up' : what === 'renew' ? 'Renew it' : `Turn it into a ${e!.names[level].toLowerCase()}`
     return { what, name, mark: f.mark, of: f, level, plots: f.plots, node: f.node, size, land: 0, price, gain: 0, harm: 0, near: 0, effect: e ? effectOf(f.kind, level) : .06,
-      monthly: e ? v * UPKEEP * size / f.size + (e.staff * d.staff * sim.meanWageNow + e.running * d.running * sim.level) * e.capacity * size / 1000 : v * UPKEEP + LANDMARKS[f.mark].running * sim.level + LANDMARKS[f.mark].staff * sim.meanWageNow }
+      monthly: e ? v * UPKEEP * size / f.size + (e.staff * d.staff * sim.meanWageNow + e.running * d.running * sim.level) * e.capacity * size / 1000 : v * UPKEEP * size / f.size + (LANDMARKS[f.mark].running * sim.level + LANDMARKS[f.mark].staff * sim.meanWageNow) * size }
   }
   /** worn facilities: patch up, renew, or rebuild as the cleaner class */
   renewals() {
@@ -316,7 +327,7 @@ export class Services {
       if (f.opens > month || f.works > month || f.ask > month || this.age(f) < this.life(f) * .72 || this.proposals.some(p => p.sites[0].of === f)) continue
       const deeds: Deed[] = f.mark < 0 && f.kind !== PARK && f.level < 2 ? ['patch', 'renew', 'cleaner'] : ['patch', 'renew'], sites = deeds.map(d => this.site(f, d))
       const e = KINDS[f.kind], clean = f.mark < 0 && deeds.length > 2 && sites[2].price < sites[1].price * 1.5 && e.effect < -.2
-      this.proposals.push({ id: this.nextId++, kind: f.kind, topic: 'renew', state: this.condition(f), month, far: 0, pop: Math.round(f.load), cap: Math.round(f.mark < 0 ? e.capacity * f.size : 0), sites, pick: clean ? 2 : 1 })
+      this.proposals.push({ id: this.nextId++, kind: f.kind, topic: 'renew', state: this.condition(f), month, far: 0, pop: Math.round(f.load), cap: Math.round(f.mark < 0 ? this.room(f.kind, f.size) : 0), sites, pick: clean ? 2 : 1 })
     }
   }
   /** a landmark for prestige and visitors, once the basics are paid for */
@@ -324,14 +335,19 @@ export class Services {
     const { sim } = this, { month } = sim
     if (month < this.retry[LANDMARK] || this.homes < 15000 || this.proposals.some(p => p.kind === LANDMARK && p.topic === 'build') || this.list.some(f => f.kind === LANDMARK && f.opens > month)) return
     const left = LANDMARKS.map((_, i) => i).filter(i => !this.list.some(f => f.mark === i)).slice(0, 3), sites: Site[] = []
-    if (!left.length || !this.spare(this.landmarkPrice(left[0]))) return
+    // once all of them stand, they can still grow, each time at a higher price
+    if (!left.length) {
+      const grown = this.list.filter(f => f.mark >= 0 && f.works <= month && !this.proposals.some(p => p.sites[0].of === f)).map(f => this.site(f, 'extend')).sort((a, b) => a.price - b.price).slice(0, 3)
+      if (!grown.length || !this.spare(grown[0].price)) return
+      sites.push(...grown)
+    } else if (!this.spare(this.landmarkPrice(left[0]))) return
     for (const i of left) { const x = this.landmarkSite(i); if (x) sites.push(x) }
     if (!sites.length) { this.retry[LANDMARK] = month + 24; return }
     let pick = 0
     sites.forEach((x, i) => { if (this.spare(x.price)) pick = i })
     this.proposals.push({ id: this.nextId++, kind: LANDMARK, topic: 'build', state: 1, month, far: 0, pop: this.homes, cap: 0, sites, pick })
   }
-  landmarkPrice(i: number) { return LANDMARKS[i].cost * this.sim.publicPrice * PRESTIGE_RISE ** this.list.filter(f => f.mark >= 0).length }
+  landmarkPrice(i: number) { return LANDMARKS[i].cost * this.sim.publicPrice * PRESTIGE_RISE ** this.list.reduce((s, f) => s + (f.mark < 0 ? 0 : 1 + f.steps), 0) }
   /** central, near restaurants, and not on top of too many homes */
   landmarkSite(i: number): Site | null {
     const { sim } = this, { map: m } = sim, L = LANDMARKS[i], r = new Rng(sim.o.seed, i, sim.month, 91), cost = this.landmarkPrice(i)
@@ -385,7 +401,7 @@ export class Services {
   /** service a junction would get from today's facilities if all were fully staffed */
   reachOf(k: number, n: number) {
     let q = 0
-    for (const f of this.list) if (f.kind === k) q = Math.max(q, this.fade(k, this.distance(k, f.node, n)) * Math.min(1, KINDS[k].capacity * f.size / Math.max(1, f.load * 1.08)))
+    for (const f of this.list) if (f.kind === k) q = Math.max(q, this.fade(k, this.distance(k, f.node, n)) * Math.min(1, this.room(k, f.size) / Math.max(1, f.load * 1.08)))
     return q
   }
 
@@ -416,7 +432,7 @@ export class Services {
     }
     const out: Site[] = []
     for (const level of levels) {
-      const c = CLASSES[level], cap = e.capacity * c.size, count = e.spread?.[level] ?? Math.max(1, e.plots + c.plots), effect = effectOf(k, level)
+      const c = CLASSES[level], cap = this.room(k, c.size), count = e.spread?.[level] ?? Math.max(1, e.plots + c.plots), effect = effectOf(k, level)
       // in money: one resident newly served is worth three times what a usual facility costs per head
       const value = (x: typeof spots[0]) => (x.worth * Math.min(1, cap / Math.max(1, x.gain)) + x.stir * effect / e.weight) * e.cost / e.capacity * 3
       let best: Site | null = null, top = -1e18
@@ -426,7 +442,7 @@ export class Services {
         const land = founding ? 0 : plots.reduce((s, q) => s + sim.worth(q) * 1.1, 0), price = land + e.cost * c.cost * (founding ? 1 : sim.publicPrice)
         // those who live or work there have to move
         const moved = plots.reduce((s, q) => s + sim.bUnits[q], 0), score = value(x) - price - moved * 40000
-        if (score > top) { top = score; best = { what: 'new', name: e.names[level], mark: -1, level, plots, node: x.node, size: c.size, land, price, gain: Math.round(Math.min(x.gain, cap)), harm: Math.max(0, -x.stir * effect / e.weight / Math.max(1, x.gain)), near: x.near, effect, monthly: e.cost * c.cost * sim.publicPrice * UPKEEP + (e.staff * c.staff * sim.meanWageNow + e.running * c.running * sim.level) * Math.max(x.gain, cap * .4) / 1000 } }
+        if (score > top) { top = score; best = { what: 'new', name: e.names[level], mark: -1, level, plots, node: x.node, size: c.size, land, price, gain: Math.round(Math.min(x.gain, cap)), harm: Math.max(0, -x.stir * effect / e.weight / Math.max(1, x.gain)), near: x.near, effect, monthly: e.cost * c.cost * sim.publicPrice * UPKEEP + (e.staff * c.staff * sim.meanWageNow + e.running * c.running * sim.level) * this.expect * Math.max(x.gain, cap * .4) / 1000 } }
       }
       if (best) out.push(best)
     }
