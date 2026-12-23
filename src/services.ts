@@ -42,7 +42,9 @@ export const LANDMARKS: Landmark[] = [
   { name: 'Grand exhibition hall', plots: 6, cost: 160e6, draw: 30000, staff: 70, running: 180000 },
 ]
 /** how much dearer a landmark gets with each one standing, a unit of capacity with every extension, a metre of street with every widening */
-const PRESTIGE_RISE = 1.22, EXTEND_RISE = 1.3, STREET_RISE = 1.7, STREET_COST = 2500
+const PRESTIGE_RISE = 1.22, EXTEND_RISE = 1.3, STREET_RISE = 1.7
+/** an ordinary street, per metre */
+export const STREET_COST = 2500
 /** a bridge and a tunnel for a main street, per metre; long bridges cost more per metre */
 const BRIDGE_COST = 60000, TUNNEL_COST = 110000
 /** levelling a building's ground, per m² of it and metre of rise per metre */
@@ -68,7 +70,7 @@ export interface Facility { kind: number; level: number; plots: number[]; node: 
   /** month it was last as good as new, end of works under way, extensions so far, landmark number or -1 */
   renewed: number; works: number; steps: number; mark: number; /** no renewal proposal before this month */ ask: number }
 export type Deed = 'new' | 'extend' | 'patch' | 'renew' | 'cleaner' | 'widen' | 'bridge' | 'tunnel'
-export interface Site { what: Deed; name: string; mark: number; of?: Facility; links?: number[]; level: number; plots: number[]; node: number; size: number; land: number; price: number; monthly: number; gain: number; /** neighbours disturbed, relative to those served */ harm: number; /** residents within its radius, and its effect on them */ near: number; effect: number }
+export interface Site { what: Deed; name: string; mark: number; of?: Facility; links?: number[]; level: number; plots: number[]; node: number; size: number; land: number; price: number; monthly: number; gain: number; /** m² of land a bridge or tunnel makes reachable */ opens?: number; /** neighbours disturbed, relative to those served */ harm: number; /** residents within its radius, and its effect on them */ near: number; effect: number }
 export interface Proposal { id: number; kind: number; topic: 'build' | 'renew'; /** condition of the facility, for a renewal */ state: number; month: number; far: number; pop: number; cap: number; sites: Site[]; /** index of the one the executive recommends */ pick: number }
 
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x
@@ -115,7 +117,6 @@ export class Services {
   /** the founders leave one set of facilities that fits the first residents */
   found() {
     const { sim } = this, { map: m } = sim
-    this.bridgeFirst()
     for (let p = 0; p < m.plots; p++) if (sim.bCls[p] >= 0 && sim.bCls[p] < 4) this.residents[m.pnode[p]] += sim.bUnits[p] * 2.1
     this.cover.fill(0)
     for (let k = 0; k < K; k++) {
@@ -233,7 +234,7 @@ export class Services {
       if (f.mark >= 0) { run += LANDMARKS[f.mark].running * f.size * this.sim.level; draw += LANDMARKS[f.mark].draw * f.size * good; fame += good * f.size }
       else run += KINDS[f.kind].running * CLASSES[f.level].running * Math.min(f.load, this.room(f.kind, f.size)) / 1000 * this.expect * this.sim.level
     }
-    for (const c of m.crossings.keys()) if (t.stands[c]) keep += this.spanPrice(c) * UPKEEP
+    for (const [c, x] of m.crossings.entries()) if (t.built[x.links[0]] && this.sim.open[m.ltile[x.links[0]]]) keep += this.spanPrice(c) * UPKEEP
     this.running = run; this.keep = keep; this.provision = provision; this.draw = draw; this.fame = .07 * Math.sqrt(fame)
   }
   /** guest nights the landmarks draw, and what they add to everybody's well-being: pride, and somewhere to go */
@@ -368,9 +369,10 @@ export class Services {
   landmarkSite(i: number): Site | null {
     const { sim } = this, { map: m } = sim, L = LANDMARKS[i], r = new Rng(sim.o.seed, i, sim.month, 91), cost = this.landmarkPrice(i)
     let best: Site | null = null, top = -1e18
-    for (let c = 0; c < 150; c++) {
-      const node = r.int(m.nodes)
-      if (!sim.nodeOpen[node] || sim.centreDist[node] > .7 || this.list.some(f => f.mark >= 0 && Math.hypot(m.nx[f.node] - m.nx[node], m.ny[f.node] - m.ny[node]) < 300)) continue
+    const town = this.town()
+    for (let c = 0; c < 60; c++) {
+      const node = town[r.int(town.length)]
+      if ( sim.centreDist[node] > .7 || this.list.some(f => f.mark >= 0 && Math.hypot(m.nx[f.node] - m.nx[node], m.ny[f.node] - m.ny[node]) < 300)) continue
       for (const p of this.nodePlots[node]) {
         const plots = this.lot(p, L.plots)
         if (!plots) continue
@@ -382,10 +384,20 @@ export class Services {
     if (best) for (let n = 0; n < m.nodes; n++) if (Math.hypot(m.nx[n] - m.nx[best.node], m.ny[n] - m.ny[best.node]) < 600) best.near += this.residents[n]
     return best
   }
+  /** junctions in the city */
+  town() { const { nodeOpen } = this.sim, out: number[] = []; for (let n = 0; n < nodeOpen.length; n++) if (nodeOpen[n]) out.push(n); return out }
   /** neighbouring plots the city could buy together */
   lot(p: number, count: number) {
-    const { sim } = this, { map: m } = sim, plots = Array.from({ length: count }, (_, i) => p + i)
-    return plots.some(q => q >= m.plots || !sim.open[m.ptile[q]] || sim.bBusy[q] || sim.bPub[q] || Math.hypot(m.poly[q * 8] - m.poly[p * 8], m.poly[q * 8 + 1] - m.poly[p * 8 + 1]) > 110) ? null : plots
+    const { sim } = this, { map: m } = sim, free = (q: number) => sim.ready[q] && !sim.bBusy[q] && !sim.bPub[q], plots = [p]
+    if (!free(p)) return null
+    const off = (q: number) => Math.hypot(m.poly[q * 8] + m.poly[q * 8 + 4] - m.poly[p * 8] - m.poly[p * 8 + 4], m.poly[q * 8 + 1] + m.poly[q * 8 + 5] - m.poly[p * 8 + 1] - m.poly[p * 8 + 5])
+    while (plots.length < count) {
+      let best = -1, d = 220
+      for (const a of plots) for (let k = m.besideAt[a]; k < m.besideAt[a + 1]; k++) { const q = m.beside[k]; if (free(q) && !plots.includes(q) && off(q) < d) { d = off(q); best = q } }
+      if (best < 0) return null
+      plots.push(best)
+    }
+    return plots
   }
 
   // ---------- streets ----------
@@ -393,7 +405,7 @@ export class Services {
   widen() {
     const { sim } = this, { map: m, traffic: t, month } = sim
     if (month < this.retry[STREET] || this.proposals.some(p => p.kind === STREET) || month < 36) return
-    const loss = (e: number) => t.lanes[e] < 3 && (m.crossing[e] < 0 || t.stands[m.crossing[e]]) ? Math.max(0, t.T[e] - t.free[e]) * t.flow[e] + Math.max(0, t.T[e ^ 1] - t.free[e ^ 1]) * t.flow[e ^ 1] : 0
+    const loss = (e: number) => t.lanes[e] < 3 && t.built[e] && sim.open[m.ltile[e]] ? Math.max(0, t.T[e] - t.free[e]) * t.flow[e] + Math.max(0, t.T[e ^ 1] - t.free[e ^ 1]) * t.flow[e ^ 1] : 0
     let worst = 0
     for (let e = 0; e < m.links; e += 2) if (loss(e) > loss(worst)) worst = e
     const links = [worst]
@@ -417,18 +429,24 @@ export class Services {
   /** works under way */
   spans: { crossing: number; opens: number }[] = []
   spanPrice(c: number) { const x = this.sim.map.crossings[c]; return x.span * (x.tunnel ? TUNNEL_COST : BRIDGE_COST * (x.major ? 1 : .6) * (1 + x.span / 500)) * this.sim.publicPrice }
-  spansOf(tunnel: boolean) { const { map: m, traffic: t } = this.sim; return m.crossings.reduce((s, x, c) => s + +(x.tunnel === tunnel && t.stands[c] > 0), 0) }
-  /** the bridge or tunnel that would save people most time for its price */
+  spansOf(tunnel: boolean) { const { map: m, traffic: t } = this.sim; return m.crossings.reduce((s, x) => s + +(x.tunnel === tunnel && t.built[x.links[0]] > 0 && this.sim.open[m.ltile[x.links[0]]] > 0), 0) }
+  /** the bridge or tunnel that saves people most time for its price, or opens the most land */
   cross() {
-    const { sim } = this, { map: m, traffic: t, month, nodeOpen } = sim
-    for (const w of this.spans) if (w.opens === month) { t.connect(w.crossing, sim.quality); this.log.push({ month, text: `${m.crossings[w.crossing].tunnel ? 'Tunnel' : 'Bridge'} opened` }) }
+    const { sim } = this, { map: m, traffic: t, month } = sim
+    for (const w of this.spans) if (w.opens === month) {
+      const x = m.crossings[w.crossing]
+      // the far side starts out with the rents of this one
+      sim.openStreet(x.links[0]); for (let d = 0; d < m.nodes; d++) t.route(d)
+      this.log.push({ month, text: `${x.tunnel ? 'Tunnel' : 'Bridge'} opened` })
+    }
     this.spans = this.spans.filter(w => w.opens > month)
     if (!m.crossings.length || month < 24 || month % 3 || month < this.retry[CROSSING] || this.spans.length || this.proposals.some(p => p.kind === CROSSING)) return
-    const open = m.crossings.map((x, c) => ({ x, c, saved: 0 })).filter(({ x, c }) => !t.stands[c] && x.ends.every(n => nodeOpen[n]) && x.links.every(e => nodeOpen[m.from[e]] && nodeOpen[m.to[e]]))
-    if (!open.length) return
+    const has = (n: number) => sim.nodeOpen[n] > 0, all = m.crossings.map((x, c) => ({ x, c, saved: 0, land: 0 })).filter(({ x }) => !t.built[x.links[0]] && x.ends.some(has) && sim.open[m.ltile[x.links[0]]])
+    const open = all.filter(o => o.x.ends.every(has))
+    if (!all.length) return
     // a sample of commuters: how much sooner would each be there?
-    const step = Math.max(1, sim.pTop / 4000 | 0), N = m.nodes, drive = open.map(({ x }) => Math.hypot(m.nx[x.ends[0]] - m.nx[x.ends[1]], m.ny[x.ends[0]] - m.ny[x.ends[1]]) / 11)
-    for (let i = month % step; i < sim.pTop; i += step) {
+    const step = Math.max(1, sim.pTop / 4000 | 0), N = m.nodes, drive = open.map(({ x }) => m.len[x.links[0]] / 11)
+    if (open.length) for (let i = month % step; i < sim.pTop; i += step) {
       if (sim.pHh[i] < 0 || sim.pFirm[i] < 0 || sim.hUnit[sim.pHh[i]] < 0) continue
       const a = sim.node(sim.hUnit[sim.pHh[i]]), b = sim.fNode[sim.pFirm[i]], apart = m.bank[a] !== m.bank[b], car = sim.pCar[i]
       if (!apart && !car) continue
@@ -438,20 +456,21 @@ export class Services {
         if (way < now) o.saved += (now - way) * pace
       })
     }
+    // land within reach of the far end that no street leads to yet; only worth it once this side fills up
+    const here = sim.reachable(), rent = sim.last?.land ?? 0
+    if (sim.filled > .5) for (const o of all) if (!open.includes(o)) {
+      const there = sim.reachable([o.x.ends.find(n => !has(n))!], 40)
+      for (let p = 0; p < m.plots; p++) if (there[m.pnode[p]] && !here[m.pnode[p]] && sim.open[m.ptile[p]]) o.land += m.area[p]
+    }
     // there and back, 21 days a month; for each who crosses today, two more would if it were easier
-    const sites = open.map(({ x, c, saved }): Site => {
+    const sites = all.map(({ x, c, saved, land }): Site => {
       const price = this.spanPrice(c), gain = saved * step * 2 * 21 / 3600 * (x.tunnel ? 1.5 : 3)
-      return { what: x.tunnel ? 'tunnel' : 'bridge', name: `${x.tunnel ? 'Tunnel' : 'Bridge'} of ${Math.round(x.span / 10) * 10} m`, mark: -1, links: x.links, level: 1, plots: [], node: x.ends[0], size: 1, land: 0, price, gain, harm: 0, near: 0, effect: 0, monthly: price * UPKEEP }
-    }).sort((a, b) => b.gain / b.price - a.gain / a.price)
-    const worth = (x: Site) => x.gain * .5 * sim.meanWageNow / 320 * 12 * 15 / x.price
+      return { what: x.tunnel ? 'tunnel' : 'bridge', name: `${x.tunnel ? 'Tunnel' : 'Bridge'} of ${Math.round(x.span / 10) * 10} m`, mark: -1, links: x.links, level: 1, plots: [], node: x.ends[0], size: 1, land: 0, price, gain, harm: 0, near: 0, effect: 0, monthly: price * UPKEEP, opens: land }
+    })
+    const worth = (x: Site) => (x.gain * .5 * sim.meanWageNow / 320 * 12 * 15 + x.opens! * rent * .15) / x.price
+    sites.sort((a, b) => worth(b) - worth(a))
     if (worth(sites[0]) < 1) { this.retry[CROSSING] = month + 12; return }
     this.proposals.push({ id: this.nextId++, kind: CROSSING, topic: 'build', state: 1, month, far: Math.round(sites[0].gain), pop: this.homes, cap: 0, sites: sites.filter((x, i) => !i || i < 3 && worth(x) > 1), pick: 0 })
-  }
-  /** the founders bridge the water nearest to the middle, larger cities more often */
-  bridgeFirst() {
-    const { sim } = this, { map: m, traffic: t, nodeOpen } = sim
-    const near = m.crossings.map((x, c) => ({ x, c, d: Math.min(...x.ends.map(n => sim.centreDist[n])) })).filter(({ x }) => !x.tunnel && x.major && m.bank[x.ends[0]] !== m.bank[x.ends[1]] && x.links.every(e => nodeOpen[m.from[e]] && nodeOpen[m.to[e]])).sort((a, b) => a.d - b.d)
-    for (const { c } of near.slice(0, Math.ceil(sim.o.people / 15000))) t.connect(c, 1)
   }
   /** levelling the ground for a public building */
   dig(plots: number[]) { const { map: m, publicPrice } = this.sim; return plots.reduce((s, p) => s + m.area[p] * .5 * m.slope[p], 0) * GROUNDWORK * publicPrice }
@@ -472,9 +491,10 @@ export class Services {
       for (const f of have) near[n] = Math.max(near[n], 1 / (1 + this.distance(k, f.node, n) / half))
     }
     const spots: { node: number; gain: number; /** the same, with those who get least counting most */ worth: number; stir: number; near: number }[] = []
-    for (let c = 0; c < 220; c++) {
-      const node = r.int(N)
-      if (!sim.nodeOpen[node] || spots.some(x => x.node === node)) continue
+    const town = this.town()
+    for (let c = 0; c < 70; c++) {
+      const node = town[r.int(town.length)]
+      if ( spots.some(x => x.node === node)) continue
       let gain = 0, urge = 0, close = 0, stir = 0, around = 0
       for (const n of need) {
         const d = this.distance(k, node, n), x = this.residents[n]

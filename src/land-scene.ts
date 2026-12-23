@@ -222,6 +222,22 @@ export class LandScene {
     return lod
   }
 
+  /** the ground at some grid points has changed: moves them, and turns the light on their neighbours */
+  reshape(points: Set<number>) {
+    const l = this.land!, { n, cell, height: h } = l, K = (n - 1) / CHUNK, V = CHUNK + 1, touched = new Set<number>()
+    const wide = new Set<number>()
+    for (const c of points) for (const d of [0, 1, -1, n, -n]) if (c + d >= 0 && c + d < n * n) wide.add(c + d)
+    for (const c of wide) {
+      const i = c % n, j = c / n | 0, a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), d = Math.max(0, j - 1), e = Math.min(n - 1, j + 1)
+      const gx = (h[j * n + b] - h[j * n + a]) / ((b - a) * cell), gz = (h[e * n + i] - h[d * n + i]) / ((e - d) * cell), len = Math.hypot(gx, 1, gz)
+      for (let cj = Math.max(0, Math.ceil(j / CHUNK) - 1); cj <= Math.min(K - 1, j / CHUNK | 0); cj++) for (let ci = Math.max(0, Math.ceil(i / CHUNK) - 1); ci <= Math.min(K - 1, i / CHUNK | 0); ci++) {
+        const k = cj * K + ci, g = (this.ground.children[k].children[0] as THREE.Mesh).geometry, q = (j - cj * CHUNK) * V + i - ci * CHUNK
+        g.getAttribute('position').setY(q, h[c]); g.getAttribute('normal').setXYZ(q, -gx / len, 1 / len, -gz / len); touched.add(k)
+      }
+    }
+    for (const k of touched) { const g = (this.ground.children[k].children[0] as THREE.Mesh).geometry; g.getAttribute('position').needsUpdate = true; g.getAttribute('normal').needsUpdate = true }
+  }
+
   /** land beyond the map out to the horizon: the edge carried outwards, ever smoother and lower, in the blurred colours of the edge */
   apron(l: LandData) {
     const n = l.n, step = 16, ring: number[] = []
@@ -344,7 +360,7 @@ export class LandScene {
       const sp = kind[t], o = t * 4, ht = data[o + 3], w = sp === 0 ? ht * .9 : sp === 2 ? ht * 1.1 : ht
       const turn = (t * 2654435761 >>> 0) / 4294967296
       q.setFromAxisAngle(up, turn * 6.283)
-      m.compose(new THREE.Vector3(data[o], data[o + 1] - .4, data[o + 2]), q, new THREE.Vector3(w, ht, w))
+      m.compose(new THREE.Vector3(data[o], this.heightAt(data[o], data[o + 2]) - .4, data[o + 2]), q, new THREE.Vector3(w, ht, w))
       const v = .82 + .3 * ((t * 40503 >>> 0) % 1000) / 1000
       meshes[sp]!.setMatrixAt(fill[sp], m); meshes[sp]!.setColorAt(fill[sp]++, now === 2 ? col.setRGB(v * 3, v * 1.5, v * 1.1) : col.setRGB(v, v * (.96 + .08 * turn), v * .95))
     }

@@ -161,18 +161,14 @@ const outline = () => {
     q.moveTo(poly[o], poly[o + 1]); for (let k = 1; k < 4; k++) q.lineTo(poly[o + k * 2], poly[o + k * 2 + 1])
     q.closePath(); return q
   })
-  const { side, tiles, nx, ny } = map!, S = side + 1, step = side / tiles
+  const { size, tiles } = map!, w = size / tiles
   tilePaths = []; tileMid = []
-  for (let t = 0; t < tiles * tiles; t++) {
-    const x = t % tiles * step, y = (t / tiles | 0) * step, rim: number[] = []
-    for (let k = 0; k < step; k++) rim.push(y * S + x + k)
-    for (let k = 0; k < step; k++) rim.push((y + k) * S + x + step)
-    for (let k = step; k > 0; k--) rim.push((y + step) * S + x + k)
-    for (let k = step; k > 0; k--) rim.push((y + k) * S + x)
-    const q = new Path2D()
-    rim.forEach((n, k) => k ? q.lineTo(nx[n], ny[n]) : q.moveTo(nx[n], ny[n])); q.closePath()
-    tilePaths.push(q); tileMid.push([rim.reduce((s, n) => s + nx[n], 0) / rim.length, rim.reduce((s, n) => s + ny[n], 0) / rim.length])
-  }
+  for (let t = 0; t < tiles * tiles; t++) { const x = t % tiles * w, y = (t / tiles | 0) * w, q = new Path2D(); q.rect(x, y, w, w); tilePaths.push(q); tileMid.push([x + w / 2, y + w / 2]) }
+  streets = Array.from({ length: map!.pathAt.length - 1 }, (_, s) => {
+    const { path, pathAt } = map!, q = new Path2D()
+    for (let k = pathAt[s]; k < pathAt[s + 1]; k++) if (k > pathAt[s]) q.lineTo(path[k * 2], path[k * 2 + 1]); else q.moveTo(path[k * 2], path[k * 2 + 1])
+    return q
+  })
   dirty = true
 }
 /** brown where fumes have killed the trees */
@@ -180,9 +176,11 @@ const withered = document.createElement('canvas')
 const dying = (alive: Float32Array) => {
   const S = map!.side + 1, c = withered.getContext('2d')!, img = new ImageData(S, S), unit = map!.size / map!.side
   withered.width = withered.height = S
-  for (let k = 0; k < S * S; k++) img.data.set([128, 98, 62, 200 * (1 - alive[k])], k * 4)
+  for (let k = 0; k < S * S; k++) img.data.set([128, 98, 62, 200 * (1 - alive[map!.grid[k]])], k * 4)
   c.putImageData(img, 0, 0); ctx.drawImage(withered, -unit / 2, -unit / 2, S * unit, S * unit)
 }
+/** the middle line of each street */
+let streets: Path2D[] = []
 let tilePaths: Path2D[] = [], tileMid: [number, number][] = []
 /** show the city with one ring of land around it */
 const frame = (w: number, h: number) => {
@@ -253,35 +251,32 @@ const draw = () => {
   const label = (text: string, x: number, y: number) => { if (land) { ctx.strokeStyle = '#10251acc'; ctx.lineWidth = 4 / scale; ctx.lineJoin = 'round'; ctx.strokeText(text, x, y) } ctx.fillText(text, x, y) }
   ctx.setTransform(d, 0, 0, d, 0, 0); ctx.fillStyle = ground; ctx.fillRect(0, 0, w, h)
   ctx.setTransform(d * scale, 0, 0, d * scale, d * ox, d * oy)
-  const { nx, ny, from, to, major, ptile, crossing, tunnel } = map
+  const { major, over } = map
   ctx.lineCap = 'round'
   if (land) { ctx.drawImage(land, 0, 0, map.size, map.size); ctx.fillStyle = dark ? '#1b1d2466' : '#ffffff26'; ctx.fillRect(0, 0, map.size, map.size); if (view) { dying(view.alive); ctx.drawImage(water!, 0, 0, map.size, map.size) } }
-  else if (view) for (let t = 0; t < tilePaths.length; t++) if (!view.open[t]) { ctx.fillStyle = field; ctx.fill(tilePaths[t]) }
+  else { ctx.fillStyle = field; ctx.fillRect(0, 0, map.size, map.size) }
   if (view) {
-    ctx.strokeStyle = dark ? '#565c6b' : '#a3a8b3'
-    for (let e = 0; e < from.length; e += 2) if (view.lanes[e]) { ctx.lineWidth = 8 + 5 * view.lanes[e]; ctx.beginPath(); ctx.moveTo(nx[from[e]], ny[from[e]]); ctx.lineTo(nx[to[e]], ny[to[e]]); ctx.stroke() }
-  }
-  if (view) for (const [big, lo, hi] of [[0, 25, 1e9], [1, 25, 1e9]]) {
-    ctx.strokeStyle = dark ? '#7f8696' : '#5a5f6b'
-    for (let e = 0; e < from.length; e += 2) {
+    const wide = (e: number) => (major[e] ? 14 : 9) + 3 * view!.lanes[e]
+    ctx.strokeStyle = dark ? '#444a58' : '#ffffff'
+    for (let e = 0; e < major.length; e += 2) if (view.built[e] === 1 && !over[e]) { ctx.lineWidth = Math.max(wide(e), .8 / scale); ctx.stroke(streets[e >> 1]) }
+    // traffic
+    ctx.strokeStyle = dark ? '#8f96a6' : '#5a5f6b'
+    for (let e = 0; e < major.length; e += 2) {
       const f = view.flow[e] + view.flow[e + 1]
-      if (major[e] !== big || f < lo || f > hi || crossing[e] >= 0) continue
-      ctx.lineWidth = Math.min(13, 1.2 + Math.sqrt(f) / 11)
-      ctx.beginPath(); ctx.moveTo(nx[from[e]], ny[from[e]]); ctx.lineTo(nx[to[e]], ny[to[e]]); ctx.stroke()
+      if (f < 25 || over[e] || view.built[e] !== 1) continue
+      ctx.lineWidth = Math.min(wide(e), 1.2 + Math.sqrt(f) / 11); ctx.stroke(streets[e >> 1])
     }
-  }
-  if (view) for (let e = 0; e < from.length; e += 2) {
-    const c = crossing[e], state = c < 0 ? 0 : view.stands[c], used = view.flow[e] + view.flow[e + 1] > 1
-    if (c < 0 || !state && (tunnel[c] || !used)) continue
-    // bridges are solid, tunnels and ferry lines dashed
-    ctx.strokeStyle = !state ? '#ffffffb0' : state === 2 ? '#4cc38a' : tunnel[c] ? '#16181d' : dark ? '#c9cdd6' : '#5a5f6b'
-    ctx.lineWidth = !state ? 5 : tunnel[c] ? 14 : 12; ctx.lineCap = 'butt'; ctx.setLineDash(!state ? [10, 14] : tunnel[c] ? [24, 14] : [])
-    ctx.beginPath(); ctx.moveTo(nx[from[e]], ny[from[e]]); ctx.lineTo(nx[to[e]], ny[to[e]]); ctx.stroke()
-    ctx.setLineDash([]); ctx.lineCap = 'round'
+    // bridges are solid, tunnels dashed, green while being built
+    for (let e = 0; e < major.length; e += 2) if (over[e] && view.built[e]) {
+      const under = over[e] === 2
+      ctx.strokeStyle = view.built[e] === 2 ? '#4cc38a' : under ? '#16181d' : dark ? '#c9cdd6' : '#5a5f6b'
+      ctx.lineWidth = under ? 14 : 12; ctx.lineCap = 'butt'; ctx.setLineDash(under ? [24, 14] : []); ctx.stroke(streets[e >> 1])
+      ctx.setLineDash([]); ctx.lineCap = 'round'
+    }
   }
   const colour = painter(dark, ground, empty, civic)
   for (let p = 0; p < paths.length; p++) {
-    if (view && !view.open[ptile[p]]) continue
+    if (view && !view.ready[p]) continue
     ctx.fillStyle = colour(p); ctx.fill(paths[p])
   }
   if (view) for (let t = 0; t < tilePaths.length; t++) if (view.price[t] < Infinity) {
@@ -302,7 +297,7 @@ const draw = () => {
   for (const q of city?.proposals ?? []) for (const s of shown && q.sites.includes(shown) ? [shown] : [q.sites[q.pick]]) {
     if (s.links.length) {
       ctx.strokeStyle = dark ? '#ff5c93' : '#b3124f'; ctx.lineWidth = 14
-      for (const e of s.links) { ctx.beginPath(); ctx.moveTo(nx[from[e]], ny[from[e]]); ctx.lineTo(nx[to[e]], ny[to[e]]); ctx.stroke() }
+      for (const e of s.links) ctx.stroke(streets[e >> 1])
       continue
     }
     ctx.strokeStyle = dark ? '#ff5c93' : '#b3124f'; ctx.lineWidth = (s === shown ? 5 : 2) / scale; for (const p of s.plots) ctx.stroke(paths[p])
@@ -330,7 +325,7 @@ const hit = (u: number, v: number) => {
 }
 /** a click at a place on the map, in metres, or straight on a building */
 const choose = (x: number, y: number, p = hit(x, y)) => {
-  const t = p >= 0 && view?.open[map!.ptile[p]] ? map!.ptile[p] : hitTile(x, y)
+  const t = p >= 0 && view?.ready[p] ? map!.ptile[p] : hitTile(x, y)
   picked = tile = -1
   if (t >= 0 && view && !view.open[t]) { if (view.price[t] < Infinity) tile = t; showPlot(null); if (tile >= 0) $('land').scrollIntoView({ block: 'nearest' }) }
   else if (p >= 0 && mine) { picked = p; post(mine.w, { type: 'plot', plot: p }) } else showPlot(null)
@@ -395,14 +390,14 @@ const wishes = () => {
   if (key === listed) return
   $('ask').hidden = !asking(); $('ask').textContent = list.length > 1 ? `Answer ${list.length} proposals` : 'Answer the proposal'
   listed = key
-  const about = (s: SiteInfo) => s.what === 'bridge' || s.what === 'tunnel' ? `Saves about ${num(s.gain)} hours of travel a month and opens in ${s.what === 'tunnel' ? 'three' : 'two'} years. Upkeep ${num(s.monthly)} a month.` : s.what === 'widen' ? `Saves drivers about ${num(s.gain * .5)} hours a month. Upkeep ${num(s.monthly)} a month.`
+  const about = (s: SiteInfo) => s.what === 'bridge' || s.what === 'tunnel' ? `${s.opens > 5000 ? `Opens up ${num(s.opens / 10000)} hectares to build on` : `Saves about ${num(s.gain)} hours of travel a month`} and opens in ${s.what === 'tunnel' ? 'three' : 'two'} years. Upkeep ${num(s.monthly)} a month.` : s.what === 'widen' ? `Saves drivers about ${num(s.gain * .5)} hours a month. Upkeep ${num(s.monthly)} a month.`
     : s.what === 'patch' ? 'Buys a few more years.' : s.what === 'renew' ? 'As good as new.' : s.what === 'cleaner' ? 'As good as new, cleaner and cheaper to run.'
     : s.what === 'extend' && !s.draw ? `Room for ${num(s.room)} more on the same site. Every extension costs more than the last.`
     : s.draw ? `Draws up to ${num(s.draw)} hotel nights a month and costs ${num(s.monthly)} a month to run.` : `Room for ${num(s.room)}, about ${num(s.monthly / s.room * 1000)} a month to run per 1,000 people.`
   const why = (p: PublicInfo['proposals'][number]) => p.topic === 'renew' ? `${p.name}: condition ${Math.round(p.state * 100)}% and getting worse, and the reserve is too low to renew everything as a matter of course.${p.pop ? ` ${num(p.pop)} people depend on it.` : ''}`
     : p.kind === LANDMARK ? `${p.sites[0].what === 'extend' ? 'All landmarks stand, and the city can afford to extend one.' : 'The city can afford something to be proud of.'} Visitors spend their money in hotels, restaurants and shops, so little of it reaches the city itself.`
     : p.kind === STREET ? `Drivers lose about ${num(p.far)} hours a month on this stretch.`
-    : p.kind === CROSSING ? (p.sites[0].what === 'tunnel' ? 'A hill stands in the way of many commuters.' : 'Many people have to wait for the ferry, or work on their own side of the water because of it.')
+    : p.kind === CROSSING ? (p.sites[0].what === 'tunnel' ? 'A hill stands in the way of many commuters.' : p.sites[0].opens > 5000 ? 'Little land is left on this side of the water.' : 'Many people take a long way round to the next bridge, or work on their own side of the water because of it.')
     : p.kind === PARK ? `${num(p.far)} people have no park within a short walk.`
     : p.pop * 1.08 > p.cap || p.far < 100 ? `The city has ${num(p.pop)} people, and what it has is built for ${num(p.cap)}${p.pop < p.cap ? ', which will be too small in a few years' : ''}.${(mine?.rows.at(-1)?.expect ?? 1) > 1.1 ? ' People expect more per head than they used to, so everything serves fewer of them.' : ''}` : `${num(p.far)} people live too far from what there is, or it is too crowded.`
   const option = (p: PublicInfo['proposals'][number], s: SiteInfo, i: number) => `<button data-id="${p.id}" data-choice="${i}"${s.price > cash ? ' disabled' : ''}>${s.name}: ${million(s.price)}</button><p>${i === p.pick ? '<b>Recommended.</b> ' : ''}${about(s)} ${s.what !== 'new' ? '' : s.effect > 0 ? `A good neighbour for the ${num(s.near)} people around it.` : `${s.effect < -.2 ? 'Strong' : s.effect < -.06 ? 'Some' : 'Little'} nuisance for the ${num(s.near)} people around it.`}${s.price > cash ? ' Not enough in reserve.' : ''}</p>`
@@ -476,6 +471,7 @@ const series: { key: keyof Stats; label: string; show: (v: number) => string }[]
   { key: 'nights', label: 'Hotel nights a month', show: num },
   { key: 'condition', label: 'Condition of public buildings', show: v => `${Math.round(v * 100)}%` },
   { key: 'level', label: 'Local cost level', show: v => `${Math.round(v * 100)}%` },
+  { key: 'roads', label: 'Kilometres of street', show: num },
   { key: 'bridges', label: 'Bridges', show: num },
   { key: 'tunnels', label: 'Tunnels', show: num },
   { key: 'exports', label: 'Exports per import', show: v => v.toFixed(2) },

@@ -1,8 +1,6 @@
 import type { CityMap } from './map.ts'
 
 const DAY = 90000
-/** ferries: metres a second, and seconds until one leaves */
-const FERRY = 1.5, WAIT = 420
 
 /** Shortest-path tables plus a queueing simulation of every car trip. */
 export class Traffic {
@@ -23,8 +21,8 @@ export class Traffic {
   open: Uint8Array
   /** how often each street was widened */
   lanes: Uint8Array
-  /** 1 once a bridge or tunnel stands; until then a slow ferry crosses the water, and nobody gets through the hill */
-  stands: Uint8Array
+  /** 1 once a street, bridge or tunnel is there, per direction */
+  built: Uint8Array
   /** how much a slope slows a car down */
   climb: Float32Array
   trips = 0
@@ -37,8 +35,8 @@ export class Traffic {
     this.time = new Float32Array(N * N); this.next = new Int32Array(N * N).fill(-1)
     this.T = new Float32Array(L); this.free = new Float32Array(L); this.headway = new Float32Array(L)
     this.sum = new Float64Array(L); this.cnt = new Float64Array(L); this.last = new Float64Array(L); this.flow = new Float32Array(L)
-    this.lanes = new Uint8Array(L); this.stands = new Uint8Array(m.crossings.length)
-    this.climb = Float32Array.from(m.len, (l, e) => m.crossing[e] >= 0 ? 1 : 1 + 6 * Math.min(.4, Math.abs(m.nz[m.from[e]] - m.nz[m.to[e]]) / l))
+    this.lanes = new Uint8Array(L); this.built = m.trunk.slice()
+    this.climb = Float32Array.from(m.len, (l, e) => 1 + 6 * Math.min(.4, Math.abs(m.nz[m.from[e]] - m.nz[m.to[e]]) / l))
     this.hk = new Float64Array(L + 4); this.hv = new Int32Array(L + 4); this.dist = new Float64Array(N)
     this.setQuality(1)
     this.T.set(this.free)
@@ -47,7 +45,7 @@ export class Traffic {
 
   /** connect fresh junctions: full routes into them, and routes from them into every old one */
   extend(fresh: number[]) {
-    const { m, T, next, time, open } = this, isFresh = new Set(fresh)
+    const { m, T, next, time, open, built } = this, isFresh = new Set(fresh)
     for (let d = 0; d < m.nodes; d++) if (open[d] && !isFresh.has(d)) {
       const o = d * m.nodes
       for (const u of fresh) time[o + u] = 1e18
@@ -56,7 +54,7 @@ export class Traffic {
         for (const v of fresh) for (let j = m.inStart[v]; j < m.inStart[v + 1]; j++) {
           // streets run both ways, and each pair of links is stored side by side
           const e = m.inLink[j] ^ 1, u = m.to[e], w = time[o + u] + T[e]
-          if (open[u] && w < time[o + v] - 1e-3) { time[o + v] = w; next[o + v] = e; again = true }
+          if (built[e] && open[u] && w < time[o + v] - 1e-3) { time[o + v] = w; next[o + v] = e; again = true }
         }
       }
     }
@@ -66,28 +64,25 @@ export class Traffic {
   setQuality(q: number) {
     const { m } = this
     for (let e = 0; e < m.links; e++) {
-      const c = m.crossing[e]
-      if (c >= 0 && !this.stands[c]) {
-        this.free[e] = m.crossings[c].tunnel ? 1e9 : m.len[e] / FERRY + WAIT / m.crossings[c].links.length; this.headway[e] = 45
-        continue
-      }
       this.free[e] = this.climb[e] * m.len[e] / (m.major[e] ? 11 : 6.5) / Math.min(1.1, .5 + .5 * q) / (1 + .12 * this.lanes[e]) + 4
       // each car stands for a few vans, buses and lorries as well
       this.headway[e] = (m.major[e] ? 20 : 36) / Math.min(1.25, .4 + .6 * q) / 2 ** this.lanes[e]
     }
   }
 
-  /** a bridge or tunnel opens */
-  connect(c: number, quality: number) {
-    this.stands[c] = 1; this.setQuality(quality)
-    for (const e of this.m.crossings[c].links) for (const q of [e, e ^ 1]) this.T[q] = this.free[q]
-    for (let d = 0; d < this.m.nodes; d++) this.route(d)
+  /** A street opens. At least one of its ends is reached already; returns the other if it was not. Drivers find out about a shortcut over the next year. */
+  connect(e: number): number {
+    const { m, open } = this
+    for (const q of [e, e ^ 1]) { this.built[q] = 1; this.T[q] = this.free[q] }
+    const fresh = open[m.from[e]] ? open[m.to[e]] ? -1 : m.to[e] : m.from[e]
+    if (fresh >= 0) { open[fresh] = 1; this.extend([fresh]) }
+    return fresh
   }
 
   /** All shortest paths into node d. */
   route(d: number) {
     if (!this.open[d]) return
-    const { m, hk, hv, dist, T, next, time, open } = this, o = d * m.nodes
+    const { m, hk, hv, dist, T, next, time, open, built } = this, o = d * m.nodes
     dist.fill(1e18); dist[d] = 0; hk[0] = 0; hv[0] = d
     let n = 1
     while (n) {
@@ -107,7 +102,7 @@ export class Traffic {
       if (kk > dist[v]) continue
       for (let j = m.inStart[v]; j < m.inStart[v + 1]; j++) {
         const e = m.inLink[j], u = m.from[e], w = kk + T[e]
-        if (w < dist[u] && open[u]) {
+        if (built[e] && w < dist[u] && open[u]) {
           dist[u] = w; next[o + u] = e
           let i = n++
           while (i) { const p = i - 1 >> 1; if (hk[p] <= w) break; hk[i] = hk[p]; hv[i] = hv[p]; i = p }

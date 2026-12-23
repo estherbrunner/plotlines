@@ -18,9 +18,11 @@ Firms ride out short slumps on their reserves, invest in technology that saves l
 
 People get used to wealth. As wages rise, or the city hoards more than two months of income, they expect more staff and room per head, so every facility serves fewer of them. Once all eight landmarks stand, each can be extended, at ever higher prices.
 
-The city lies on land made by `src/terrain.ts`: flat, or gentle to mountainous, in any climate and with or without a coast. Nobody builds on water or on slopes above 30%. Side streets stop at the water, main streets cross up to 360 m of it.
+The city lies on land made by `src/terrain.ts`: flat, or gentle to mountainous, in any climate and with or without a coast. Nobody builds on water or on slopes above 30%.
 
-The terrain has a price. Levelling a building's ground costs more the steeper it is, and cars climb slowly. Where a street meets water there is only a slow ferry until the city builds a bridge; the first bridges stand at the start. Where a hill stands between two main streets the city can dig a tunnel. It proposes the crossings that save commuters most time for their price, and pays their upkeep. People like to live where they have a view.
+For each land `src/streets.ts` plans every street the city could ever need, from a flat place near the middle. Streets follow the slope sideways or diagonally, never climb more than 10%, and keep the same incline from one junction to the next; the ground beside them is cut or filled. Plots lie on both sides of each street, whether or not other streets close the block. The city starts with the few streets it needs and one road to each neighbouring city in the north, east, south and west, except where the sea is. It then builds one street after another where the land along the existing ones fills up, those first that open the most valuable land for their price. The owners of that land pay part of the price. Tourists and exports use the nearest road out.
+
+The terrain has a price. Levelling a building's ground costs more the steeper it is, and cars climb slowly. So do streets. Where a planned main street meets up to 360 m of water, the city can build a bridge; a new city lives on the bank it started on. Where a hill stands between two main streets it can dig a tunnel. It proposes the crossings that save commuters most time or open most land for their price, and pays their upkeep. People like to live where they have a view.
 
 Every building but a park pollutes: homes and shops a little, export firms four to five times as much per m² and less with better technology, power plants, waste and sewage works most, by class. Fumes thin out to a third every 250 m. Trees nearby die within years where they get too dense, and take decades to grow back. Building on a plot fells its trees. Living among trees makes a home nicer, so all this moves rents. The strengths are guesses.
 
@@ -37,7 +39,7 @@ npm run pace       # seconds per simulated year with 100,000 people
 
 ## The city in 3D
 
-Switch from Map to 3D above the map layers. Buildings are plain blocks: footprint and floors come from the simulation, colours from the chosen map layer. Streets lie on the ground and widen as the city widens them, decks carry them over water, public buildings and landmarks have their letters, parks their trees. The land's own trees disappear where something is built and turn brown where pollution kills them. Click a building to meet its residents, a framed tile to buy it. The land is made once more for this view, in its own worker, from the same settings.
+Switch from Map to 3D above the map layers. Buildings are plain blocks: footprint and floors come from the simulation, colours from the chosen map layer. Streets cut into the slope or lie on banks, and widen as the city widens them, decks carry them over water, public buildings and landmarks have their letters, parks their trees. The land's own trees disappear where something is built and turn brown where pollution kills them. Click a building to meet its residents, a framed tile to buy it. The land is made once more for this view, in its own worker, from the same settings.
 
 ## The land (3D)
 
@@ -75,7 +77,8 @@ npm run report     # compares every variant in results/ with the same city under
 | `src/sim.ts` | People, households, homes, firms, land, public budget, all payments |
 | `src/services.ts` | Public facilities, parks, landmarks, coverage, ageing, effects on neighbours, proposals |
 | `src/traffic.ts` | Shortest routes and every car trip, 84 days a year |
-| `src/map.ts` | Streets, plots and land tiles |
+| `src/streets.ts` | Plans the streets a land allows, and the roads to the neighbouring cities |
+| `src/map.ts` | Plots along those streets, and land tiles |
 | `src/ground.ts` | What the simulation knows about the land: height, water, slope, trees |
 | `src/air.ts` | Pollution, and trees dying and growing back |
 | `src/rng.ts` | Chance tied to city, actor, month and purpose, so replays are exact |

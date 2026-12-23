@@ -1,202 +1,223 @@
 import { Rng } from './rng.ts'
+import { plan, HALF, INCLINE, type Street } from './streets.ts'
 import type { Ground } from './ground.ts'
 
 export const BLOCK = 90
-/** blocks per side of a land tile */
+/** a land tile is this many times BLOCK wide */
 export const TILE = 6
 /** nobody builds on slopes above this */
 export const STEEP = .3
 /** a tunnel is worth looking at where a hill rises this many metres above the straight line */
 const RIDGE = 30
-/** longest bridge of a main street, in blocks */
-const SPAN = 4
+/** depths tried for a plot, in metres, the deepest that fits wins */
+const DEPTHS = [42, 36, 30, 24, 18]
 
+/** Everything that could ever be built: all streets the land allows, and the plots on both sides of each. The simulation decides what is. */
 export interface CityMap {
-  side: number; nodes: number; nx: Float32Array; ny: Float32Array
-  /** links */
+  side: number; size: number
+  /** junctions: place, height of the street there in metres above the sea */
+  nodes: number; nx: Float32Array; ny: Float32Array; nz: Float32Array
+  /** streets, each stored twice, once per direction: e and e ^ 1 */
   links: number; from: Int32Array; to: Int32Array; len: Float32Array; major: Uint8Array
+  /** part of a road to a neighbouring city; they are there from the start */
+  trunk: Uint8Array
+  /** middle line of street e / 2, from its `from` to its `to`: points pathAt[e / 2] to pathAt[e / 2 + 1] of x, y */
+  path: Float32Array; pathAt: Int32Array
   /** incoming links per node, CSR */
   inStart: Int32Array; inLink: Int32Array
-  /** plots: 4 corners each */
-  plots: number; poly: Float32Array; area: Float32Array; pnode: Int32Array
-  /** one direction of the street each plot faces, or -1 where no street runs there */
-  plink: Int32Array
-  /** land tiles per side, and the tile of each plot */
-  tiles: number; ptile: Int32Array
-  size: number
-  /** metres above the sea, per node and plot; rise per metre, per plot; share under trees, per node and plot; all 0 on flat land */
-  nz: Float32Array; nwoods: Float32Array; pz: Float32Array; slope: Float32Array; woods: Float32Array
-  /** 1 where a street crosses water */
-  bridge: Uint8Array
+  /** plots: 4 corners each, the first two at the street */
+  plots: number; poly: Float32Array; area: Float32Array; /** nearest junction */ pnode: Int32Array; /** the street it faces */ plink: Int32Array
+  /** plots along street e / 2: from plotAt[e / 2] up to plotAt[e / 2 + 1] */
+  plotAt: Int32Array
+  /** plots that touch, with no street between them, CSR */
+  besideAt: Int32Array; beside: Int32Array
+  /** land tiles per side, and the tile of each plot and of each street; a plot belongs to the tile of its street */
+  tiles: number; ptile: Int32Array; ltile: Int32Array
+  /** height and rise per metre, per plot; share under trees, per plot and node; all 0 on flat land */
+  pz: Float32Array; slope: Float32Array; woods: Float32Array; nwoods: Float32Array
+  /** nearest junction to each point of a grid of side + 1 by side + 1 points */
+  grid: Int32Array
   /** bridges and tunnels the city can build, and which one each street belongs to, or -1 */
   crossings: Crossing[]; crossing: Int32Array
-  /** the piece of dry land each crossing of streets lies on; water separates them */
+  /** the piece of dry land each junction lies on; water separates them */
   bank: Int32Array
-  /** 0 to 1, per crossing of streets: how much there is to see from there, above the surroundings or near water */
+  /** 0 to 1, per junction: how much there is to see from there, above the surroundings or near water */
   view: Float32Array
+  /** where the city was founded; where the roads to its neighbours leave the region, and how they go on from there: x, y, height… */
+  centre: number; exits: number[]; roads: number[][]
 }
-/** `ends` are the junctions it connects on dry ground, `span` its metres over water or under the hill */
+/** `ends` are the junctions it connects, `span` its metres over water or under the hill */
 export interface Crossing { tunnel: boolean; links: number[]; ends: [number, number]; span: number; major: boolean }
 
 export const makeMap = (seed: number, side: number, ground?: Ground): CityMap => {
-  const r = new Rng(seed, 1, 0, 0)
-  const S = side + 1, N = S * S, T = Math.ceil(side / TILE)
-  const nx = new Float32Array(N), ny = new Float32Array(N)
-  const p1 = r.next() * 6, p2 = r.next() * 6, size = side * BLOCK
-  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
-    const k = j * S + i, u = i * BLOCK, v = j * BLOCK
-    nx[k] = u + 38 * Math.sin(v / 310 + p1) + (r.next() - .5) * 34
-    ny[k] = v + 38 * Math.sin(u / 270 + p2) + (r.next() - .5) * 34
-  }
-  const from: number[] = [], to: number[] = [], len: number[] = [], major: number[] = []
-  // main streets follow the borders of land tiles
-  const isMajor = (i: number) => i % TILE === 0
-  const link = (a: number, b: number, m: boolean) => {
-    const l = Math.hypot(nx[a] - nx[b], ny[a] - ny[b])
-    from.push(a, b); to.push(b, a); len.push(l, l); major.push(+m, +m)
-  }
-  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
-    const k = j * S + i
-    if (i < side && (isMajor(j) || j === 0 || j === side || r.next() > .08)) link(k, k + 1, isMajor(j))
-    if (j < side && (isMajor(i) || i === 0 || i === side || r.next() > .08)) link(k, k + S, isMajor(i))
-  }
-  // a crossing that lost all four streets gets one back
-  const met = new Set(from)
-  for (let k = 0; k < N; k++) if (!met.has(k)) link(k, k + 1, false)
-  if (ground) bridges(ground, N, nx, ny, from, to, len, major)
-  const surface = from.length
-  if (ground) tunnels(ground, side, nx, ny, (a, b) => link(a, b, true))
-  const L = from.length
+  const size = side * BLOCK, net = plan(seed, size, ground), N = net.x.length, T = Math.ceil(side / TILE), wide = TILE * BLOCK
+  const nx = Float32Array.from(net.x), ny = Float32Array.from(net.y), nz = Float32Array.from(net.z)
+  const streets = net.streets.slice(), surface = streets.length
+  if (ground) streets.push(...tunnels(ground, net.x, net.y, net.z, streets))
+  const S = streets.length, L = S * 2
+  const from = new Int32Array(L), to = new Int32Array(L), len = new Float32Array(L), major = new Uint8Array(L), trunk = new Uint8Array(L), crossing = new Int32Array(L).fill(-1), ltile = new Int32Array(L)
+  const crossings: Crossing[] = [], pathAt = new Int32Array(S + 1), path: number[] = []
+  streets.forEach((s, k) => {
+    const e = k * 2, m = (s.path.length >> 2) * 2, t = (v: number) => Math.min(T - 1, Math.max(0, v / wide | 0))
+    from[e] = to[e + 1] = s.a; to[e] = from[e + 1] = s.b
+    len[e] = len[e + 1] = s.len; major[e] = major[e + 1] = +s.major; trunk[e] = trunk[e + 1] = +s.trunk
+    ltile[e] = ltile[e + 1] = t((s.path[m + 1] + s.path[Math.max(1, m - 1)]) / 2) * T + t((s.path[m] + s.path[Math.max(0, m - 2)]) / 2)
+    for (const v of s.path) path.push(v)
+    pathAt[k + 1] = path.length / 2
+    if (s.span) { crossing[e] = crossing[e + 1] = crossings.length; crossings.push({ tunnel: k >= surface, links: [e], ends: [s.a, s.b], span: s.span, major: s.major }) }
+  })
   const inStart = new Int32Array(N + 1), inLink = new Int32Array(L)
   for (let e = 0; e < L; e++) inStart[to[e] + 1]++
   for (let i = 0; i < N; i++) inStart[i + 1] += inStart[i]
   const c = inStart.slice()
   for (let e = 0; e < L; e++) inLink[c[to[e]]++] = e
 
-  const poly: number[] = [], pnode: number[] = [], ptile: number[] = [], area: number[] = [], plink: number[] = [], pz: number[] = [], slope: number[] = [], woods: number[] = []
-  const street = new Map(from.slice(0, surface).map((a, e) => [a * N + to[e], e]))
-  for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) {
-    const a = j * S + i, q = [a, a + 1, a + S + 1, a + S]
-    const cx = q.reduce((s, k) => s + nx[k], 0) / 4, cy = q.reduce((s, k) => s + ny[k], 0) / 4
-    const corner = q.map(k => {
-      const d = Math.hypot(nx[k] - cx, ny[k] - cy), f = 1 - 7 / d
-      return [cx + (nx[k] - cx) * f, cy + (ny[k] - cy) * f]
-    })
-    const turn = r.next() < .5 ? 0 : 1
-    const [A, B, C, D] = turn ? [corner[1], corner[2], corner[3], corner[0]] : corner
-    const at = (u: number, v: number) => [0, 1].map(m =>
-      (A[m] * (1 - u) + B[m] * u) * (1 - v) + (D[m] * (1 - u) + C[m] * u) * v)
-    const [na, nb, nc, nd] = turn ? [q[1], q[2], q[3], q[0]] : q
-    // two rows back to back, each cut into 3 to 5 plots of uneven width
-    const split = .42 + r.next() * .16
-    for (let row = 0; row < 2; row++) {
-      const n = 3 + r.int(3), w = Array.from({ length: n }, () => .7 + r.next() * .6)
-      const sum = w.reduce((s, x) => s + x, 0)
-      let u = 0
-      for (const x of w) {
-        const u2 = u + x / sum, v1 = row ? split : 0, v2 = row ? 1 : split
-        const P = [at(u, v1), at(u2, v1), at(u2, v2), at(u, v2)]
-        let s = 0
-        for (let k = 0; k < 4; k++) { const m = P[(k + 1) % 4]; s += P[k][0] * m[1] - m[0] * P[k][1] }
-        poly.push(...P.flat()); area.push(Math.abs(s) / 2)
-        const mid = [0, 1].map(m => (P[0][m] + P[1][m] + P[2][m] + P[3][m]) / 4)
-        const wet = ground && [mid, ...P].filter(([x, y]) => ground.depth(x, y) > 0).length
-        const pitch = ground ? ground.slope(mid[0], mid[1]) : 0
-        if (wet! > 1 || pitch > STEEP) { poly.length -= 8; area.length--; u = u2; continue }
-        pz.push(ground?.height(mid[0], mid[1]) ?? 0); slope.push(pitch); woods.push(ground?.woods(mid[0], mid[1]) ?? 0)
-        const mx = (P[0][0] + P[2][0]) / 2, my = (P[0][1] + P[2][1]) / 2
-        let best = q[0], bd = 1e9
-        for (const k of q) { const d = Math.hypot(nx[k] - mx, ny[k] - my); if (d < bd) { bd = d; best = k } }
-        plink.push(street.get(row ? nd * N + nc : na * N + nb) ?? -1)
-        pnode.push(best); ptile.push((j / TILE | 0) * T + (i / TILE | 0)); u = u2
+  const root = Int32Array.from(nx, (_, k) => k), find = (k: number) => { while (root[k] !== k) k = root[k] = root[root[k]]; return k }
+  for (const s of streets) if (!s.span) root[find(s.a)] = find(s.b)
+
+  const { lots, plotAt } = parcels(seed, size, streets, surface, ground), P = lots.length
+  const plots = {
+    poly: Float32Array.from(lots.flatMap(l => l.q)), area: Float32Array.from(lots, l => l.area), plink: Int32Array.from(lots, l => l.s * 2), ptile: Int32Array.from(lots, l => ltile[l.s * 2]),
+    pnode: Int32Array.from(lots, l => l.near < .5 ? streets[l.s].a : streets[l.s].b),
+    pz: Float32Array.from(lots, l => ground?.height(l.x, l.y) ?? 0), slope: Float32Array.from(lots, l => ground?.slope(l.x, l.y) ?? 0), woods: Float32Array.from(lots, l => ground?.woods(l.x, l.y) ?? 0),
+  }
+  const grid = new Int32Array((side + 1) ** 2), hash = new Cells(size, 180)
+  for (let k = 0; k < N; k++) hash.add(nx[k], ny[k], k)
+  for (let j = 0; j <= side; j++) for (let i = 0; i <= side; i++) {
+    let best = -1, d = 1e18
+    for (let reach = 1; best < 0; reach += 2) for (const k of hash.around(i * BLOCK, j * BLOCK, reach)) { const q = (nx[k] - i * BLOCK) ** 2 + (ny[k] - j * BLOCK) ** 2; if (q < d) { d = q; best = k } }
+    grid[j * (side + 1) + i] = best
+  }
+  return {
+    side, size, nodes: N, nx, ny, nz, links: L, from, to, len, major, trunk, path: Float32Array.from(path), pathAt, inStart, inLink, plots: P, ...plots, plotAt, ...touching(size, lots), tiles: T, ltile, grid,
+    nwoods: Float32Array.from(nx, (x, k) => ground && !ground.depth(x, ny[k]) ? ground.woods(x, ny[k]) : 0),
+    crossings, crossing, bank: Int32Array.from(nx, (_, k) => find(k)), view: Float32Array.from(nx, (x, k) => ground ? outlook(ground, x, ny[k]) : 0),
+    centre: net.centre, exits: net.exits, roads: net.roads,
+  }
+}
+
+/** things by place */
+class Cells {
+  w: number; c: number; list: number[][]
+  constructor(size: number, c: number) { this.c = c; this.w = Math.ceil(size / c) + 3; this.list = Array.from({ length: this.w ** 2 }, () => []) }
+  at(v: number) { return Math.min(this.w - 1, Math.max(0, v / this.c + 1 | 0)) }
+  add(x: number, y: number, k: number) { const l = this.list[this.at(y) * this.w + this.at(x)]; if (l[l.length - 1] !== k) l.push(k) }
+  *around(x: number, y: number, reach = 1) {
+    const i = this.at(x), j = this.at(y), { w } = this
+    for (let b = Math.max(0, j - reach); b <= Math.min(w - 1, j + reach); b++) for (let a = Math.max(0, i - reach); a <= Math.min(w - 1, i + reach); a++) yield* this.list[b * w + a]
+  }
+}
+
+interface Lot { q: number[]; x: number; y: number; area: number; s: number; /** 0 to 1 along its street */ near: number }
+
+/** do two convex shapes overlap, or come nearer to each other than `gap`? */
+const overlap = (a: number[], b: number[], gap = 0) => {
+  for (const [p, q] of [[a, b], [b, a]]) for (let k = 0; k < p.length; k += 2) {
+    const n = (k + 2) % p.length, ex = p[n] - p[k], ey = p[n + 1] - p[k + 1], l = Math.hypot(ex, ey)
+    if (l < .01) continue
+    let lo = 1e9, hi = -1e9, lo2 = 1e9, hi2 = -1e9
+    for (let i = 0; i < p.length; i += 2) { const d = (p[i] * ey - p[i + 1] * ex) / l; lo = Math.min(lo, d); hi = Math.max(hi, d) }
+    for (let i = 0; i < q.length; i += 2) { const d = (q[i] * ey - q[i + 1] * ex) / l; lo2 = Math.min(lo2, d); hi2 = Math.max(hi2, d) }
+    if (hi + gap <= lo2 || hi2 + gap <= lo) return false
+  }
+  return true
+}
+
+/** Cuts plots along both sides of every street, wherever no other street, plot, water or steep slope is in the way. */
+const parcels = (seed: number, size: number, streets: Street[], surface: number, ground?: Ground) => {
+  const r = new Rng(seed, 7, 0, 0), ways = new Cells(size, 60), taken = new Cells(size, 60), strips: number[][] = [], done: Lot[] = []
+  for (let s = 0; s < surface; s++) {
+    const p = streets[s].path, w = HALF[+streets[s].major] + 1
+    for (let k = 0; k + 3 < p.length; k += 2) {
+      const dx = p[k + 2] - p[k], dy = p[k + 3] - p[k + 1], l = Math.hypot(dx, dy) || 1, ox = -dy / l * w, oy = dx / l * w
+      strips.push([p[k] + ox, p[k + 1] + oy, p[k + 2] + ox, p[k + 3] + oy, p[k + 2] - ox, p[k + 3] - oy, p[k] - ox, p[k + 1] - oy])
+      ways.add((p[k] + p[k + 2]) / 2, (p[k + 1] + p[k + 3]) / 2, strips.length - 1)
+    }
+  }
+  const order = Array.from({ length: surface }, (_, s) => s).filter(s => !streets[s].span).sort((a, b) => +streets[b].major - +streets[a].major || a - b), own: Lot[][] = Array.from({ length: streets.length }, () => [])
+  for (const s of order) {
+    const { path: p, len, major } = streets[s], at = [0]
+    for (let k = 2; k < p.length; k += 2) at.push(at[at.length - 1] + Math.hypot(p[k] - p[k - 2], p[k + 1] - p[k - 1]))
+    /** a point d metres along the street and `out` metres to its side */
+    const place = (d: number, out: number) => {
+      let k = 1
+      while (k < at.length - 1 && at[k] < d) k++
+      // the side turns gradually from one stretch to the next
+      const way = (i: number) => { const a = Math.max(0, i - 1), b = Math.min(at.length - 1, i + 1), x = p[b * 2] - p[a * 2], y = p[b * 2 + 1] - p[a * 2 + 1], l = Math.hypot(x, y) || 1; return [-y / l, x / l] }
+      const t = (d - at[k - 1]) / (at[k] - at[k - 1] || 1), [ax, ay] = way(k - 1), [bx, by] = way(k)
+      return [p[k * 2 - 2] * (1 - t) + p[k * 2] * t + (ax * (1 - t) + bx * t) * out, p[k * 2 - 1] * (1 - t) + p[k * 2 + 1] * t + (ay * (1 - t) + by * t) * out]
+    }
+    for (const side of [1, -1]) {
+      const edge = HALF[+major] + 1.5
+      for (let d = 7; d < len - 18;) {
+        const w = Math.min(15 + r.next() * 13, len - 6 - d)
+        let fits: Lot | undefined
+        for (const deep of DEPTHS) {
+          const q = [...place(d + .6, edge * side), ...place(d + w - .6, edge * side), ...place(d + w - .6, (edge + deep) * side), ...place(d + .6, (edge + deep) * side)]
+          const x = (q[0] + q[2] + q[4] + q[6]) / 4, y = (q[1] + q[3] + q[5] + q[7]) / 4
+          if (Math.min(x, y) < 5 || Math.max(x, y) > size - 5) continue
+          // on the inside of a bend the back gets narrow
+          if (Math.hypot(q[4] - q[6], q[5] - q[7]) < 6 || Math.hypot(q[4] - q[6], q[5] - q[7]) > w * 2.2) continue
+          let clear = true
+          for (const k of ways.around(x, y)) if (Math.hypot((strips[k][0] + strips[k][4]) / 2 - x, (strips[k][1] + strips[k][5]) / 2 - y) < 46 && overlap(q, strips[k])) { clear = false; break }
+          if (clear) for (const k of taken.around(x, y)) if (Math.hypot(done[k].x - x, done[k].y - y) < 54 && overlap(q, done[k].q)) { clear = false; break }
+          if (!clear) continue
+          if (ground && (ground.slope(x, y) > STEEP || ground.depth(x, y) > 0 || [0, 2, 4, 6].some(k => ground.depth(q[k], q[k + 1]) > 0))) continue
+          let a = 0
+          for (let k = 0; k < 8; k += 2) a += q[k] * q[(k + 3) % 8] - q[(k + 2) % 8] * q[k + 1]
+          fits = { q, x, y, area: Math.abs(a) / 2, s, near: (d + w / 2) / len }
+          break
+        }
+        if (fits) { own[s].push(fits); done.push(fits); taken.add(fits.x, fits.y, done.length - 1); d += w } else d += 5
       }
     }
   }
-  const wet = Uint8Array.from(from, (a, e) => +(e < surface && !!ground && crosses(ground, nx[a], ny[a], nx[to[e]], ny[to[e]])))
-  return {
-    side, nodes: N, nx, ny, links: L, from: Int32Array.from(from), to: Int32Array.from(to), len: Float32Array.from(len),
-    major: Uint8Array.from(major), inStart, inLink, plots: area.length, poly: Float32Array.from(poly),
-    area: Float32Array.from(area), pnode: Int32Array.from(pnode), plink: Int32Array.from(plink), size, tiles: T, ptile: Int32Array.from(ptile),
-    nz: Float32Array.from(nx, (x, k) => ground?.height(x, ny[k]) ?? 0), pz: Float32Array.from(pz), slope: Float32Array.from(slope), woods: Float32Array.from(woods),
-    nwoods: Float32Array.from(nx, (x, k) => ground && !ground.depth(x, ny[k]) ? ground.woods(x, ny[k]) : 0),
-    bridge: wet, ...spans(ground, nx, ny, from, to, len, major, wet, surface), view: Float32Array.from(nx, (x, k) => ground ? outlook(ground, x, ny[k]) : 0),
-  }
+  const plotAt = new Int32Array(streets.length + 1)
+  own.forEach((l, s) => { plotAt[s + 1] = plotAt[s] + l.length })
+  return { lots: own.flat(), plotAt }
 }
 
-const crosses = (g: Ground, x: number, y: number, x2: number, y2: number) => {
-  for (let k = 0; k <= 8; k++) if (g.depth(x + (x2 - x) * k / 8, y + (y2 - y) * k / 8) > 0) return true
-  return false
+const touching = (size: number, lots: Lot[]) => {
+  const cells = new Cells(size, 60), besideAt = new Int32Array(lots.length + 1), beside: number[] = []
+  lots.forEach((l, p) => cells.add(l.x, l.y, p))
+  lots.forEach((l, p) => {
+    for (const q of cells.around(l.x, l.y)) if (q !== p && Math.hypot(l.x - lots[q].x, l.y - lots[q].y) < 62 && overlap(l.q, lots[q].q, 5)) beside.push(q)
+    besideAt[p + 1] = beside.length
+  })
+  return { besideAt, beside: Int32Array.from(beside) }
 }
 
-/** Leaves out streets that would run through water, except short bridges of main streets and whatever it takes to reach every part of a land tile. */
-const bridges = (g: Ground, N: number, nx: Float32Array, ny: Float32Array, from: number[], to: number[], len: number[], major: number[]) => {
-  const E = from.length / 2, wet = Array.from({ length: E }, (_, k) => crosses(g, nx[from[k * 2]], ny[from[k * 2]], nx[to[k * 2]], ny[to[k * 2]]))
-  const keep = wet.map(w => !w), S = Math.sqrt(N), lines = new Map<string, number[]>()
-  for (let k = 0; k < E; k++) if (major[k * 2]) {
-    const a = from[k * 2], across = to[k * 2] === a + 1, name = across ? `y${a / S | 0}` : `x${a % S}`
-    lines.set(name, [...lines.get(name) ?? [], k])
-  }
-  for (const line of lines.values()) for (let i = 0; i < line.length; i++) {
-    let j = i
-    while (j < line.length && wet[line[j]]) j++
-    if (j > i && j - i <= SPAN && i > 0 && j < line.length) for (let q = i; q < j; q++) keep[line[q]] = true
-    i = j
-  }
-  // every land tile holds together by itself, so the city can grow over any of them; bridges nobody uses are never drawn
-  const T = Math.ceil((S - 1) / TILE), inside: number[][] = Array.from({ length: T * T }, () => []), root = new Int32Array(N)
-  const find = (k: number) => { while (root[k] !== k) k = root[k] = root[root[k]]; return k }
-  for (let k = 0; k < E; k++) {
-    const a = from[k * 2], b = to[k * 2], i = a % S, j = a / S | 0, i2 = b % S, j2 = b / S | 0
-    for (let y = Math.max(0, Math.ceil(j2 / TILE) - 1); y <= Math.min(T - 1, j / TILE | 0); y++) for (let x = Math.max(0, Math.ceil(i2 / TILE) - 1); x <= Math.min(T - 1, i / TILE | 0); x++) inside[y * T + x].push(k)
-  }
-  for (const own of inside) {
-    for (const k of own) { root[from[k * 2]] = from[k * 2]; root[to[k * 2]] = to[k * 2] }
-    for (const k of own) if (keep[k]) root[find(from[k * 2])] = find(to[k * 2])
-    for (const k of own.filter(k => !keep[k]).sort((a, b) => major[b * 2] - major[a * 2] || a - b)) {
-      const a = find(from[k * 2]), b = find(to[k * 2])
-      if (a !== b) { root[a] = b; keep[k] = true }
-    }
-  }
-  for (const a of [from, to, len, major]) { const kept = a.filter((_, e) => keep[e >> 1]); a.length = 0; for (const x of kept) a.push(x) }
-}
-
-/** straight ways under a hill, along main streets, from one main crossing to the next or the one after */
-const tunnels = (g: Ground, side: number, nx: Float32Array, ny: Float32Array, dig: (a: number, b: number) => void) => {
-  const S = side + 1
-  for (let j = 0; j < S; j += TILE) for (let i = 0; i < S; i += TILE) for (const [di, dj] of [[1, 0], [0, 1]]) for (const n of [1, 2]) {
-    const i2 = i + di * TILE * n, j2 = j + dj * TILE * n
-    if (i2 >= S || j2 >= S) continue
-    const a = j * S + i, b = j2 * S + i2, ha = g.height(nx[a], ny[a]), hb = g.height(nx[b], ny[b]), len = Math.hypot(nx[b] - nx[a], ny[b] - ny[a])
-    if (g.depth(nx[a], ny[a]) || g.depth(nx[b], ny[b]) || Math.abs(ha - hb) / len > .07) continue
+/** straight ways under a hill between two main streets that are far apart by road */
+const tunnels = (g: Ground, x: number[], y: number[], z: number[], streets: Street[]) => {
+  const at: number[][] = x.map(() => []), out: Street[] = []
+  streets.forEach((s, k) => { at[s.a].push(k); at[s.b].push(k) })
+  const main = x.map((_, n) => n).filter(n => at[n].some(s => streets[s].major) && at[n].length < 4), found: { a: number; b: number; len: number; rise: number }[] = []
+  for (const a of main) for (const b of main) {
+    const len = Math.hypot(x[b] - x[a], y[b] - y[a])
+    if (a >= b || len < 300 || len > 1200 || Math.abs(z[a] - z[b]) / len > INCLINE * .7) continue
     let rise = 0, low = 0
-    for (let k = 1; k < 24; k++) { const t = k / 24, h = g.height(nx[a] + (nx[b] - nx[a]) * t, ny[a] + (ny[b] - ny[a]) * t) - ha - (hb - ha) * t; rise = Math.max(rise, h); low = Math.min(low, h) }
-    if (rise > RIDGE && low > -12) { dig(a, b); break }
+    for (let k = 1; k < 20 && low > -12; k++) { const t = k / 20, h = g.height(x[a] + (x[b] - x[a]) * t, y[a] + (y[b] - y[a]) * t) - z[a] - (z[b] - z[a]) * t; rise = Math.max(rise, h); low = Math.min(low, h) }
+    if (rise > RIDGE && low > -12) found.push({ a, b, len, rise })
   }
-}
-
-/** Streets over the same water form one bridge; every tunnel stands for itself. */
-const spans = (g: Ground | undefined, nx: Float32Array, ny: Float32Array, from: number[], to: number[], len: number[], major: number[], wet: Uint8Array, surface: number) => {
-  const N = nx.length, crossing = new Int32Array(from.length).fill(-1), crossings: Crossing[] = [], root = Int32Array.from(nx, (_, k) => k)
-  const find = (k: number) => { while (root[k] !== k) k = root[k] = root[root[k]]; return k }
-  for (let e = 0; e < surface; e += 2) if (!wet[e]) root[find(from[e])] = find(to[e])
-  const bank = Int32Array.from(nx, (_, k) => find(k))
-  if (!g) return { crossings, crossing, bank }
-  const under = Uint8Array.from(nx, (x, k) => +(g.depth(x, ny[k]) > 0)), at: number[][] = Array.from({ length: N }, () => [])
-  for (let e = 0; e < surface; e += 2) if (wet[e]) { at[from[e]].push(e); at[to[e]].push(e) }
-  for (let e0 = 0; e0 < surface; e0 += 2) if (wet[e0] && crossing[e0] < 0) {
-    const links = [e0]
-    crossing[e0] = crossings.length
-    for (const e of links) for (const k of [from[e], to[e]]) if (under[k]) for (const q of at[k]) if (crossing[q] < 0) { crossing[q] = crossings.length; links.push(q) }
-    const shore = links.flatMap(e => [from[e], to[e]]).filter(k => !under[k])
-    let ends: [number, number] = [from[e0], to[e0]], far = -1
-    for (const a of shore) for (const b of shore) { const d = Math.hypot(nx[a] - nx[b], ny[a] - ny[b]) + (bank[a] !== bank[b] ? 1e5 : 0); if (a < b && d > far) { far = d; ends = [a, b] } }
-    let span = 0
-    for (const e of links) for (let k = 0; k < 16; k++) if (g.depth(nx[from[e]] + (nx[to[e]] - nx[from[e]]) * (k + .5) / 16, ny[from[e]] + (ny[to[e]] - ny[from[e]]) * (k + .5) / 16) > 0) span += len[e] / 16
-    crossings.push({ tunnel: false, links, ends, span: Math.max(20, span), major: links.some(e => major[e] > 0) })
+  found.sort((p, q) => p.len - q.len)
+  const taken: number[] = [], apart = (n: number) => taken.every(k => Math.hypot(x[k] - x[n], y[k] - y[n]) > 450)
+  for (const { a, b, len } of found) {
+    if (out.length > 24) break
+    if (!apart(a) || !apart(b)) continue
+    // how far is it by road? Looks no further than would make a tunnel worthwhile
+    const best = new Map([[a, 0]]), todo = [a]
+    let near = false
+    for (const n of todo) for (const s of at[n]) {
+      const m = streets[s].a === n ? streets[s].b : streets[s].a, d = best.get(n)! + streets[s].len
+      if (d > len * 2.2 || d >= (best.get(m) ?? 1e9)) continue
+      if (m === b) near = true
+      best.set(m, d); todo.push(m)
+    }
+    if (near) continue
+    taken.push(a, b)
+    out.push({ a, b, path: [x[a], y[a], (x[a] + x[b]) / 2, (y[a] + y[b]) / 2, x[b], y[b]], len, major: true, trunk: false, span: len })
   }
-  for (let e = surface; e < from.length; e += 2) { crossing[e] = crossings.length; crossings.push({ tunnel: true, links: [e], ends: [from[e], to[e]], span: len[e], major: true }) }
-  for (let e = 0; e < from.length; e += 2) crossing[e + 1] = crossing[e]
-  return { crossings, crossing, bank }
+  return out
 }
 
 const outlook = (g: Ground, x: number, y: number) => {
