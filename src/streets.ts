@@ -41,7 +41,7 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
   const r = new Rng(seed, 1, 0, 0), nk = key(seed, 91)
   const G = 30, F = Math.ceil(size / G) + 1
   const raw = (x: number, y: number) => ground ? ground.height(x, y) : 0
-  const wet = (x: number, y: number) => !!ground && ground.depth(x, y) > 0
+  const wet = (x: number, y: number) => !!ground && ground.shore(x, y) < 5
   // the lie of the land without its bumps
   let calm = new Float32Array(F * F)
   for (let j = 0; j < F; j++) for (let i = 0; i < F; i++) calm[j * F + i] = raw(i * G, j * G)

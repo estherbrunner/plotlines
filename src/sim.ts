@@ -315,10 +315,12 @@ export class Sim {
   // ---------- new streets ----------
   /** plots with a street in front of them, on the city's land: only these can be built on */
   ready!: Uint8Array
+  /** does the whole plot lie on land the city has bought? */
+  owned(p: number) { const { corners } = this.map; return !!(this.open[corners[p * 4]] && this.open[corners[p * 4 + 1]] && this.open[corners[p * 4 + 2]] && this.open[corners[p * 4 + 3]]) }
   /** opens the plots along every street there is */
   settle() {
     const { map: m, traffic: t } = this
-    for (let p = 0; p < m.plots; p++) if (!this.ready[p] && t.built[m.plink[p]] && this.open[m.ptile[p]]) { this.ready[p] = 1; this.bLand[p] = m.area[p] * 20 }
+    for (let p = 0; p < m.plots; p++) if (!this.ready[p] && t.built[m.plink[p]] && this.open[m.ltile[m.plink[p]]] && this.owned(p)) { this.ready[p] = 1; this.bLand[p] = m.area[p] * 20 }
   }
   /** a junction becomes part of the city; rents start from those at a place nearby */
   join(k: number, from: number) { this.nodeOpen[k] = 1; this.rentRes[k] = this.rentRes[from]; this.rentCom[k] = this.rentCom[from] }
@@ -326,10 +328,10 @@ export class Sim {
     const { map: m } = this, a = m.from[e], b = m.to[e]
     this.traffic.connect(e)
     if (!this.nodeOpen[a]) this.join(a, b); else if (!this.nodeOpen[b]) this.join(b, a)
-    for (let p = m.plotAt[e >> 1]; p < m.plotAt[(e >> 1) + 1]; p++) if (!this.ready[p]) { this.ready[p] = 1; this.bLand[p] = m.area[p] * 20 }
+    for (let p = m.plotAt[e >> 1]; p < m.plotAt[(e >> 1) + 1]; p++) if (!this.ready[p] && this.owned(p)) { this.ready[p] = 1; this.bLand[p] = m.area[p] * 20 }
   }
   /** can the city build this street without a bridge or tunnel, on land it owns? */
-  buildable(e: number) { const { map: m } = this; return !this.traffic.built[e] && m.crossing[e] < 0 && this.open[m.ltile[e]] > 0 }
+  buildable(e: number) { const { map: m } = this; return !this.traffic.built[e] && m.crossing[e] < 0 && !!(this.open[m.ltile[e]] && this.open[m.ntile[m.from[e]]] && this.open[m.ntile[m.to[e]]]) }
   /** junctions the city could reach over its own land by building streets, but no bridges; `start` instead of all it has */
   reachable(start?: number[], most = 1e9) {
     const { map: m, traffic: t } = this, seen = new Uint8Array(m.nodes), todo = start ?? Array.from({ length: m.nodes }, (_, n) => n).filter(n => this.nodeOpen[n])
@@ -365,7 +367,7 @@ export class Sim {
       const a = m.from[e], b = m.to[e]
       if (!inside[a]) continue
       let area = 0
-      for (let p = m.plotAt[e >> 1]; p < m.plotAt[(e >> 1) + 1]; p++) area += m.area[p] * (1 - 2 * m.slope[p])
+      for (let p = m.plotAt[e >> 1]; p < m.plotAt[(e >> 1) + 1]; p++) if (this.owned(p)) area += m.area[p] * (1 - 2 * m.slope[p])
       later += area
       const ends = [a, b].filter(n => this.nodeOpen[n])
       if (!ends.length) continue
@@ -384,7 +386,7 @@ export class Sim {
       if (this.cityCash - w.price + share < .3 * this.cityIncome) break
       this.cityCash -= w.price - share; this.fromOutside(share); this.pool += w.price; this.services.spent += w.price - share
       this.openStreet(w.e); this.laid += m.len[w.e]
-      for (let p = m.plotAt[w.e >> 1]; p < m.plotAt[(w.e >> 1) + 1]; p++) spare += m.area[p]
+      for (let p = m.plotAt[w.e >> 1]; p < m.plotAt[(w.e >> 1) + 1]; p++) if (this.ready[p]) spare += m.area[p]
     }
     if (month % 12 === 0) this.distances()
   }
@@ -1667,13 +1669,16 @@ export class Sim {
     this.pool += repairs; this.fromOutside(repairs - run); this.c.imports += run - repairs
     this.fromOutside(owed)
     this.cityCash += tax - support - streets + owed - run
+    // lenders give up on what a city can never pay back
+    const lost = Math.max(0, -this.cityCash - 12 * Math.max(1, this.cityIncome))
+    this.cityCash += lost; this.fromOutside(lost)
     const wages = labour.reduce((s, w, f) => s + (this.fSector[f] === CITY ? w : 0), 0)
     this.cityNet += (tax - support - streets + owed - run - wages - this.cityNet) * .03
     const was = this.cityIncome
     this.cityIncome += (tax - was) * (month < 2 ? 1 : .1)
     if (month > 24) this.growth += (12 * Math.log(this.cityIncome / was) - this.growth) / Math.min(120, month - 24)
     // staff the city can afford: steady income less programmes, plus a slice of the reserve, so a slump does not mean dismissals at once
-    const afford = this.cityIncome * (1 - P.streets) - support - run + this.cityCash / 18
+    const afford = this.cityIncome * (1 - P.streets) - support - run + this.cityCash / (this.cityCash < 0 ? 9 : 18)
     this.cityPlan += (Math.max(0, afford) - this.cityPlan) * (month < 2 ? 1 : .1)
     let pop = 0
     for (let h = 0; h < this.hTop; h++) pop += this.hSize[h]

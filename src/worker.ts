@@ -18,7 +18,7 @@ export interface PublicInfo {
   /** share of the wanted staff the budget pays for */
   funded: number
   facilities: { kind: number; /** which landmark, or -1 */ mark: number; size: number; plots: number[]; ready: boolean; /** 1: as good as new */ state: number }[]
-  proposals: { id: number; kind: number; topic: 'build' | 'renew'; state: number; name: string; far: number; pop: number; cap: number; sites: SiteInfo[]; pick: number }[]
+  proposals: { id: number; kind: number; topic: 'build' | 'renew'; state: number; name: string; far: number; pop: number; cap: number; credit: number; sites: SiteInfo[]; pick: number }[]
   /** per taste, the share of adults who care a lot and who care little */
   culture: { keen: number; cool: number }[]
   trades: { name: string; pay: number; open: number }[]; news: { month: number; text: string }[]
@@ -102,7 +102,7 @@ const city = (s: Sim): PublicInfo => ({
   culture: culture(s),
   funded: s.services.funded,
   facilities: s.services.list.map(f => ({ kind: f.kind, mark: f.mark, size: f.size, plots: f.plots, ready: f.opens <= s.month && f.works <= s.month, state: s.services.condition(f) })),
-  proposals: s.services.proposals.map(p => ({ id: p.id, kind: p.kind, topic: p.topic, state: p.state, name: p.sites[0].of ? s.services.nameOf(p.sites[0].of) : '', far: p.far, pop: p.pop, cap: p.cap, sites: p.sites.map(x => site(s, x, p.kind)), pick: p.pick })),
+  proposals: s.services.proposals.map(p => ({ id: p.id, kind: p.kind, topic: p.topic, state: p.state, name: p.sites[0].of ? s.services.nameOf(p.sites[0].of) : '', far: p.far, pop: p.pop, cap: p.cap, credit: s.services.credit(p.kind), sites: p.sites.map(x => site(s, x, p.kind)), pick: p.pick })),
   trades: TRADES.map((name, t) => ({ name, pay: s.tradeWage[t], open: s.tradeOpen[t] })), news: s.services.log.splice(0),
 })
 

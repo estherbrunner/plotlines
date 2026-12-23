@@ -11,6 +11,12 @@ export const STEEP = .3
 const RIDGE = 30
 /** depths tried for a plot, in metres, the deepest that fits wins */
 const DEPTHS = [42, 36, 30, 24, 18]
+/** the same for plots that end at water or a steep slope, whose two sides may differ in depth */
+const SKEWED = [42, 36, 30, 24, 18, 12].flatMap((a, _, all) => all.filter(b => a + b >= 34 && Math.max(a, b) <= 2 * Math.min(a, b)).map(b => [a, b])).sort((p, q) => q[0] + q[1] - p[0] - p[1])
+/** metres between a plot and the water */
+const BANK = 4
+/** stretches of a plot's front that are looked at one by one */
+const ACROSS = 6
 
 /** Everything that could ever be built: all streets the land allows, and the plots on both sides of each. The simulation decides what is. */
 export interface CityMap {
@@ -32,7 +38,8 @@ export interface CityMap {
   /** plots that touch, with no street between them, CSR */
   besideAt: Int32Array; beside: Int32Array
   /** land tiles per side, and the tile of each plot and of each street; a plot belongs to the tile of its street */
-  tiles: number; ptile: Int32Array; ltile: Int32Array
+  /** the tile of each plot's middle, of its four corners, and of each junction */
+  tiles: number; ptile: Int32Array; corners: Int32Array; ntile: Int32Array; ltile: Int32Array
   /** height and rise per metre, per plot; share under trees, per plot and node; all 0 on flat land */
   pz: Float32Array; slope: Float32Array; woods: Float32Array; nwoods: Float32Array
   /** nearest junction to each point of a grid of side + 1 by side + 1 points */
@@ -57,8 +64,9 @@ export const makeMap = (seed: number, side: number, ground?: Ground): CityMap =>
   const S = streets.length, L = S * 2
   const from = new Int32Array(L), to = new Int32Array(L), len = new Float32Array(L), major = new Uint8Array(L), trunk = new Uint8Array(L), crossing = new Int32Array(L).fill(-1), ltile = new Int32Array(L)
   const crossings: Crossing[] = [], pathAt = new Int32Array(S + 1), path: number[] = []
+  const t = (v: number) => Math.min(T - 1, Math.max(0, v / wide | 0))
   streets.forEach((s, k) => {
-    const e = k * 2, m = (s.path.length >> 2) * 2, t = (v: number) => Math.min(T - 1, Math.max(0, v / wide | 0))
+    const e = k * 2, m = (s.path.length >> 2) * 2
     from[e] = to[e + 1] = s.a; to[e] = from[e + 1] = s.b
     len[e] = len[e + 1] = s.len; major[e] = major[e + 1] = +s.major; trunk[e] = trunk[e + 1] = +s.trunk
     ltile[e] = ltile[e + 1] = t((s.path[m + 1] + s.path[Math.max(1, m - 1)]) / 2) * T + t((s.path[m] + s.path[Math.max(0, m - 2)]) / 2)
@@ -77,7 +85,7 @@ export const makeMap = (seed: number, side: number, ground?: Ground): CityMap =>
 
   const { lots, plotAt } = parcels(seed, size, streets, surface, ground), P = lots.length
   const plots = {
-    poly: Float32Array.from(lots.flatMap(l => l.q)), area: Float32Array.from(lots, l => l.area), plink: Int32Array.from(lots, l => l.s * 2), ptile: Int32Array.from(lots, l => ltile[l.s * 2]),
+    poly: Float32Array.from(lots.flatMap(l => l.q)), area: Float32Array.from(lots, l => l.area), plink: Int32Array.from(lots, l => l.s * 2), ptile: Int32Array.from(lots, l => t(l.y) * T + t(l.x)), corners: Int32Array.from(lots.flatMap(l => [0, 2, 4, 6].map(k => t(l.q[k + 1]) * T + t(l.q[k])))), ntile: Int32Array.from(nx, (x, k) => t(ny[k]) * T + t(x)),
     pnode: Int32Array.from(lots, l => l.near < .5 ? streets[l.s].a : streets[l.s].b),
     pz: Float32Array.from(lots, l => ground?.height(l.x, l.y) ?? 0), slope: Float32Array.from(lots, l => ground?.slope(l.x, l.y) ?? 0), woods: Float32Array.from(lots, l => ground?.woods(l.x, l.y) ?? 0),
   }
@@ -90,7 +98,7 @@ export const makeMap = (seed: number, side: number, ground?: Ground): CityMap =>
   }
   return {
     side, size, nodes: N, nx, ny, nz, links: L, from, to, len, major, trunk, path: Float32Array.from(path), pathAt, inStart, inLink, plots: P, ...plots, plotAt, ...touching(size, lots), tiles: T, ltile, grid,
-    nwoods: Float32Array.from(nx, (x, k) => ground && !ground.depth(x, ny[k]) ? ground.woods(x, ny[k]) : 0),
+    nwoods: Float32Array.from(nx, (x, k) => ground?.shore(x, ny[k]) ? ground.woods(x, ny[k]) : 0),
     crossings, crossing, bank: Int32Array.from(nx, (_, k) => find(k)), view: Float32Array.from(nx, (x, k) => ground ? outlook(ground, x, ny[k]) : 0),
     centre: net.centre, exits: net.exits, roads: net.roads,
   }
@@ -151,22 +159,31 @@ const parcels = (seed: number, size: number, streets: Street[], surface: number,
       const edge = HALF[+major] + 1.5
       for (let d = 7; d < len - 18;) {
         const w = Math.min(15 + r.next() * 13, len - 6 - d)
-        let fits: Lot | undefined
-        for (const deep of DEPTHS) {
-          const q = [...place(d + .6, edge * side), ...place(d + w - .6, edge * side), ...place(d + w - .6, (edge + deep) * side), ...place(d + .6, (edge + deep) * side)]
+        const lot = (first: number, last: number): Lot | undefined => {
+          const q = [...place(d + .6, edge * side), ...place(d + w - .6, edge * side), ...place(d + w - .6, (edge + last) * side), ...place(d + .6, (edge + first) * side)]
           const x = (q[0] + q[2] + q[4] + q[6]) / 4, y = (q[1] + q[3] + q[5] + q[7]) / 4
-          if (Math.min(x, y) < 5 || Math.max(x, y) > size - 5) continue
+          if (Math.min(x, y) < 5 || Math.max(x, y) > size - 5) return
           // on the inside of a bend the back gets narrow
-          if (Math.hypot(q[4] - q[6], q[5] - q[7]) < 6 || Math.hypot(q[4] - q[6], q[5] - q[7]) > w * 2.2) continue
-          let clear = true
-          for (const k of ways.around(x, y)) if (Math.hypot((strips[k][0] + strips[k][4]) / 2 - x, (strips[k][1] + strips[k][5]) / 2 - y) < 46 && overlap(q, strips[k])) { clear = false; break }
-          if (clear) for (const k of taken.around(x, y)) if (Math.hypot(done[k].x - x, done[k].y - y) < 54 && overlap(q, done[k].q)) { clear = false; break }
-          if (!clear) continue
-          if (ground && (ground.slope(x, y) > STEEP || ground.depth(x, y) > 0 || [0, 2, 4, 6].some(k => ground.depth(q[k], q[k + 1]) > 0))) continue
+          if (Math.hypot(q[4] - q[6], q[5] - q[7]) < 6 || Math.hypot(q[4] - q[6], q[5] - q[7]) > w * 2.2) return
+          for (const k of ways.around(x, y)) if (Math.hypot((strips[k][0] + strips[k][4]) / 2 - x, (strips[k][1] + strips[k][5]) / 2 - y) < 46 && overlap(q, strips[k])) return
+          for (const k of taken.around(x, y)) if (Math.hypot(done[k].x - x, done[k].y - y) < 54 && overlap(q, done[k].q)) return
           let a = 0
           for (let k = 0; k < 8; k += 2) a += q[k] * q[(k + 3) % 8] - q[(k + 2) % 8] * q[k + 1]
-          fits = { q, x, y, area: Math.abs(a) / 2, s, near: (d + w / 2) / len }
-          break
+          return { q, x, y, area: Math.abs(a) / 2, s, near: (d + w / 2) / len }
+        }
+        let fits: Lot | undefined
+        for (const deep of DEPTHS) if (fits = lot(deep, deep)) break
+        if (fits && ground) {
+          // how far back the ground can be used, measured at several places along the front
+          const ends = Array.from({ length: ACROSS + 1 }, (_, k) => {
+            let deep = 0
+            for (; deep <= DEPTHS[0]; deep += 3) { const [x, y] = place(d + .6 + (w - 1.2) * k / ACROSS, (edge + deep) * side); if (ground.shore(x, y) < BANK || ground.slope(x, y) > STEEP) break }
+            return deep - 3
+          })
+          if (ends.some(e => e < DEPTHS[0])) {
+            fits = undefined
+            for (const [a, b] of SKEWED) if (ends.every((e, k) => a + (b - a) * k / ACROSS <= e) && (fits = lot(a, b))) break
+          }
         }
         if (fits) { own[s].push(fits); done.push(fits); taken.add(fits.x, fits.y, done.length - 1); d += w } else d += 5
       }
@@ -222,6 +239,6 @@ const tunnels = (g: Ground, x: number[], y: number[], z: number[], streets: Stre
 
 const outlook = (g: Ground, x: number, y: number) => {
   let sum = 0, water = 0
-  for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, r = k % 2 ? 300 : 650; sum += g.height(x + r * Math.cos(a), y + r * Math.sin(a)); water = Math.max(water, +(g.depth(x + 130 * Math.cos(a), y + 130 * Math.sin(a)) > 0)) }
+  for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, r = k % 2 ? 300 : 650; sum += g.height(x + r * Math.cos(a), y + r * Math.sin(a)); water = Math.max(water, +!g.shore(x + 130 * Math.cos(a), y + 130 * Math.sin(a))) }
   return Math.min(1, Math.max(0, Math.min(1, (g.height(x, y) - sum / 12) / 40)) + water * .6)
 }

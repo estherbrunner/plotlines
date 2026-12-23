@@ -4,8 +4,8 @@ import { clamp } from './noise.ts'
 /** What the simulation knows about the land. Coordinates are the city's: metres from the corner of its region, y to the south. */
 export interface Ground {
   height(x: number, y: number): number
-  /** depth of water, 0 on dry land */
-  depth(x: number, y: number): number
+  /** metres to the nearest water as it is drawn, 0 on water, at most 60 */
+  shore(x: number, y: number): number
   /** rise per metre, averaged over about a building plot */
   slope(x: number, y: number): number
   /** share of the ground under trees */
@@ -14,7 +14,7 @@ export interface Ground {
 
 /** The land as the city sees it; `size` is the width of the city's region, which lies in the middle of the world. */
 export const groundOf = (l: Land, size: number): Ground => {
-  const { n, cell, height, level, trees } = l, shift = (WORLD - size) / 2
+  const { n, cell, height, trees } = l, shift = (WORLD - size) / 2
   const at = (x: number, y: number) => {
     const u = clamp((x + shift) / cell, 0, n - 1.001), v = clamp((y + shift) / cell, 0, n - 1.001)
     return [u | 0, v | 0, u % 1, v % 1]
@@ -24,13 +24,43 @@ export const groundOf = (l: Land, size: number): Ground => {
     return (a[c] * (1 - s) + a[c + 1] * s) * (1 - t) + (a[c + n] * (1 - s) + a[c + n + 1] * s) * t
   }
   const height_ = (x: number, y: number) => mix(height, x, y), D = 15
+  const W = Math.ceil(size / FINE), near = shores(l, W, shift, height_)
   return {
     height: height_,
-    depth: (x, y) => {
-      const [i, j, s, t] = at(x, y), c = (j + Math.round(t)) * n + i + Math.round(s)
-      return Number.isNaN(level[c]) ? 0 : Math.max(0, level[c] - height[c])
-    },
+    shore: (x, y) => near[clamp(y / FINE | 0, 0, W - 1) * W + clamp(x / FINE | 0, 0, W - 1)] / 4,
     slope: (x, y) => Math.hypot(height_(x + D, y) - height_(x - D, y), height_(x, y + D) - height_(x, y - D)) / (2 * D),
     woods: (x, y) => clamp(mix(trees, x, y), 0, 1),
   }
+}
+
+/** width of a cell when looking for the water's edge, in metres */
+const FINE = 3
+
+/** For every fine cell of the region, the distance to rivers, lakes and the sea in quarter metres. The land's own grid is too coarse: a brook runs through between its points. */
+const shores = ({ n, cell, water, level, rivers }: Land, W: number, shift: number, height: (x: number, y: number) => number) => {
+  const d = new Uint8Array(W * W).fill(240)
+  // lakes and the sea reach as far as their level lies above the ground
+  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+    const x = (i + .5) * FINE, y = (j + .5) * FINE, c = ((y + shift) / cell | 0) * n + ((x + shift) / cell | 0)
+    let top = -Infinity
+    for (const k of [c, c + 1, c + n, c + n + 1]) if (water[k] === 1 || water[k] === 2) top = Math.max(top, level[k])
+    if (top > -Infinity && height(x, y) < top) d[j * W + i] = 0
+  }
+  const corner = WORLD / 2 - shift
+  for (const p of rivers) for (let k = 0; k + 7 < p.length; k += 4) {
+    const ax = p[k] + corner, ay = p[k + 1] + corner, bx = p[k + 4] + corner, by = p[k + 5] + corner, steps = Math.ceil(Math.hypot(bx - ax, by - ay) / 2) || 1
+    for (let q = 0; q <= steps; q++) {
+      const t = q / steps, x = ax + (bx - ax) * t, y = ay + (by - ay) * t, w = Math.max(4, p[k + 3] + (p[k + 7] - p[k + 3]) * t) / 2, R = Math.ceil(w / FINE), ci = Math.floor(x / FINE), cj = Math.floor(y / FINE)
+      for (let j = Math.max(0, cj - R); j <= Math.min(W - 1, cj + R); j++) for (let i = Math.max(0, ci - R); i <= Math.min(W - 1, ci + R); i++) if (i === ci && j === cj || Math.hypot((i + .5) * FINE - x, (j + .5) * FINE - y) <= w) d[j * W + i] = 0
+    }
+  }
+  const side = FINE * 4, across = Math.round(side * Math.SQRT2), spread = (c: number, i: number, back: number) => {
+    let m = Math.min(d[c], d[c - back * W] + side)
+    if (i > 0) m = Math.min(m, d[c - back * W - 1] + across, back > 0 ? d[c - 1] + side : 255)
+    if (i < W - 1) m = Math.min(m, d[c - back * W + 1] + across, back < 0 ? d[c + 1] + side : 255)
+    d[c] = m
+  }
+  for (let j = 1; j < W; j++) for (let i = 0; i < W; i++) spread(j * W + i, i, 1)
+  for (let j = W - 2; j >= 0; j--) for (let i = W - 1; i >= 0; i--) spread(j * W + i, i, -1)
+  return d
 }
