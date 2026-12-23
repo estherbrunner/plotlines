@@ -1,5 +1,6 @@
 import { KINDS, ESSENTIAL, PARK, LANDMARK, STREET } from './services.ts'
 import type { FromWorker, PlotInfo, PublicInfo, SiteInfo, ToWorker, View } from './worker.ts'
+import type { CityScene } from './city-scene.ts'
 import { CLIMATES } from './climate.ts'
 import { defaultSetup, type Coast, type Setup } from './terrain.ts'
 import { defaultOptions, defaultPolicy, type Policy, type Stats, type World } from './sim.ts'
@@ -7,7 +8,7 @@ import { defaultOptions, defaultPolicy, type Policy, type Stats, type World } fr
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 /** blocks per side of the whole region, and land tiles per side at the start */
 const REGION = 66, START_TILES: Record<string, number> = { 5000: 3, 10000: 3, 25000: 5, 50000: 5, 100000: 7 }
-const spawn = () => new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
+const spawn = () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
 const post = (w: Worker, m: ToWorker) => w.postMessage(m)
 
 type Mapping = Extract<FromWorker, { type: 'map' }>
@@ -99,6 +100,7 @@ const start = () => {
     post(c.w, { type: 'new', options, land: landSetup(seed), picture: main })
     return c
   }
+  if (solid || $<HTMLInputElement>('v-3d').checked) void show(true)
   mine = make(true); twin = $<HTMLInputElement>('twin').checked ? make(false) : undefined
 }
 let last = 0, waiting = 0
@@ -207,16 +209,47 @@ const legend: Record<string, string> = {
   use: 'Darker means taller. <i class="home"></i> homes <i class="firm"></i> workplaces <i class="shop"></i> with a shop, restaurant or hotel <i class="lab"></i> research <i class="civic"></i> public <i class="park"></i> park <i class="site"></i> building site',
   rent: 'Rent per m²: pale is 5, strong is 35 or more a month', land: 'Land value per m²: pale is 20, strong is 1,500 or more', services: 'Quality of public services: strong is full quality, pale is out of reach. Letters mark facilities.', around: '<i class="good"></i> good neighbours such as a school <i class="bad"></i> traffic noise, sirens and fumes', empty: 'Share of homes or premises standing empty: strong is all',
 }
+/** a building's colour in the layer chosen */
+const painter = (dark: boolean, ground: string, empty: string, civic: string) => {
+  const homes = shades(dark ? '#6b5a1d' : '#ffe58a', dark ? '#ffd23f' : '#d99100'), firms = shades(dark ? '#5c2340' : '#f5a3bf', dark ? '#ff5c93' : '#b3124f'), shops = shades(dark ? '#1f4a5e' : '#8fd6ea', dark ? '#4cc9f0' : '#00708f')
+  const leafy = shades(empty, dark ? '#3b5a3a' : '#a9c795')
+  const strong = shades(dark ? '#33313f' : '#f0ecf7', dark ? '#c9a2ff' : '#5b1fa8')
+  const good = shades(ground, dark ? '#4cc9f0' : '#00708f'), bad = shades(ground, dark ? '#ff8a4c' : '#c2410c')
+  const plots = paths.length, kind = +$<HTMLSelectElement>('kind').value
+  const service = (p: number) => { if (kind >= 0) return view!.cover[kind * plots + p]; let q = 1; for (let k = 0; k < ESSENTIAL; k++) q = Math.min(q, view!.cover[k * plots + p]); return q }
+  const owned = new Set(city?.facilities.flatMap(f => f.ready ? f.plots : [])), green = new Set(city?.facilities.flatMap(f => f.kind === PARK ? f.plots : []))
+  const step = (x: number) => Math.max(0, Math.min(23, x * 23 | 0))
+  return (p: number) => {
+    let c = empty
+    if (!view) return c
+    if (land && view.use[p] < 0) c = leafy[step(view.woods[p])]
+    const u = view.use[p]
+    if (green.has(p)) c = dark ? '#2f7d46' : '#8fcf7a'
+    else if (owned.has(p)) c = civic
+    else if (view.busy[p]) c = dark ? '#3fae6a' : '#4cc38a'
+    else if (layer === 'land') c = strong[step(Math.log(Math.max(20, view.land[p]) / 20) / Math.log(75))]
+    else if (layer === 'services') c = strong[step(service(p))]
+    else if (layer === 'around') c = view.around[p] > 0 ? good[step(view.around[p] / .06)] : bad[step(-view.around[p] / .3)]
+    else if (layer === 'air') c = bad[step(view.smog[map!.pnode[p]] / 1050)]
+    else if (layer === 'taste') { const x = view.taste[+$<HTMLSelectElement>('taste').value * plots + p]; if (x >= 0) c = strong[step((x - .2) / .6)] }
+    else if (u >= 0) {
+      if (layer === 'use') c = (u === 10 ? shops : u === 11 ? strong : u < 4 ? homes : firms)[step((view.floors[p] - 1) / 7)]
+      else c = strong[step(layer === 'rent' ? (view.rent[p] - 5) / 30 : view.empty[p])]
+    }
+    return c
+  }
+}
 const draw = () => {
   requestAnimationFrame(draw)
   if (!dirty) return
   dirty = false
   chart()
   if (!map) return
+  if (solid) { if (view) scene?.update({ map, view, city, colour: painter(false, '#ffffff', '#ece9e1', '#f4f5f8'), tag: t => `${million(view!.price[t])}\n${payback(view!.years[t])}`, tile, plot: picked }); return }
   const w = canvas.clientWidth, h = canvas.clientHeight, d = devicePixelRatio
   if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d) }
   frame(w, h)
-  const dark = isDark(), ground = dark ? '#1b1d24' : '#ffffff', empty = dark ? '#272a33' : '#ece9e1', field = dark ? '#1f2c22' : '#e3edd6', sale = land ? '#ffffff' : dark ? '#7fc08c' : '#3d7a4a'
+  const dark = isDark(), ground = dark ? '#1b1d24' : '#ffffff', civic = dark ? '#e8eaf0' : '#2b303b', empty = dark ? '#272a33' : '#ece9e1', field = dark ? '#1f2c22' : '#e3edd6', sale = land ? '#ffffff' : dark ? '#7fc08c' : '#3d7a4a'
   const label = (text: string, x: number, y: number) => { if (land) { ctx.strokeStyle = '#10251acc'; ctx.lineWidth = 4 / scale; ctx.lineJoin = 'round'; ctx.strokeText(text, x, y) } ctx.fillText(text, x, y) }
   ctx.setTransform(d, 0, 0, d, 0, 0); ctx.fillStyle = ground; ctx.fillRect(0, 0, w, h)
   ctx.setTransform(d * scale, 0, 0, d * scale, d * ox, d * oy)
@@ -237,34 +270,10 @@ const draw = () => {
       ctx.beginPath(); ctx.moveTo(nx[from[e]], ny[from[e]]); ctx.lineTo(nx[to[e]], ny[to[e]]); ctx.stroke()
     }
   }
-  const homes = shades(dark ? '#6b5a1d' : '#ffe58a', dark ? '#ffd23f' : '#d99100'), firms = shades(dark ? '#5c2340' : '#f5a3bf', dark ? '#ff5c93' : '#b3124f'), shops = shades(dark ? '#1f4a5e' : '#8fd6ea', dark ? '#4cc9f0' : '#00708f')
-  const leafy = shades(empty, dark ? '#3b5a3a' : '#a9c795')
-  const strong = shades(dark ? '#33313f' : '#f0ecf7', dark ? '#c9a2ff' : '#5b1fa8')
-  const civic = dark ? '#e8eaf0' : '#2b303b', good = shades(ground, dark ? '#4cc9f0' : '#00708f'), bad = shades(ground, dark ? '#ff8a4c' : '#c2410c')
-  const plots = paths.length, kind = +$<HTMLSelectElement>('kind').value
-  const service = (p: number) => { if (kind >= 0) return view!.cover[kind * plots + p]; let q = 1; for (let k = 0; k < ESSENTIAL; k++) q = Math.min(q, view!.cover[k * plots + p]); return q }
-  const owned = new Set(city?.facilities.flatMap(f => f.ready ? f.plots : [])), green = new Set(city?.facilities.flatMap(f => f.kind === PARK ? f.plots : []))
-  const step = (x: number) => Math.max(0, Math.min(23, x * 23 | 0))
+  const colour = painter(dark, ground, empty, civic)
   for (let p = 0; p < paths.length; p++) {
     if (view && !view.open[ptile[p]]) continue
-    let c = empty
-    if (view) {
-      if (land && view.use[p] < 0) c = leafy[step(view.woods[p])]
-      const u = view.use[p]
-      if (green.has(p)) c = dark ? '#2f7d46' : '#8fcf7a'
-      else if (owned.has(p)) c = civic
-      else if (view.busy[p]) c = dark ? '#3fae6a' : '#4cc38a'
-      else if (layer === 'land') c = strong[step(Math.log(Math.max(20, view.land[p]) / 20) / Math.log(75))]
-      else if (layer === 'services') c = strong[step(service(p))]
-      else if (layer === 'around') c = view.around[p] > 0 ? good[step(view.around[p] / .06)] : bad[step(-view.around[p] / .3)]
-      else if (layer === 'air') c = bad[step(view.smog[map.pnode[p]] / 1050)]
-      else if (layer === 'taste') { const x = view.taste[+$<HTMLSelectElement>('taste').value * plots + p]; if (x >= 0) c = strong[step((x - .2) / .6)] }
-      else if (u >= 0) {
-        if (layer === 'use') c = (u === 10 ? shops : u === 11 ? strong : u < 4 ? homes : firms)[step((view.floors[p] - 1) / 7)]
-        else c = strong[step(layer === 'rent' ? (view.rent[p] - 5) / 30 : view.empty[p])]
-      }
-    }
-    ctx.fillStyle = c; ctx.fill(paths[p])
+    ctx.fillStyle = colour(p); ctx.fill(paths[p])
   }
   if (view) for (let t = 0; t < tilePaths.length; t++) if (view.price[t] < Infinity) {
     const afford = view.price[t] <= (mine?.rows.at(-1)?.cityCash ?? 0)
@@ -279,6 +288,7 @@ const draw = () => {
     ctx.fillStyle = back; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.strokeStyle = front; ctx.lineWidth = 1.5 / scale; ctx.stroke()
     ctx.fillStyle = front; ctx.font = `800 ${11 / scale}px Overpass, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(LETTER[k], x, y + .5 / scale)
   }
+  const kind = +$<HTMLSelectElement>('kind').value
   for (const f of city?.facilities ?? []) if (layer !== 'services' || kind < 0 || kind === f.kind) badge(f.plots, f.kind, !f.ready ? '#4cc38a' : f.state < .75 ? '#e8893a' : civic, f.ready && f.state >= .75 ? ground : '#10251a')
   for (const q of city?.proposals ?? []) for (const s of shown && q.sites.includes(shown) ? [shown] : [q.sites[q.pick]]) {
     if (s.links.length) {
@@ -294,11 +304,11 @@ const draw = () => {
 }
 const hitTile = (x: number, y: number) => {
   ctx.setTransform(1, 0, 0, 1, 0, 0)
-  return tilePaths.findIndex(q => ctx.isPointInPath(q, (x - ox) / scale, (y - oy) / scale))
+  return tilePaths.findIndex(q => ctx.isPointInPath(q, x, y))
 }
-const hit = (x: number, y: number) => {
+const hit = (u: number, v: number) => {
   if (!map) return -1
-  const u = (x - ox) / scale, v = (y - oy) / scale, { poly } = map
+  const { poly } = map
   for (let p = 0; p < paths.length; p++) {
     let inside = false
     for (let i = 0, j = 3; i < 4; j = i++) {
@@ -309,6 +319,38 @@ const hit = (x: number, y: number) => {
   }
   return -1
 }
+/** a click at a place on the map, in metres, or straight on a building */
+const choose = (x: number, y: number, p = hit(x, y)) => {
+  const t = p >= 0 && view?.open[map!.ptile[p]] ? map!.ptile[p] : hitTile(x, y)
+  picked = tile = -1
+  if (t >= 0 && view && !view.open[t]) { if (view.price[t] < Infinity) tile = t; showPlot(null); if (tile >= 0) $('land').scrollIntoView({ block: 'nearest' }) }
+  else if (p >= 0 && mine) { picked = p; post(mine.w, { type: 'plot', plot: p }) } else showPlot(null)
+  budget(); dirty = true
+}
+
+// ---------- the city in 3D ----------
+let scene: CityScene | undefined, solid = false, sceneFor = -1
+const show = async (on: boolean) => {
+  const setup = landSetup(+$<HTMLInputElement>('seed').value || 1)
+  solid = on && !!setup
+  $('making').textContent = on && !setup ? 'The 3D view needs a land with hills or water: choose one below the map.' : ''
+  canvas.hidden = solid; $('zoom').hidden = solid; $('view').hidden = !solid; $('help').hidden = !solid
+  if (solid) try {
+    if (!scene) {
+      $('making').textContent = 'Loading the 3D view…'
+      const { CityScene } = await import('./city-scene.ts')
+      scene ??= new CityScene($<HTMLCanvasElement>('view'))
+      scene.onprogress = t => { $('making').textContent = t }
+      scene.onpick = (x, y, p) => choose(x, y, p >= 0 ? p : undefined)
+      await scene.land.ready
+      ;(window as unknown as { cityScene: CityScene }).cityScene = scene
+    }
+    if (sceneFor !== run) { sceneFor = run; scene.start(setup!) }
+  } catch (e) { console.error(e); $<HTMLInputElement>('v-map').checked = true; void show(false); $('making').textContent = 'This browser cannot show 3D graphics.'; return }
+  scene?.run(solid); dirty = true
+}
+$('views').addEventListener('change', () => void show($<HTMLInputElement>('v-3d').checked))
+
 let drag: { x: number; y: number; moved: boolean } | undefined
 canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, moved: false }; canvas.setPointerCapture(e.pointerId) })
 canvas.addEventListener('pointermove', e => {
@@ -318,11 +360,7 @@ canvas.addEventListener('pointermove', e => {
   panX += dx; panY += dy; drag = { x: e.clientX, y: e.clientY, moved: true }; dirty = true
 })
 canvas.addEventListener('pointerup', e => {
-  if (drag && !drag.moved) { const b = canvas.getBoundingClientRect(); const x = e.clientX - b.left, y = e.clientY - b.top, p = hit(x, y), t = hitTile(x, y)
-    picked = tile = -1
-    if (t >= 0 && view && !view.open[t]) { if (view.price[t] < Infinity) tile = t; showPlot(null); if (tile >= 0) $('land').scrollIntoView({ block: 'nearest' }) }
-    else if (p >= 0 && mine) { picked = p; post(mine.w, { type: 'plot', plot: p }) } else showPlot(null)
-    budget(); dirty = true }
+  if (drag && !drag.moved) { const b = canvas.getBoundingClientRect(); choose((e.clientX - b.left - ox) / scale, (e.clientY - b.top - oy) / scale) }
   drag = undefined
 })
 const zoomBy = (f: number) => { const z = Math.max(1, Math.min(12, zoom * f)); panX *= z / zoom; panY *= z / zoom; zoom = z; if (z === 1) panX = panY = 0; dirty = true }

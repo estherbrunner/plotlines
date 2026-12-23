@@ -3,12 +3,12 @@
   "version": "1.0.0",
   "description": "A city planning game whose city emerges from the choices of its inhabitants",
   "scripts": {
-    "build": "tsc && cp index.html dist/",
-    "start": "npm run build && node src/serve.ts",
+    "check": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "start": "vite --open",
     "pace": "node src/pace.ts 100000 44 7 12",
     "report": "node src/report.ts",
-    "land": "vite",
-    "land:build": "vite build",
+    "land": "vite --open /land.html",
     "land:pace": "node src/land-pace.ts"
   },
   "devDependencies": {

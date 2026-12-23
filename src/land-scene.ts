@@ -40,6 +40,10 @@ export class LandScene {
   ray = new THREE.Raycaster(); dome: THREE.Mesh
   ice = new THREE.Color(0xdfe8ee); lakeBlue = new THREE.Color(0x2f5f6e); riverBlue = new THREE.Color(0x3d6d72)
   ready: Promise<void>
+  /** says of a tree by its number whether it stands (1), has withered (2) or is gone (0); unset: all stand */
+  standing?: (t: number) => 0 | 1 | 2
+  /** runs before each picture */
+  before?: () => void
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGPURenderer({ canvas, antialias: true })
@@ -148,7 +152,7 @@ export class LandScene {
     const near = clamp((c.y - floor + 30) / 8, 4, 400)
     if (Math.abs(near - this.camera.near) > this.camera.near * .1) { this.camera.near = near; this.camera.updateProjectionMatrix() }
     t.y += (Math.max(0, this.heightAt(t.x, t.z)) - t.y) * .15
-    this.trees()
+    this.trees(); this.before?.()
     this.renderer.render(this.scene, this.camera)
   }
 
@@ -320,19 +324,29 @@ export class LandScene {
     }
   }
 
+  /** plants a block of trees anew, after some were felled or died */
+  replant(k: number) {
+    const have = this.near.get(k)
+    if (!have || !this.land) return
+    have.traverse(o => (o as THREE.InstancedMesh).dispose?.()); this.forest.remove(have)
+    const g = this.block(this.land, k); this.near.set(k, g); this.forest.add(g)
+  }
+
   block(l: LandData, k: number) {
-    const g = new THREE.Group(), { data, kind, start } = l.trees, m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0)
+    const g = new THREE.Group(), state = this.standing ?? (() => 1), { data, kind, start } = l.trees, m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0)
     const counts = [0, 0, 0, 0]
-    for (let t = start[k]; t < start[k + 1]; t++) counts[kind[t]]++
+    for (let t = start[k]; t < start[k + 1]; t++) if (state(t)) counts[kind[t]]++
     const meshes = SHAPES.map((s, sp) => counts[sp] ? new THREE.InstancedMesh(s, this.treeMats[sp], counts[sp]) : null)
     const fill = [0, 0, 0, 0], col = new THREE.Color()
     for (let t = start[k]; t < start[k + 1]; t++) {
+      const now = state(t)
+      if (!now) continue
       const sp = kind[t], o = t * 4, ht = data[o + 3], w = sp === 0 ? ht * .9 : sp === 2 ? ht * 1.1 : ht
       const turn = (t * 2654435761 >>> 0) / 4294967296
       q.setFromAxisAngle(up, turn * 6.283)
       m.compose(new THREE.Vector3(data[o], data[o + 1] - .4, data[o + 2]), q, new THREE.Vector3(w, ht, w))
       const v = .82 + .3 * ((t * 40503 >>> 0) % 1000) / 1000
-      meshes[sp]!.setMatrixAt(fill[sp], m); meshes[sp]!.setColorAt(fill[sp]++, col.setRGB(v, v * (.96 + .08 * turn), v * .95))
+      meshes[sp]!.setMatrixAt(fill[sp], m); meshes[sp]!.setColorAt(fill[sp]++, now === 2 ? col.setRGB(v * 3, v * 1.5, v * 1.1) : col.setRGB(v, v * (.96 + .08 * turn), v * .95))
     }
     for (const mesh of meshes) if (mesh) { mesh.computeBoundingSphere(); g.add(mesh) }
     return g

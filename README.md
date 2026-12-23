@@ -1,6 +1,6 @@
 # Plotlines
 
-A city planning game whose city emerges from the choices of its inhabitants. The market test simulates the city on a 2D map of real land; the same land can be seen in 3D, still without the city.
+A city planning game whose city emerges from the choices of its inhabitants. It simulates every person, home and firm on real land, shown as a map or in 3D.
 
 The city starts on 9 land tiles and can buy up to 121, at prices that rise with its size and land value. Owners pay to hire and dismiss staff and differ in how fast they react. Taxes, building rules, administration, unemployment support, pensions, retirement age and street works in a slump are adjustable.
 
@@ -24,13 +24,18 @@ Every building but a park pollutes: homes and shops a little, export firms four 
 
 ## Run it
 
-Needs Node 22.18 or newer; the market test page has no dependencies, the 3D land uses Three.js through Vite.
+Needs Node 22.18 or newer. The simulation has no dependencies; the 3D view uses Three.js, and Vite serves and bundles the pages.
 
 ```sh
 npm install
 npm start          # http://localhost:8080
+npm run build      # checks types and bundles into dist/
 npm run pace       # seconds per simulated year with 100,000 people
 ```
+
+## The city in 3D
+
+Switch from Map to 3D above the map layers. Buildings are plain blocks: footprint and floors come from the simulation, colours from the chosen map layer. Streets lie on the ground and widen as the city widens them, decks carry them over water, public buildings and landmarks have their letters, parks their trees. The land's own trees disappear where something is built and turn brown where pollution kills them. Click a building to meet its residents, a framed tile to buy it. The land is made once more for this view, in its own worker, from the same settings.
 
 ## The land (3D)
 
@@ -47,9 +52,8 @@ The world is 12.8 km across on a grid of 12.5 m. The city may grow over the midd
 The same settings always give the same land.
 
 ```sh
-npm run land          # http://localhost:5173/, or e.g. /?seed=3&relief=80&climate=continental&coast=south&month=0
+npm run land          # http://localhost:8080/land.html, or e.g. /land.html?seed=3&relief=80&climate=continental&coast=south&month=0
 npm run land:pace     # time per stage and what came out: node src/land-pace.ts <cells> <seed> <relief 0-1> <climate> <coast>
-npm run land:build    # into build/
 ```
 
 ## Experiments
@@ -78,4 +82,5 @@ npm run report     # compares every variant in results/ with the same city under
 | `src/terrain.ts` | The land: shape, erosion, water, lakes, rivers, vegetation |
 | `src/climate.ts`, `src/noise.ts` | Climate zones and the water balance by height; seeded noise |
 | `src/land-view.ts`, `src/land-worker.ts` | Colours by month, water surfaces and trees, made in a worker |
-| `src/land-scene.ts`, `src/land-main.ts` | The 3D page, with Three.js |
+| `src/land-scene.ts`, `src/land-main.ts` | The land in 3D with Three.js, and its page |
+| `src/city-scene.ts` | The city as blocks on that land |

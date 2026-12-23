@@ -21,6 +21,8 @@ button{cursor:pointer}button:disabled{opacity:.5}input[type=number]{width:88px}
 main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);max-width:1500px;margin:auto}
 #stage{position:relative;height:min(76vh,860px);min-height:340px}
 #map{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+[hidden]{display:none!important}#view{width:100%;height:100%;display:block;touch-action:none;background:#c9dbe9}
+#making,#help{position:absolute;margin:0;padding:6px 10px;border-radius:6px;font-size:14px;pointer-events:none}#making{left:12px;top:12px;font-weight:600;background:var(--bg)}#making:empty{display:none}#help{left:12px;bottom:12px;color:#16181d;background:#ffffffcc;font-size:13px}#views{padding-bottom:0}
 #zoom{position:absolute;right:12px;top:12px;display:grid;gap:6px}#zoom button{width:44px;padding:0;font-size:22px}
 .row{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:10px 20px}
 .pair{display:flex;gap:10px;align-items:center}.row label{display:flex;gap:8px;align-items:center;min-height:44px}
@@ -41,6 +43,7 @@ svg{width:100%;height:84px;display:block}path{fill:none;vector-effect:non-scalin
 table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}th{text-align:left;font-weight:400}td,th+th{text-align:right}thead th{color:var(--soft)}td,th{padding:3px 0}
 #funded{margin:0 0 8px;font-weight:600}#funded:empty{display:none}#offer{margin:0 0 10px}#land button{width:100%}#plot{max-height:420px;overflow-y:auto}#plot p{margin:0 0 10px;font-size:15px}dl{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;margin:0 0 12px;font-size:15px}dt{color:var(--soft)}dd{margin:0}
 #test{background:var(--panel);padding:24px 20px}#test>div{max-width:1460px;margin:auto;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center}#test p{margin:0;flex:1 1 320px}
+@media(pointer:coarse),(max-width:600px){#help{display:none}}
 @media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}aside{border-left:0}#stage{height:min(100vw,60vh)}#charts{grid-template-columns:repeat(2,minmax(0,1fr))}#more{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
@@ -53,7 +56,11 @@ table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:ta
 </header>
 <main>
   <section>
-    <div id="stage"><canvas id="map" aria-label="Map of the city's plots"></canvas><div id="zoom"><button id="in" aria-label="Zoom in">+</button><button id="out" aria-label="Zoom out">−</button></div></div>
+    <div id="stage"><canvas id="map" aria-label="Map of the city's plots"></canvas><canvas id="view" tabindex="0" hidden aria-label="The city in 3D. Drag or arrow keys to move, Shift-drag or Shift and arrow keys to turn and tilt, scroll to zoom."></canvas><p id="making" role="status"></p><p id="help" hidden>Drag to move · Shift-drag, a sideways swipe or a twist to turn · Option+swipe to tilt · scroll or pinch to zoom</p><div id="zoom"><button id="in" aria-label="Zoom in">+</button><button id="out" aria-label="Zoom out">−</button></div></div>
+    <div class="row" id="views">
+      <label for="v-map"><input type="radio" name="look" id="v-map" checked>Map</label>
+      <label for="v-3d"><input type="radio" name="look" id="v-3d">3D</label>
+    </div>
     <div class="row" id="layers">
       <label for="l-use"><input type="radio" name="layer" id="l-use" value="use" checked>Use</label>
       <label for="l-rent"><input type="radio" name="layer" id="l-rent" value="rent">Rent</label>
@@ -104,6 +111,6 @@ table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:ta
   <button id="bench">Measure 100,000 people on this computer</button>
   <p id="pace">Runs three simulated years, every person and building on its own, and reports how long a year takes. The city above pauses meanwhile.</p>
 </div></section>
-<script type="module" src="./main.js"></script>
+<script type="module" src="./src/main.ts"></script>
 </body>
 </html>
