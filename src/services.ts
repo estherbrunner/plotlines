@@ -245,7 +245,7 @@ export class Services {
     const { sim } = this, N = sim.map.nodes
     let kids = 0, old = 0, s = this.ext[n] + this.fame
     for (let i = sim.hHead[h]; i >= 0; i = sim.pNext[i]) { const a = sim.pAge[i]; if (a > 40 && a < 228) kids = 1; else if (a > 780) old = 1 }
-    s += KINDS[PARK].weight * 2 * sim.hGreen[h] * this.cover[PARK * N + n]
+    s += KINDS[PARK].weight * 2 * sim.likes(h, 1) * this.cover[PARK * N + n]
     for (let k = 0; k < ESSENTIAL; k++) {
       const q = this.cover[k * N + n], w = KINDS[k].weight + (k === SCHOOL ? kids * .2 : k === HOSPITAL ? old * .1 : 0)
       s += w * (q - 1) - (q < COVERED ? .15 : 0)
@@ -297,7 +297,7 @@ export class Services {
   /** luxuries wait until the city has money left every month, renewals set aside, and enough in reserve */
   spare(price: number) {
     const { sim } = this
-    return sim.month >= 60 && sim.cityNet - this.provision > price * (UPKEEP * 1.8 + .65 / 480) && sim.cityCash > price + 3 * sim.cityIncome
+    return sim.month >= 60 && sim.cityNet - this.provision > price * (UPKEEP * 1.8 + .65 / 480) && sim.cityCash > price + 3 * sim.cityIncome + sim.saving
   }
   /** works on a facility that stands already */
   site(f: Facility, what: Deed): Site {
@@ -488,7 +488,7 @@ export class Services {
     if (!P.wait) { this.proposals = this.proposals.filter(p => sim.month - p.month < 12 || p.sites.some(s => s.price <= sim.cityCash)); return }
     for (const p of [...this.proposals].sort((a, b) => +(a.kind >= PARK) - +(b.kind >= PARK))) {
       if (sim.month - p.month < P.wait) continue
-      const spare = sim.cityCash - (p.kind < PARK ? .7 : 2) * sim.cityIncome
+      const spare = sim.cityCash - (p.kind < PARK ? .7 : 2) * sim.cityIncome - (p.kind < PARK ? 0 : sim.saving)
       let i = p.pick
       // it settles for something smaller only where people already go without, or the roof is coming down; otherwise it saves up
       const urgent = p.topic === 'renew' ? p.state < .8 : p.kind < PARK && (p.far > p.pop * (sim.o.fair ? .05 : .15) || p.pop > p.cap)

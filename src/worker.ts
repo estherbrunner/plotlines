@@ -1,4 +1,4 @@
-import { Sim, defaultOptions, CLASS_AREA, NOISE, type Options, type Policy, type World, type Stats, TRADES } from './sim.ts'
+import { Sim, defaultOptions, CLASS_AREA, NOISE, type Options, type Policy, type World, type Stats, TRADES, TASTES, KEEN, COOL } from './sim.ts'
 import { KINDS, LANDMARKS, type Deed, type Site } from './services.ts'
 import { hash } from './rng.ts'
 
@@ -6,12 +6,15 @@ export interface View { use: Int8Array; floors: Uint8Array; rent: Float32Array; 
   /** per land tile: already part of the city, and the asking price (Infinity: not for sale) */
   open: Uint8Array; price: Float64Array; /** years until a tile has paid for itself */ years: Float64Array
   /** service quality per kind at [kind * plots + plot], and the effect of streets and neighbours on well-being */
-  cover: Float32Array; around: Float32Array; /** how often each street was widened */ lanes: Uint8Array }
+  cover: Float32Array; around: Float32Array; /** how often each street was widened */ lanes: Uint8Array
+  /** how much residents care, on average, at [taste * plots + plot]; -1: nobody lives there */ taste: Float32Array }
 export interface PublicInfo {
   /** share of the wanted staff the budget pays for */
   funded: number
   facilities: { kind: number; plots: number[]; ready: boolean; /** 1: as good as new */ state: number }[]
   proposals: { id: number; kind: number; topic: 'build' | 'renew'; state: number; name: string; far: number; pop: number; cap: number; sites: SiteInfo[]; pick: number }[]
+  /** per taste, the share of adults who care a lot and who care little */
+  culture: { keen: number; cool: number }[]
   trades: { name: string; pay: number; open: number }[]; news: { month: number; text: string }[]
 }
 export interface SiteInfo { what: Deed; name: string; links: number[]; gain: number; /** guest nights a month */ draw: number; plots: number[]; price: number; monthly: number; room: number; /** people living close by, and its effect on their well-being */ near: number; effect: number }
@@ -30,31 +33,47 @@ let sim: Sim | undefined
 const names = 'Ada Ben Carla David Elif Finn Greta Hugo Ines Jonas Kaja Luca Mara Nils Olga Pablo Rahel Sami Tilda Urs Vera Wim Yara Zeno Alma Bruno Chiara Dario Emma Felix Hana Ivo Lena Marco Noor Otto Pia Reto Sofia Theo'.split(' ')
 const mood = ['The owner waits long before changing anything.', 'The owner reacts at an average pace.', 'The owner reacts fast to every change.']
 const work = ['an export firm', 'a shop', 'a builder', 'the city', 'a restaurant', 'a childcare centre', 'a research firm', 'a hotel']
+const LOVES = ['quiet streets', 'green surroundings', 'space at home', 'evenings out', 'a short commute', 'doing without a car', 'the common good', 'running a business', 'deciding fast']
+/** what a household cares about most and least, if it stands out */
+const character = (s: Sim, h: number) => {
+  const all = LOVES.map((name, t) => ({ name, x: s.likes(h, t) })).sort((a, b) => b.x - a.x), top = all.filter(a => a.x > KEEN).slice(0, 2), low = all.at(-1)!
+  return `${top.length ? ` Cares a lot about ${top.map(a => a.name).join(' and ')}${low.x < COOL ? `, little about ${low.name}` : ''}.` : low.x < COOL ? ` Cares little about ${low.name}.` : ''}`
+}
 const money = (x: number) => Math.round(x).toLocaleString('en-GB')
 const use = ['small flats', 'two-room flats', 'family flats', 'large homes', 'small premises', 'medium premises', 'large premises']
 
 const view = (s: Sim): View => {
-  const n = s.map.plots, v: View = { use: s.bCls.slice(), floors: s.bFloors.slice(), rent: new Float32Array(n), land: new Float32Array(n), empty: new Float32Array(n), busy: s.bBusy.slice(), flow: s.traffic.flow.slice(), open: s.open.slice(), price: new Float64Array(0), years: new Float64Array(0), cover: new Float32Array(n * KINDS.length), around: new Float32Array(n), lanes: s.traffic.lanes.slice() }
+  const n = s.map.plots, v: View = { use: s.bCls.slice(), floors: s.bFloors.slice(), rent: new Float32Array(n), land: new Float32Array(n), empty: new Float32Array(n), busy: s.bBusy.slice(), flow: s.traffic.flow.slice(), open: s.open.slice(), price: new Float64Array(0), years: new Float64Array(0), cover: new Float32Array(n * KINDS.length), around: new Float32Array(n), lanes: s.traffic.lanes.slice(), taste: new Float32Array(n * TASTES.length).fill(-1) }
   const N = s.map.nodes, edge = s.frontier()
   v.price = Float64Array.from(s.tilePrices(edge)); v.years = Float64Array.from(s.tileYears(edge, v.price))
   for (let p = 0; p < n; p++) {
     for (let k = 0; k < KINDS.length; k++) v.cover[k * n + p] = s.services.cover[k * N + s.map.pnode[p]]
     v.around[p] = s.services.ext[s.map.pnode[p]] - NOISE * s.loud[p]
     v.land[p] = s.bLand[p] / s.map.area[p]
-    let r = 0, a = 0, e = 0
+    let r = 0, a = 0, e = 0, homes = 0
+    const like = new Float64Array(TASTES.length)
     for (let u = s.bFirst[p]; u >= 0; u = s.uNext[u]) {
       r += s.uRent[u]; a += CLASS_AREA[s.uCls[u]]
       if (s.uHh[u] < 0 && s.uFirm[u] < 0) e++
+      if (s.uHh[u] >= 0) { homes++; for (let t = 0; t < like.length; t++) like[t] += s.likes(s.uHh[u], t) }
       if (s.uFirm[u] >= 0 && [1, 4, 7].includes(s.fSector[s.uFirm[u]])) v.use[p] = 10
       else if (s.uFirm[u] >= 0 && s.fSector[s.uFirm[u]] === 6 && v.use[p] !== 10) v.use[p] = 11
     }
+    if (homes) for (let t = 0; t < like.length; t++) v.taste[t * n + p] = like[t] / homes
     if (a) { v.rent[p] = r / a; v.empty[p] = e / s.bUnits[p] }
   }
   return v
 }
 
 const site = (x: Site, kind: number): SiteInfo => ({ what: x.what, name: x.name, links: x.links ?? [], gain: x.gain, draw: x.mark < 0 ? 0 : LANDMARKS[x.mark].draw, plots: x.plots, price: x.price, monthly: x.monthly, room: x.mark < 0 && KINDS[kind] ? KINDS[kind].capacity * x.size : 0, near: x.near, effect: x.effect })
+const culture = (s: Sim) => {
+  const T = TASTES.length, keen = new Float64Array(T), cool = new Float64Array(T)
+  let n = 0
+  for (let i = 0; i < s.pTop; i++) if (s.pHh[i] >= 0 && s.isAdult(i)) { n++; for (let t = 0; t < T; t++) { const x = s.pTaste[i * T + t]; if (x > KEEN) keen[t]++; else if (x < COOL) cool[t]++ } }
+  return TASTES.map((_, t) => ({ keen: keen[t] / n, cool: cool[t] / n }))
+}
 const city = (s: Sim): PublicInfo => ({
+  culture: culture(s),
   funded: s.services.funded,
   facilities: s.services.list.map(f => ({ kind: f.kind, plots: f.plots, ready: f.opens <= s.month && f.works <= s.month, state: s.services.condition(f) })),
   proposals: s.services.proposals.map(p => ({ id: p.id, kind: p.kind, topic: p.topic, state: p.state, name: p.sites[0].of ? s.services.nameOf(p.sites[0].of) : '', far: p.far, pop: p.pop, cap: p.cap, sites: p.sites.map(x => site(x, p.kind)), pick: p.pick })),
@@ -108,7 +127,7 @@ const describe = (s: Sim, p: number): PlotInfo => {
       }
       why += was.length ? ` Moved here in year ${y}: ${was.join(', ')}.` : ` Here since year ${y}.`
     }
-    info.people.push({ who: who.join(', '), why })
+    info.people.push({ who: who.join(', '), why: why + character(s, h) })
   }
   return info
 }

@@ -25,7 +25,7 @@ export const variants: Record<string, { o?: Partial<Options>; events?: Event[] }
   works: { events: [[0, always, s => { s.policy.works = 1 }]] },
   closedlabour: { o: { openLabour: 0 } },
   drive1: { o: { drive: 1 } },
-  wages2: { o: { wageSpeed: 2 } }, grow: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.expand = 25 }]] }, still: { o: { tiles: 3 } },
+  wages2: { o: { wageSpeed: 2 } }, grow: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.expand = 50 }]] }, still: { o: { tiles: 3 } },
   // public services, free time and trades; all on the nine starting tiles
   calm: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.incomeTax = .1901 }]] },
   retrain: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.retrain = 1 }]] },
@@ -46,6 +46,8 @@ export const variants: Record<string, { o?: Partial<Options>; events?: Event[] }
   touristtax: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.touristTax = 15 }]] },
   neglect: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.wait = 0; s.policy.renew = false }]] },
   // who goes where
+  /** all with `grow`-like expansion, to compare over a century */
+  sametaste: { o: { tiles: 3, tastes: 0 }, events: [[0, always, s => { s.policy.expand = 50 }]] }, noheirs: { o: { tiles: 3, inherit: 0 }, events: [[0, always, s => { s.policy.expand = 50 }]] }, grow25: { o: { tiles: 3 }, events: [[0, always, s => { s.policy.expand = 25 }]] },
   nonoise: { o: { tiles: 3, noise: 0 } }, nocluster: { o: { tiles: 3, cluster: 0 } }, nofair: { o: { tiles: 3, fair: 0 } }, oldplaces: { o: { tiles: 3, noise: 0, cluster: 0, fair: 0 } },
   drivers: { o: { carCost: 0 } }, driverstax: { o: { carCost: 0 } },
 }

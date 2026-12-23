@@ -13,6 +13,8 @@ interface City { w: Worker; rows: Stats[]; busy: boolean; ms: number }
 let mine: City | undefined, twin: City | undefined
 let map: Mapping | undefined, view: View | undefined, city: PublicInfo | undefined, shown: SiteInfo | undefined, playing = true, picked = -1, tile = -1, layer = 'use', run = 0
 let paths: Path2D[] = [], marks: { month: number; text: string; /** decided by you, so it gets a line in the charts */ mine?: boolean }[] = []
+/** who lived here at the start */
+let founded: PublicInfo['culture'] | undefined
 let zoom = 1, panX = 0, panY = 0
 
 const num = (x: number) => Math.round(x).toLocaleString('en-GB')
@@ -39,16 +41,18 @@ const rules: { id: keyof Policy; group: 'rules' | 'spending' | 'public'; label: 
   ...KINDS.map(k => ({ id: k.id, group: 'public' as const, label: SERVICE[k.id], min: 30, max: 150, step: 10, start: 100, show: (v: number) => `${v}% of usual staff` })),
   { id: 'works', group: 'spending', label: 'Extra street works in a slump', min: 0, max: 200, step: 25, start: 0, show: v => v ? `${v}% of lost jobs above 4%` : 'none' },
 ]
+const LIKES = ['Quiet streets', 'Green surroundings', 'Space at home', 'Evenings out', 'A short commute', 'Doing without a car', 'The common good', 'Running a business', 'Deciding fast']
 const percent = new Set(['maxCoverage', 'landTax', 'incomeTax', 'streets', 'services', 'works', 'childcare', 'retrain', ...KINDS.map(k => k.id as string)])
 const sliders = (g: string) => rules.filter(r => r.group === g).map(r => `<label for="r-${r.id}"><span>${r.label}</span><output id="o-${r.id}"></output><input id="r-${r.id}" type="range" min="${r.min}" max="${r.max}" step="${r.step}" value="${r.start}"></label>`).join('')
 $('public').innerHTML = sliders('public')
 $('spending').innerHTML = sliders('spending')
 $('rules').innerHTML = sliders('rules') + `<label class="check" for="r-zoning"><input id="r-zoning" type="checkbox"><span>Shops and firms only in the centre</span></label>`
 const val = (id: string) => +$<HTMLInputElement>(`r-${id}`).value
-const policy = (): Policy => ({ ...defaultPolicy(), ...Object.fromEntries(rules.map(r => [r.id, val(r.id) / (percent.has(r.id) ? 100 : 1)])), zoning: $<HTMLInputElement>('r-zoning').checked, renew: $<HTMLInputElement>('r-renew').checked, expand: $<HTMLInputElement>('r-expand').checked ? 25 : 0, wait: ({ ask: 0, year: 12, self: 6 } as Record<string, number>)[$<HTMLSelectElement>('r-wait').value] } as unknown as Policy)
+const policy = (): Policy => ({ ...defaultPolicy(), ...Object.fromEntries(rules.map(r => [r.id, val(r.id) / (percent.has(r.id) ? 100 : 1)])), zoning: $<HTMLInputElement>('r-zoning').checked, renew: $<HTMLInputElement>('r-renew').checked, expand: $<HTMLInputElement>('r-expand').checked ? val('horizon') : 0, wait: ({ ask: 0, year: 12, self: 6 } as Record<string, number>)[$<HTMLSelectElement>('r-wait').value] } as unknown as Policy)
 const world = (): World => ({ exportPrice: +$<HTMLInputElement>('w-export').value / 100, interest: +$<HTMLInputElement>('w-interest').value / 100 })
 const showRules = () => {
   for (const r of rules) $(`o-${r.id}`).textContent = r.show(val(r.id))
+  $('o-horizon').textContent = `${val('horizon')} years`
   $('o-export').textContent = `${$<HTMLInputElement>('w-export').value}%`; $('o-interest').textContent = `${$<HTMLInputElement>('w-interest').value}%`
 }
 const month = () => mine?.rows.length ?? 0
@@ -69,7 +73,7 @@ const start = () => {
   const id = ++run, people = +$<HTMLSelectElement>('size').value, seed = +$<HTMLInputElement>('seed').value || 1
   mine?.w.terminate(); twin?.w.terminate()
   const options = { ...defaultOptions(), seed, people, side: REGION, tiles: START_TILES[people] }
-  marks = []; view = undefined; city = shown = undefined; wishes(); map = undefined; picked = tile = -1; zoom = 1; panX = panY = 0; showPlot(null)
+  marks = []; view = undefined; city = shown = founded = undefined; wishes(); map = undefined; picked = tile = -1; zoom = 1; panX = panY = 0; showPlot(null)
   startPolicy = policy()
   $('status').textContent = 'Founding the city…'
   const make = (main: boolean): City => {
@@ -105,7 +109,7 @@ $('play').onclick = () => { playing = !playing; buttons(); tick() }
 $('restart').onclick = () => { playing = true; buttons(); start() }
 $('size').onchange = $('twin').onchange = () => { playing = true; buttons(); start() }
 $('speed').onchange = () => tick()
-$('layers').addEventListener('change', e => { layer = (e.target as HTMLInputElement).value; dirty = true })
+$('layers').addEventListener('change', e => { if (!(e.target instanceof HTMLInputElement)) return; layer = e.target.value; dirty = true })
 
 // ---------- pace ----------
 let bench: Worker | undefined
@@ -173,6 +177,7 @@ const mixHex = (a: string, b: string, t: number) => {
 const payback = (y: number) => y === Infinity ? 'not paying off yet' : y > 99 ? 'over 99 years' : `${Math.max(1, Math.round(y))} years`
 const shades = (a: string, b: string) => Array.from({ length: 24 }, (_, i) => mixHex(a, b, i / 23))
 const legend: Record<string, string> = {
+  taste: 'How much the residents of each building care: strong is a lot, pale is little. Grey: nobody lives there.',
   use: 'Darker means taller. <i class="home"></i> homes <i class="firm"></i> workplaces <i class="shop"></i> with a shop, restaurant or hotel <i class="lab"></i> research <i class="civic"></i> public <i class="park"></i> park <i class="site"></i> building site',
   rent: 'Rent per m²: pale is 5, strong is 35 or more a month', land: 'Land value per m²: pale is 20, strong is 1,500 or more', services: 'Quality of public services: strong is full quality, pale is out of reach. Letters mark facilities.', around: '<i class="good"></i> good neighbours such as a school <i class="bad"></i> traffic noise, sirens and fumes', empty: 'Share of homes or premises standing empty: strong is all',
 }
@@ -222,6 +227,7 @@ const draw = () => {
       else if (layer === 'land') c = strong[step(Math.log(Math.max(20, view.land[p]) / 20) / Math.log(75))]
       else if (layer === 'services') c = strong[step(service(p))]
       else if (layer === 'around') c = view.around[p] > 0 ? good[step(view.around[p] / .06)] : bad[step(-view.around[p] / .3)]
+      else if (layer === 'taste') { const x = view.taste[+$<HTMLSelectElement>('taste').value * plots + p]; if (x >= 0) c = strong[step((x - .2) / .6)] }
       else if (u >= 0) {
         if (layer === 'use') c = (u === 10 ? shops : u === 11 ? strong : u < 4 ? homes : firms)[step((view.floors[p] - 1) / 7)]
         else c = strong[step(layer === 'rent' ? (view.rent[p] - 5) / 30 : view.empty[p])]
@@ -327,6 +333,9 @@ const news = (c: PublicInfo) => {
   city = c; shown = undefined
   for (const n of c.news) marks.push(n)
   wishes()
+  founded ??= c.culture
+  const share = (x: number) => `${Math.round(x * 100)}%`
+  $('culture').innerHTML = c.culture.map((t, i) => `<tr><th scope="row">${LIKES[i]}</th><td>${share(t.keen)}</td><td>${share(t.cool)}</td><td>${share(founded![i].keen)}</td></tr>`).join('')
   $('trades').innerHTML = c.trades.map(t => `<tr><th scope="row">${t.name[0].toUpperCase()}${t.name.slice(1)}</th><td>${num(t.pay)}</td><td>${num(t.open)}</td></tr>`).join('')
   $('funded').textContent = c.funded < .98 ? `The budget pays for only ${Math.round(c.funded * 100)}% of the staff asked for here. Raise taxes, spend less elsewhere, or ask for less.` : ''
   const x = mine?.rows.at(-1)
@@ -341,6 +350,8 @@ for (const type of ['pointerover', 'focusin']) $('proposals').addEventListener(t
   shown = p ? p.sites[+b.dataset.choice!] : undefined; dirty = true
 })
 $('r-wait').addEventListener('change', () => { listed = ''; wishes(); tick() })
+$('taste').innerHTML = LIKES.map((x, i) => `<option value="${i}">${x}</option>`).join('')
+$('taste').onchange = () => { $<HTMLInputElement>('l-taste').checked = true; layer = 'taste'; dirty = true }
 $('kind').innerHTML = '<option value="-1">Weakest of all eight</option>' + KINDS.map((k, i) => `<option value="${i}">${SERVICE[k.id]}</option>`).join('')
 $('kind').onchange = () => { $<HTMLInputElement>('l-services').checked = true; layer = 'services'; dirty = true }
 
