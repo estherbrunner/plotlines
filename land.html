@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Plotlines: the land</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b1d24);--ink:light-dark(#16181d,#f1f2f5);--soft:light-dark(#565b66,#aeb4c0);--rule:light-dark(#d9d6cc,#3a3e49);--panel:light-dark(#ffd84d,#3a3212);--accent:light-dark(#b3124f,#ff5c93);--rain:light-dark(#00708f,#4cc9f0)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,system-ui,sans-serif}
+header{background:var(--panel);padding:14px 20px;display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center}
+h1{font-size:32px;line-height:1.05;font-weight:800;margin:0 auto 0 0}
+h2{font-size:19px;line-height:1.2;margin:0 0 8px}
+#status{font-weight:600}
+button,select,input[type=number]{font:inherit;font-weight:600;color:var(--ink);background:var(--bg);border:1.5px solid var(--ink);border-radius:6px;min-height:44px;padding:4px 14px}
+button{cursor:pointer}button:disabled{opacity:.5}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 380px}
+#stage{position:relative;height:calc(100vh - 72px);min-height:420px;background:#c9dbe9}
+#view{width:100%;height:100%;display:block;touch-action:none}
+#probe{position:absolute;left:12px;bottom:12px;background:color-mix(in srgb,var(--bg) 88%,transparent);padding:8px 12px;border-radius:6px;font-size:14px;max-width:340px}
+#probe:empty{display:none}
+#help{position:absolute;right:12px;bottom:12px;color:#16181d;background:#ffffffcc;padding:6px 10px;border-radius:6px;font-size:13px;margin:0}
+aside{padding:16px 20px;border-left:1px solid var(--rule);display:grid;gap:22px;align-content:start;overflow-y:auto;max-height:calc(100vh - 72px)}
+form label{display:grid;grid-template-columns:auto 1fr;gap:0 10px;margin-bottom:8px}form output{text-align:right}
+form select,form input[type=number]{grid-column:1/-1;width:100%}
+output{font-weight:600}input[type=range]{grid-column:1/-1;width:100%;height:28px;accent-color:var(--accent);margin:0}
+.note{color:var(--soft);font-size:14px;margin:0 0 8px}
+form button{width:100%}
+.check{display:flex!important;gap:8px;align-items:center;min-height:36px}input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent);margin:0}
+dl{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;margin:0;font-size:15px}dt{color:var(--soft)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+svg{width:100%;display:block}
+.bar{fill:var(--rain)}.temp{fill:none;stroke:var(--accent);stroke-width:2}.flow{fill:none;stroke:var(--rain);stroke-width:2}.axis{stroke:var(--rule)}svg text{fill:var(--soft);font-size:11px}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}aside{border-left:0;max-height:none}#stage{height:70vh}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Plotlines: the land</h1>
+  <span id="status" role="status">Loading…</span>
+</header>
+<main>
+  <div id="stage">
+    <canvas id="view" tabindex="0" aria-label="The land in 3D. Drag or arrow keys to move, Shift-drag or Shift and arrow keys to turn and tilt, scroll to zoom."></canvas>
+    <div id="probe" aria-live="polite"></div>
+    <p id="help">Drag or arrow keys to move · Shift-drag, Shift+arrows or a sideways two-finger swipe or a twist to turn · Option+swipe to tilt · scroll or pinch to zoom</p>
+  </div>
+  <aside>
+    <form id="setup">
+      <h2>The land</h2>
+      <label for="seed"><span>Land number</span><input id="seed" type="number" min="1" max="99999" value="1"></label>
+      <label for="relief"><span>Relief</span><output id="o-relief"></output><input id="relief" type="range" min="0" max="100" value="40"></label>
+      <label for="climate"><span>Climate</span><select id="climate"></select></label>
+      <p class="note" id="climate-note"></p>
+      <label for="warmer"><span>Temperature</span><output id="o-warmer"></output><input id="warmer" type="range" min="-6" max="6" step="0.5" value="0"></label>
+      <label for="wetter"><span>Rain and snow</span><output id="o-wetter"></output><input id="wetter" type="range" min="40" max="200" step="10" value="100"></label>
+      <label for="coast"><span>Coast</span><select id="coast"><option value="none">No coast</option><option value="north">Sea to the north</option><option value="east">Sea to the east</option><option value="south">Sea to the south</option><option value="west">Sea to the west</option></select></label>
+      <button id="make">Make this land</button>
+    </form>
+    <section>
+      <h2>Season</h2>
+      <label for="month" style="display:grid;grid-template-columns:1fr auto"><span>Month</span><output id="o-month"></output><input id="month" type="range" min="0" max="11" value="6" style="grid-column:1/-1;width:100%;accent-color:var(--accent)"></label>
+      <label class="check" for="outline"><input id="outline" type="checkbox" checked>Show where the city may grow (yellow) and starts (white)</label>
+    </section>
+    <section>
+      <h2>Climate on the valley floor</h2>
+      <div id="chart"></div>
+      <p class="note">Bars: rain and snow per month. Red line: average temperature.</p>
+      <div id="flowchart"></div>
+    </section>
+    <section>
+      <h2>What came out</h2>
+      <dl id="facts"></dl>
+    </section>
+  </aside>
+</main>
+<script type="module" src="./src/land-main.ts"></script>
+</body>
+</html>

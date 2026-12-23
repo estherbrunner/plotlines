@@ -18,12 +18,32 @@ Firms ride out short slumps on their reserves, invest in technology that saves l
 
 ## Run it
 
-Needs Node 22.18 or newer; the page itself has no dependencies.
+Needs Node 22.18 or newer; the market test page has no dependencies, the 3D land uses Three.js through Vite.
 
 ```sh
 npm install
 npm start          # http://localhost:8080
 npm run pace       # seconds per simulated year with 100,000 people
+```
+
+## The land (3D)
+
+`land.html` makes the empty land a city will grow in, in 3D: hills or mountains, a main valley through the middle, rivers, lakes, woods and, if wanted, the sea at one edge. Nothing is built yet. Players choose how hilly it is, the climate zone (nine of them, shifted warmer or colder, wetter or drier) and the coast; a slider runs through the months.
+
+The world is 12.8 km across on a grid of 12.5 m. The city may grow over the middle 5.94 km (yellow) and starts on the middle 1.62 km (white). Generation runs in a worker and takes about two seconds:
+
+1. Noise shapes a valley, hills or ridged mountains, and a ragged coast.
+2. Rivers cut down in proportion to the root of their catchment; small hollows fill with sediment; raindrops wash slopes down.
+3. Water is routed by priority flood. Deep hollows hold lakes; a lake that evaporates more than it gets has no outflow and shrinks, or dries to a salt flat.
+4. The climate is worked out for every 20 m of height: monthly temperature, rain and snow, evaporation (Thornthwaite), soil water and snow cover. Runoff gives each river its flow; the main river also brings water from a catchment beyond the map.
+5. Rivers are as wide as their flow and dig their bed. Vegetation follows the climate at each height, the slope and water nearby: forest kinds and their treeline, meadows, steppe, scrub, savanna, desert, marsh, rock and snow.
+
+The same settings always give the same land.
+
+```sh
+npm run land          # http://localhost:5173/, or e.g. /?seed=3&relief=80&climate=continental&coast=south&month=0
+npm run land:pace     # time per stage and what came out: node src/land-pace.ts <cells> <seed> <relief 0-1> <climate> <coast>
+npm run land:build    # into build/
 ```
 
 ## Experiments
@@ -47,3 +67,7 @@ npm run report     # compares every variant in results/ with the same city under
 | `src/rng.ts` | Chance tied to city, actor, month and purpose, so replays are exact |
 | `src/worker.ts`, `src/main.ts` | The page |
 | `src/experiment.ts`, `src/report.ts`, `src/pace.ts` | Measurements |
+| `src/terrain.ts` | The land: shape, erosion, water, lakes, rivers, vegetation |
+| `src/climate.ts`, `src/noise.ts` | Climate zones and the water balance by height; seeded noise |
+| `src/land-view.ts`, `src/land-worker.ts` | Colours by month, water surfaces and trees, made in a worker |
+| `src/land-scene.ts`, `src/land-main.ts` | The 3D page, with Three.js |
