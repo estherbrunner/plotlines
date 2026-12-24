@@ -12,9 +12,7 @@ None open.
 
 - T29 Fewer factories with more workers (report `2026-12-24-150332`: 388 factories in a city of 56,000). They need 30 m² per worker instead of 60, have higher fixed costs, and start with 20 jobs. In two flat cities after 50 years: 80 and 117 factories instead of 212 and 169, 40 workers on average instead of 18, the largest 142, and halls on 11 to 13% of the land instead of 17 to 21%. Compare a city after 80 years with the report.
 
-## Cluster: Seeing traffic
-
-- [ ] T30 A traffic layer on the map and in 3D: how many cars, and where they lose time. The numbers behind it: share of workers who drive, of households with a car, average way to work. Before the street network, and the first step towards T19. Graphics only.
+- T30 Map layer Traffic, on the map and in 3D: the wider the line, the more cars; blue flows, yellow is slow, orange and red are jams (over 1.6 and 2.5 times as long as on an empty street). The legend gives the share of workers who drive, of households with a car, and the average way to work. A flat city after 40 years: 36% drive, 69% have a car, 6.9 minutes to work, and about 80 of 450 streets with traffic are slow or jammed, mostly the road in from the west and the streets crossing the centre. Graphics only, economy unchanged. Pictures: `inbox/T30-map.png`, `inbox/T30-3d.png`.
 
 ## Cluster: Verification
 

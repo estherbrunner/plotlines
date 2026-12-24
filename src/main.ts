@@ -216,6 +216,14 @@ const mixHex = (a: string, b: string, t: number) => {
 }
 const payback = (y: number) => y === Infinity ? 'not paying off yet' : y > 99 ? 'over 99 years' : `${Math.max(1, Math.round(y))} years`
 const shades = (a: string, b: string) => Array.from({ length: 24 }, (_, i) => mixHex(a, b, i / 23))
+/** cars a day on street e and how much they are held up, both directions together */
+const cars = (e: number) => view!.flow[e] + view!.flow[e + 1]
+const JAMS = ['#2f8fd0', '#e0a100', '#e8590c', '#b3001b']
+const jam = (e: number) => { const x = Math.max(view!.slow[e], view!.slow[e + 1]); return JAMS[x < 1.2 ? 0 : x < 1.6 ? 1 : x < 2.5 ? 2 : 3] }
+const about = () => {
+  const x = mine?.rows.at(-1), swatch = (k: number, text: string) => `<i style="background:${JAMS[k]}"></i> ${text}`
+  return layer !== 'traffic' ? legend[layer] : `The wider the line, the more cars. ${swatch(0, 'flowing')} ${swatch(1, 'slow')} ${swatch(2, 'jams: over 1.6 times as long as on an empty street')} ${swatch(3, 'over 2.5 times')}.${x ? ` ${Math.round(x.carShare * 100)}% of workers drive, ${Math.round(x.carOwners * 100)}% of households have a car, and the way to work takes ${x.commute.toFixed(1)} minutes on average.` : ''}`
+}
 const legend: Record<string, string> = {
   zones: 'Strong is the centre, medium the inner ring, pale the outskirts. The rings grow with the city. Set the rules for each under Taxes and rules; whoever is there already may stay.',
   taste: 'How much the residents of each building care: strong is a lot, pale is little. Grey: nobody lives there.',
@@ -241,6 +249,7 @@ const painter = (dark: boolean, ground: string, empty: string, civic: string) =>
     if (green.has(p)) c = dark ? '#2f7d46' : '#8fcf7a'
     else if (owned.has(p)) c = civic
     else if (view.busy[p]) c = dark ? '#3fae6a' : '#4cc38a'
+    else if (layer === 'traffic') c = u < 0 ? c : dark ? '#3a3e4a' : '#d3d0c8'
     else if (layer === 'zones') c = strong[[20, 11, 3][view.zone[p]]]
     else if (layer === 'land') c = strong[step(Math.log(Math.max(20, view.land[p]) / 20) / Math.log(75))]
     else if (layer === 'services') c = strong[step(service(p))]
@@ -262,7 +271,8 @@ const draw = () => {
   dirty = false
   chart()
   if (!map) return
-  if (solid) { if (view) scene?.update({ map, view, city, colour: painter(false, '#ffffff', '#ece9e1', '#f4f5f8'), tag: t => tag(t).join('\n'), tile, plot: picked }); return }
+  $('legend').innerHTML = about()
+  if (solid) { if (view) scene?.update({ map, view, city, roads: layer === 'traffic' ? { cars, jam } : undefined, colour: painter(false, '#ffffff', '#ece9e1', '#f4f5f8'), tag: t => tag(t).join('\n'), tile, plot: picked }); return }
   const w = canvas.clientWidth, h = canvas.clientHeight, d = devicePixelRatio
   if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d) }
   frame(w, h)
@@ -298,6 +308,10 @@ const draw = () => {
     if (view && !view.ready[p]) continue
     ctx.fillStyle = colour(p); ctx.fill(paths[p])
   }
+  // the busiest streets last, so that they stay on top
+  if (view && layer === 'traffic') for (const e of Array.from({ length: major.length / 2 }, (_, k) => k * 2).filter(e => view!.built[e] === 1 && over[e] !== 2 && cars(e) >= 5).sort((a, b) => cars(a) - cars(b))) {
+    ctx.strokeStyle = jam(e); ctx.lineWidth = Math.max(1.2 / scale, Math.min(34, 2 + Math.sqrt(cars(e)) * .7)); ctx.stroke(streets[e >> 1])
+  }
   if (view) for (let t = 0; t < tilePaths.length; t++) if (view.price[t] < Infinity || view.barred[t]) {
     const barred = view.barred[t] > 0, afford = view.price[t] <= (mine?.rows.at(-1)?.cityCash ?? 0)
     ctx.strokeStyle = sale; ctx.lineWidth = (t === tile ? 4 : land ? 2 : 1.5) / scale; ctx.setLineDash(t === tile || afford ? [] : [8 / scale, 6 / scale]); if (!barred) ctx.stroke(tilePaths[t])
@@ -324,7 +338,6 @@ const draw = () => {
     badge(s.plots, q.kind, dark ? '#ff5c93' : '#b3124f', dark ? '#1b1d24' : '#fff')
   }
   if (picked >= 0) { ctx.strokeStyle = dark ? '#fff' : '#111'; ctx.lineWidth = Math.max(3, 2.5 / scale); ctx.stroke(paths[picked]) }
-  $('legend').innerHTML = legend[layer]
 }
 const hitTile = (x: number, y: number) => {
   ctx.setTransform(1, 0, 0, 1, 0, 0)

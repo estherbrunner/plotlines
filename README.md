@@ -52,7 +52,7 @@ Report in the page's header pauses the city, takes a picture of the map or the 3
 
 ## The city in 3D
 
-Switch from Map to 3D above the map layers. Buildings are plain blocks: footprint and floors come from the simulation, colours from the chosen map layer. Streets cut into the slope or lie on banks, and widen as the city widens them, decks carry them over water, public buildings and landmarks have their letters, parks their trees. The land's own trees disappear where something is built and turn brown where pollution kills them. Click a building to meet its residents, a framed tile to buy it. The land is made once more for this view, in its own worker, from the same settings.
+Switch from Map to 3D above the map layers. Buildings are plain blocks: footprint and floors come from the simulation, colours from the chosen map layer. The Traffic layer colours the streets instead: the wider the band, the more cars, from blue (flowing) to red (over 2.5 times as long as on an empty street). Streets cut into the slope or lie on banks, and widen as the city widens them, decks carry them over water, public buildings and landmarks have their letters, parks their trees. The land's own trees disappear where something is built and turn brown where pollution kills them. Click a building to meet its residents, a framed tile to buy it. The land is made once more for this view, in its own worker, from the same settings.
 
 ## The land (3D)
 

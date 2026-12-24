@@ -12,7 +12,7 @@ import type { Setup } from './terrain.ts'
 
 export type Mapping = Extract<FromWorker, { type: 'map' }>
 /** what the city looks like now; `colour` gives a building's colour in the map layer chosen, `tag` the text on a tile next to the city */
-export interface Look { map: Mapping; view: View; city?: PublicInfo; colour: (p: number) => string; tag: (t: number) => string; tile: number; plot: number }
+export interface Look { map: Mapping; view: View; city?: PublicInfo; /** in the traffic layer: cars a day on a street, and the colour that says how much they are held up */ roads?: { cars: (e: number) => number; jam: (e: number) => string }; colour: (p: number) => string; tag: (t: number) => string; tile: number; plot: number }
 
 const FLOOR = 3.1, DECK = 3.5
 /** height in metres of each kind of public building, and of each landmark */
@@ -48,7 +48,8 @@ export class CityScene {
     }
     this.lot = flat(); this.road = flat(0x6d7079)
     for (const m of [this.lot, this.road, this.wall, this.bridge]) m.positionNode = positionLocal.add(vec3(0, cameraPosition.distance(positionWorld).mul(.0016), 0))
-    this.land.scene.add(this.group, this.tags, this.frames)
+    this.jams.material.positionNode = positionLocal.add(vec3(0, cameraPosition.distance(positionWorld).mul(.0024), 0)); this.jams.frustumCulled = false
+    this.land.scene.add(this.group, this.tags, this.frames, this.jams)
     this.land.before = () => { let n = 0; for (const k of this.stale) { this.land.replant(k); this.stale.delete(k); if (++n > 1) break } }
     let from: [number, number] | undefined
     canvas.addEventListener('pointerdown', e => { from = [e.clientX, e.clientY] })
@@ -152,7 +153,7 @@ export class CityScene {
       const tint = part.ids.map(p => look.colour(p)).join()
       if (part.blocks && tint !== part.tint) { part.ids.forEach((p, i) => part.blocks!.setColorAt(i, this.hue(look.colour(p)))); part.blocks.instanceColor!.needsUpdate = true; part.tint = tint }
     }
-    this.takeIn(m); this.fell(look, role); this.label(look)
+    this.takeIn(m); this.fell(look, role); this.label(look); this.drive(look)
     if (performance.now() - this.painted > 4000) { this.painted = performance.now(); this.wither(look) }
   }
 
@@ -268,6 +269,30 @@ export class CityScene {
     }
   }
 
+  jams = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicNodeMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -4 }))
+  /** the traffic layer: a band on every street, as wide as it is busy */
+  drive({ map: m, roads }: Look) {
+    this.jams.visible = !!roads
+    if (!roads) return
+    const pos: number[] = [], idx: number[] = [], col: number[] = []
+    for (let e = 0; e < m.from.length; e += 2) if (this.shown[e] === 1 && m.over[e] !== 2 && roads.cars(e) >= 5) {
+      this.ribbon(this.way(m, e).map(([x, y, z]) => [x, y + 1.2, z]), Math.min(17, 1 + Math.sqrt(roads.cars(e)) * .35), pos, idx)
+      const { r, g, b } = this.hue(roads.jam(e))
+      while (col.length < pos.length) col.push(r, g, b)
+    }
+    this.jams.geometry.dispose()
+    const g = this.jams.geometry = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeBoundingSphere()
+  }
+  /** street e as it runs: a bridge rises from both banks to clear the water */
+  way(m: Mapping, e: number) {
+    const line = this.course(m, e)
+    if (!m.over[e]) return line
+    let short = 0
+    for (const [x, y, z] of line) short = Math.max(short, this.surface(x, z) + DECK - y)
+    line.forEach((p, k) => { const t = k / (line.length - 1); p[1] += short * Math.min(1, 4 * t * (1 - t) * 1.3) })
+    return line
+  }
   /** a strip along a line */
   ribbon(line: number[][], half: number, pos: number[], idx: number[]) {
     const first = pos.length / 3
@@ -292,12 +317,8 @@ export class CityScene {
     })
   }
   street(m: Mapping, e: number, half: number, pos: number[], idx: number[], deck: number[], decks: number[]) {
-    const line = this.course(m, e)
+    const line = this.way(m, e)
     if (m.over[e]) {
-      // rises from both banks to clear the water
-      let short = 0
-      for (const [x, y, z] of line) short = Math.max(short, this.surface(x, z) + DECK - y)
-      line.forEach((p, k) => { const t = k / (line.length - 1); p[1] += short * Math.min(1, 4 * t * (1 - t) * 1.3) })
       this.beam(line, half, deck, decks)
       // while it is being built it has no roadway yet
       if (this.shown[e] === 2) return
