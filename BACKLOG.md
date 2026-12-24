@@ -4,7 +4,8 @@ Milestone 1, Trustworthy. Clusters and tasks are in priority order.
 
 ## Decisions
 
-None open.
+- D5 **Should more people drive?** In the reported city of 67,000 only 2% of workers commute by car, so lorries of export firms make up most of the traffic. Recommendation: look into it before the street plan is tuned to that traffic, because a ring road built for lorries may be wrong for commuters. Blocks T17.
+- D6 **Who decides on a ring road?** Goal 1 wants streets to emerge, but no owner or builder would ever ask for a ring. Recommendation: the plan contains a possible ring, and it is built only if the mayor accepts the transport minister's proposal. Blocks T17.
 
 ## Ready to test
 
@@ -15,6 +16,18 @@ None open.
 
 - [ ] T3 Replay a report: bring a city to the reported month and camera. It has to run in the browser: replays there are exact, but Node rounds exp, sin and the like differently and ends up with another city. A browser update can do the same to old reports, so compare the fingerprint and say so. Needs T2.
 - [ ] T4 `npm run shots`: pictures of fixed scenes (lands, seasons, near and far, map layers) in a headless browser, before and after side by side. Only for tasks that touch graphics, and only the scenes concerned. Needs the camera control of T3.
+
+## Cluster: Buildings on their plots (graphics only)
+
+- [ ] T14 Rectangular buildings, square to the street, at the same distance from it. Report `2026-12-24-120148`. Today a block takes the shape of its plot, and its distance to the street grows with the plot's depth. A street widened three times grows 4.5 m to each side, but plots begin 1.5 m from it, so it covers 3 m of the plots. Front distance: at least those 3 m and a margin. On narrow or crooked plots the building may be drawn smaller than the simulation counts it. Touches `city-scene.ts`.
+
+## Cluster: Street network (changes the economy, new baseline)
+
+Report `2026-12-24-121711`. Figures from a rerun in Node, which gives a similar city, not the same.
+
+- [ ] T15 A plan with fewer dead ends, and a ring of main streets that links the roads to the neighbouring cities. 14% of the junctions planned on the city's land are dead ends, and half of those built after 80 years were planned that way. Touches `streets.ts`.
+- [ ] T16 Build order: close gaps and finish main streets before opening more side streets. The other half of the dead ends are streets whose next piece was never built: 301 planned streets on city land are missing, although the city keeps buying land. Touches `streetworks` in `sim.ts`. Needs T15.
+- [ ] T17 Ring road as a proposal, with the traffic it takes out of the centre. 82% of all traffic runs on the roads to the neighbouring cities, which meet in the centre, so lorries have to cross it. Needs T15, D5, D6.
 
 ## Milestone 2, Playable (rough, to be split when it starts)
 
