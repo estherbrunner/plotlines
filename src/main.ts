@@ -28,8 +28,10 @@ const SERVICE = { police: 'Police', fire: 'Firefighters', school: 'Schools', hos
 const TOPIC = [...KINDS.map(k => SERVICE[k.id]), 'Landmark', 'Streets', 'Bridge or tunnel']
 
 // ---------- rules ----------
-const rules: { id: keyof Policy; group: 'rules' | 'spending' | 'public'; label: string; min: number; max: number; step: number; start: number; show: (v: number) => string }[] = [
-  { id: 'maxFloors', group: 'rules', label: 'Height limit', min: 1, max: 12, step: 1, start: 8, show: v => `${v} floors` },
+const rules: { id: keyof Policy; group: 'rules' | 'zones' | 'spending' | 'public'; label: string; min: number; max: number; step: number; start: number; show: (v: number) => string }[] = [
+  ...([['Centre', 'in the centre', 20, 0], ['Inner', 'in the inner ring', 8, 1], ['Outer', 'in the outskirts', 20, 2]] as const).flatMap(([z, where, floors, fumes]) => [
+    { id: `floors${z}` as keyof Policy, group: 'zones' as const, label: `Height ${where}`, min: 1, max: 20, step: 1, start: floors, show: (v: number) => v === 20 && z === 'Outer' ? 'no limit (20 floors)' : `${v} floor${v > 1 ? 's' : ''}` },
+    { id: `fumes${z}` as keyof Policy, group: 'zones' as const, label: `Pollution ${where}`, min: 0, max: 2, step: 1, start: fumes, show: (v: number) => ['low: no industry', 'medium: no factories', 'no limit'][v] }]),
   { id: 'maxCoverage', group: 'rules', label: 'Plot coverage', min: 20, max: 70, step: 5, start: 55, show: v => `${v}%` },
   { id: 'landTax', group: 'rules', label: 'Land tax', min: 0, max: 8, step: .5, start: 1, show: v => `${v}% a year` },
   { id: 'incomeTax', group: 'rules', label: 'Income tax', min: 5, max: 40, step: 1, start: 19, show: v => `${v}%` },
@@ -50,9 +52,9 @@ const percent = new Set(['maxCoverage', 'landTax', 'incomeTax', 'streets', 'serv
 const sliders = (g: string) => rules.filter(r => r.group === g).map(r => `<label for="r-${r.id}"><span>${r.label}</span><output id="o-${r.id}"></output><input id="r-${r.id}" type="range" min="${r.min}" max="${r.max}" step="${r.step}" value="${r.start}"></label>`).join('')
 $('public').innerHTML = sliders('public')
 $('spending').innerHTML = sliders('spending')
-$('rules').innerHTML = sliders('rules') + `<label class="check" for="r-zoning"><input id="r-zoning" type="checkbox"><span>Shops and firms only in the centre</span></label>`
+$('rules').innerHTML = `<h3>Zones</h3>${sliders('zones')}<h3>Everywhere</h3>${sliders('rules')}`
 const val = (id: string) => +$<HTMLInputElement>(`r-${id}`).value
-const policy = (): Policy => ({ ...defaultPolicy(), ...Object.fromEntries(rules.map(r => [r.id, val(r.id) / (percent.has(r.id) ? 100 : 1)])), zoning: $<HTMLInputElement>('r-zoning').checked, renew: $<HTMLInputElement>('r-renew').checked, expand: $<HTMLInputElement>('r-expand').checked ? val('horizon') : 0, wait: ({ ask: 0, year: 12, self: 6 } as Record<string, number>)[$<HTMLSelectElement>('r-wait').value] } as unknown as Policy)
+const policy = (): Policy => ({ ...defaultPolicy(), ...Object.fromEntries(rules.map(r => [r.id, val(r.id) / (percent.has(r.id) ? 100 : 1)])), renew: $<HTMLInputElement>('r-renew').checked, expand: $<HTMLInputElement>('r-expand').checked ? val('horizon') : 0, wait: ({ ask: 0, year: 12, self: 6 } as Record<string, number>)[$<HTMLSelectElement>('r-wait').value] } as unknown as Policy)
 const world = (): World => ({ exportPrice: +$<HTMLInputElement>('w-export').value / 100, interest: +$<HTMLInputElement>('w-interest').value / 100 })
 const showRules = () => {
   for (const r of rules) $(`o-${r.id}`).textContent = r.show(val(r.id))
@@ -215,6 +217,7 @@ const mixHex = (a: string, b: string, t: number) => {
 const payback = (y: number) => y === Infinity ? 'not paying off yet' : y > 99 ? 'over 99 years' : `${Math.max(1, Math.round(y))} years`
 const shades = (a: string, b: string) => Array.from({ length: 24 }, (_, i) => mixHex(a, b, i / 23))
 const legend: Record<string, string> = {
+  zones: 'Strong is the centre, medium the inner ring, pale the outskirts. The rings grow with the city. Set the rules for each under Taxes and rules; whoever is there already may stay.',
   taste: 'How much the residents of each building care: strong is a lot, pale is little. Grey: nobody lives there.',
   air: 'Fumes from homes and shops, more from industry, most from power, waste and sewage: pale does no harm, strong kills every tree. Better technology and cleaner plants help.',
   use: 'Darker means taller. <i class="home"></i> homes <i class="firm"></i> workplaces <i class="shop"></i> with a shop, restaurant or hotel <i class="lab"></i> research <i class="civic"></i> public <i class="park"></i> park <i class="site"></i> building site',
@@ -238,6 +241,7 @@ const painter = (dark: boolean, ground: string, empty: string, civic: string) =>
     if (green.has(p)) c = dark ? '#2f7d46' : '#8fcf7a'
     else if (owned.has(p)) c = civic
     else if (view.busy[p]) c = dark ? '#3fae6a' : '#4cc38a'
+    else if (layer === 'zones') c = strong[[20, 11, 3][view.zone[p]]]
     else if (layer === 'land') c = strong[step(Math.log(Math.max(20, view.land[p]) / 20) / Math.log(75))]
     else if (layer === 'services') c = strong[step(service(p))]
     else if (layer === 'around') c = view.around[p] > 0 ? good[step(view.around[p] / .06)] : bad[step(-view.around[p] / .3)]

@@ -8,11 +8,11 @@ const level = (s: Sim, x: number) => { for (const k of ['police', 'fire', 'schoo
 export const variants: Record<string, { o?: Partial<Options>; events?: Event[] }> = {
   base: {},
   placebo: { events: [[20, always, s => { s.policy.incomeTax = .1401 }]] },
-  floors2: { events: [[20, always, s => { s.policy.maxFloors = 2 }]] },
+  floors2: { events: [[20, always, s => { s.policy.floorsCentre = s.policy.floorsInner = s.policy.floorsOuter = 2 }]] },
   cover30: { events: [[20, always, s => { s.policy.maxCoverage = .3 }]] },
   landtax4: { events: [[20, always, s => { s.policy.landTax = .04 }]] },
   incometax25: { events: [[20, always, s => { s.policy.incomeTax = .25 }]] },
-  zoning: { events: [[20, always, s => { s.policy.zoning = true }]] },
+  nozones: { events: [[0, always, s => { Object.assign(s.policy, { floorsCentre: 8, floorsInner: 8, floorsOuter: 8, fumesCentre: 2, fumesInner: 2, fumesOuter: 2 }) }]] },
   streets0: { events: [[20, always, s => { s.policy.streets = .03 }]] },
   cartax: { events: [[20, always, s => { s.policy.carTax = 60 }]] },
   exportslump: { events: [[20, 23, (s, on) => { s.world.exportPrice = on ? .85 : 1 }]] },

@@ -9,9 +9,11 @@ import { GROUNDWORK, STREET_COST, Services, KINDS, ESSENTIAL } from './services.
 const CHARGE = .75, SPARE = .12
 
 export interface Policy {
-  incomeTax: number; landTax: number; maxFloors: number; maxCoverage: number
-  /** true: shops and workplaces only within the inner third */
-  zoning: boolean
+  incomeTax: number; landTax: number; maxCoverage: number
+  /** height limit in the centre, the inner ring and the outskirts; the rings grow with the city */
+  floorsCentre: number; floorsInner: number; floorsOuter: number
+  /** who may move in there: 0 homes, shops, offices and research, 1 workshops too, 2 factories too */
+  fumesCentre: number; fumesInner: number; fumesOuter: number
   /** share of tax income spent on streets */
   streets: number
   /** monthly charge per car commuter */
@@ -76,7 +78,7 @@ export const defaultOptions = (): Options =>
   ({ seed: 1, people: 10000, side: 18, days: 7, samples: 40, rentSpeed: 1, wageSpeed: 1, carCost: 1, staffCost: 1, temper: 1, trades: 1, patience: 1, invest: 1, startups: 1, local: 1, inflation: 1, noise: 1, cluster: 1, fair: 1, rising: 1, ageing: 1, luxury: 1, foresight: 1, openLabour: 1, purse: 5000, drive: 2, tastes: 1, pull: 1, inherit: .6, merge: 1, tiles: 0 })
 
 export const defaultPolicy = (): Policy =>
-  ({ incomeTax: .19, landTax: .01, maxFloors: 8, maxCoverage: .55, zoning: false, streets: .15, carTax: 0, services: 1, police: 1, fire: 1, school: 1, hospital: 1, water: 1, power: 1, waste: 1, sewage: 1, park: 1, renew: true, touristTax: 0, wait: 6, support: 1300, pension: 0, retire: 65, childcare: 0, retrain: 0, works: 0, expand: 0 })
+  ({ incomeTax: .19, landTax: .01, maxCoverage: .55, floorsCentre: 20, floorsInner: 8, floorsOuter: 20, fumesCentre: 0, fumesInner: 1, fumesOuter: 2, streets: .15, carTax: 0, services: 1, police: 1, fire: 1, school: 1, hospital: 1, water: 1, power: 1, waste: 1, sewage: 1, park: 1, renew: true, touristTax: 0, wait: 6, support: 1300, pension: 0, retire: 65, childcare: 0, retrain: 0, works: 0, expand: 0 })
 
 /** What people differ in. Everyone has a number from 0 to 1 for each: how much they care. */
 export const TASTES = ['quiet', 'green', 'space', 'lively', 'near', 'feet', 'public', 'venture', 'bold'] as const
@@ -117,7 +119,9 @@ const HALL_FLOORS = 2, HALL_COST = .4
 /** Stairs, lifts and walls: every building loses 1 - SHELL of its floors, and on each floor CORE m², more the higher it is. So only a large plot can carry a tall building well. */
 const SHELL = .9, CORE = 12, CORE_RISE = 4
 /** most plots looked at for one building, what a neighbour asks on top of the value, and the most units in a building */
-const JOIN = 7, ASK = 1.1, UNITS = 180
+const JOIN = 7, ASK = 1.1, UNITS = 400
+/** where the centre and the inner ring end, as shares of the way to the city's rim */
+const CENTRE = .33, INNER = .66
 /** factories: share of new export firms, output, returns to scale, floor space and equipment per worker, fixed costs, capital at the start */
 const FACTORY = { share: .25, k: 18500, power: .8, area: 60, equip: 900, fixed: 45000, cash: 400000 }
 const WAGE0 = 4000, PENSION = 1800, PENSION_RATE = .08, CAR = 260
@@ -139,7 +143,7 @@ const ELSE_RENT = 18, ELSE_MIN = 22, ELSE_TAX = .19
 /** months without migration, so the first homes and jobs get filled */
 const WARMUP = 12
 const BASKETS = 4
-const TRY_FLOORS = [1, 2, 3, 4, 5, 6, 8, 10, 12], TRY_COVER = [.2, .3, .4, .55, .7]
+const TRY_FLOORS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20], TRY_COVER = [.2, .3, .4, .55, .7]
 
 const f32 = (n: number) => new Float32Array(n), f64 = (n: number) => new Float64Array(n), i32 = (n: number) => new Int32Array(n)
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x
@@ -1117,18 +1121,23 @@ export class Sim {
     const L = Math.min(room, (.7 * k / wage) ** (1 / .3))
     return [L, k * L ** .7 - wage * L - this.overhead(f)]
   }
-  allowedCom(node: number) { return !this.policy.zoning || this.centreDist[node] < .45 }
+  /** 0 the centre, 1 the inner ring, 2 the outskirts */
+  zone(node: number) { const d = this.centreDist[node]; return d < CENTRE ? 0 : d < INNER ? 1 : 2 }
+  maxFloors(node: number) { const { policy: P } = this; return [P.floorsCentre, P.floorsInner, P.floorsOuter][this.zone(node)] }
+  /** may someone who pollutes this much (0 to 2) move in here? Whoever is there already may stay. */
+  allows(node: number, fumes: number) { const { policy: P } = this; return fumes <= [P.fumesCentre, P.fumesInner, P.fumesOuter][this.zone(node)] }
+  fumes(f: number) { return this.fHeavy[f] ? 2 : this.fSector[f] === EXPORT ? 1 : 0 }
 
   /** on a trial, a founder only looks: nothing is signed yet */
   findPremises(f: number, trial = false) {
-    const v = this.vacantCom, cur = this.fUnit[f], r = new Rng(this.o.seed, this.fUid[f], this.month, 31), w = this.fWage[f]
+    const v = this.vacantCom, cur = this.fUnit[f], r = new Rng(this.o.seed, this.fUid[f], this.month, 31), w = this.fWage[f], fumes = this.fumes(f)
     let best = cur >= 0 ? this.plan(f, this.fNode[f], CLASS_AREA[this.uCls[cur]], w, this.loudAt(f))[1] - this.uRent[cur] * .95 + 600 : -4000, pick = -1
     this.c.decisions++
     if (!v.length) return
     this.c.options += 30
     for (let k = 0; k < 30; k++) {
       const u = v[r.int(v.length)]
-      if (this.uFirm[u] >= 0) continue
+      if (this.uFirm[u] >= 0 || !this.allows(this.node(u), fumes)) continue
       const x = this.plan(f, this.node(u), CLASS_AREA[this.uCls[u]], w, this.loud[this.uPlot[u]])[1] - this.uRent[u]
       if (x > best) { best = x; pick = u }
     }
@@ -1887,13 +1896,13 @@ export class Sim {
   }
   /** the building that earns most on `A` m² at plot p: use, number and size of units, floors, share of the ground covered */
   design(p: number, A: number, slope: number, occ: number[], yieldNeed: number): Plan {
-    const { policy: P } = this, n = this.map.pnode[p], dig = slope * GROUNDWORK * this.buildPrice, out: Plan = { value: -1e12, cls: 0, units: 0, floors: 0, cover: 0, cost: 0 }, com = this.allowedCom(n)
+    const { policy: P } = this, n = this.map.pnode[p], dig = slope * GROUNDWORK * this.buildPrice, out: Plan = { value: -1e12, cls: 0, units: 0, floors: 0, cover: 0, cost: 0 }, high = this.maxFloors(n), halls = this.o.merge && this.allows(n, 2)
     for (let c = 0; c < CLASSES; c++) {
       const hall = c >= HALL
-      if (c >= RES && !com || hall && !this.o.merge) continue
+      if (hall && !halls) continue
       const area = CLASS_AREA[c], base = (c < RES ? this.rentRes : this.rentCom)[n] * this.classFactor[c] * occ[c] * this.front(c, p)
       for (const f of TRY_FLOORS) {
-        if (f > P.maxFloors || hall && f > HALL_FLOORS) break
+        if (f > high || hall && f > HALL_FLOORS) break
         for (const cov of TRY_COVER) {
           if (cov > P.maxCoverage + 1e-6) break
           const share = !this.o.merge ? .85 : SHELL - (hall ? 0 : (CORE + CORE_RISE * f) / (A * cov)), units = A * cov * f * share / area | 0

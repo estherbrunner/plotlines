@@ -12,6 +12,8 @@ None open.
 
 - T23 and T21 Developers buy neighbouring plots and merge them, and buildings differ by use. In two cities after 30 years: 550 to 720 plots merged, half the plots under 900 m², the largest 4,500 m² (seven plots at most). About 100 factories with 20 workers each in low halls. Business on merged plots has 4 floors on average, on single ones 3; homes hardly differ. After 100 years (60 for the 25,000 city) the eight test cities have 8 to 51% fewer people than with T18 alone, and in seven of them the way to work is shorter: they are smaller. Cause, from two flat cities over 40 years: halls take 23% of the land for few workers, and the share for homes falls from 59 to 45%. The city covers 12 to 14% more land, with 5 to 26% fewer people per hectare. Without factories homes keep their share, but these two cities still have about 10% fewer people, so merging plays a part too. Look at the edge of the city and at the centre after 30 years. Click a building: its plot says "merged from". Pictures: `inbox/T21-near.png`, `inbox/T21-far.png`, `inbox/T21-map.png`.
 
+- T27 Zones: height limit and pollution separately for the centre (20 floors, low), the inner ring (8 floors, medium) and the outskirts (no limits). They replace "Height limit" and "Shops and firms only in the centre". In three flat cities after 40 years no factory stands in the centre (without zones 3 to 7), and 60 to 100 workshops instead of 370 to 430; offices, shops and research take their place. The highest building has 10 floors: 20 hardly pay yet. The air in the centre is little better, because fumes drift. Look at the new map layer Zones, and change the rules under Taxes and rules. The city's own plants do not follow the zones yet (T28). Pictures: `inbox/T27-zones.png`, `inbox/T27-use.png`, `inbox/T27-centre.png`.
+
 ## Cluster: Verification
 
 - [ ] T3 Replay a report: bring a city to the reported month and camera. It has to run in the browser: replays there are exact, but Node rounds exp, sin and the like differently and ends up with another city. A browser update can do the same to old reports, so compare the fingerprint and say so. Needs T2.
@@ -21,6 +23,7 @@ None open.
 
 Report `2026-12-24-140216`: after 119 years 156 facilities, many of them small, and buildings all about the same size.
 
+- [ ] T28 The city's own power plants, waste and sewage works follow the zones too. Touches the search for sites in `services.ts`.
 - [ ] T22 Ministers propose to replace several small facilities by a larger one, and sell or reuse the old plots. Large facilities stand on one large plot instead of a row of small ones. They can merge plots like developers do since T23.
 
 ## Cluster: Street network (changes the economy, new baseline)
