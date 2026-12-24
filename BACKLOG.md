@@ -8,13 +8,13 @@ None open.
 
 ## Ready to test
 
-- T18 Households decide whether to own a car, and drive when fuel and time together make it quicker. After 30 years 27 to 30% of workers drive (before: 1 to 2%) and about 70% of households have a car: over 80% of those with children, 15% of people living alone, 5% of pensioners. Traffic is about five times as dense, streets get widened, and the main ones jam. Look at the traffic on the map after 20 to 30 years, and at a home for "They own a car". Try "Commuting by car": with 30 a month 21% drive after 20 years, with 60 14%, with 100 7%. One car per household so far. Noise counts from 500 simulated cars a day instead of 200.
-
-- T23 and T21 Developers buy neighbouring plots and merge them, and buildings differ by use. In two cities after 30 years: 550 to 720 plots merged, half the plots under 900 m², the largest 4,500 m² (seven plots at most). About 100 factories with 20 workers each in low halls. Business on merged plots has 4 floors on average, on single ones 3; homes hardly differ. After 100 years (60 for the 25,000 city) the eight test cities have 8 to 51% fewer people than with T18 alone, and in seven of them the way to work is shorter: they are smaller. Cause, from two flat cities over 40 years: halls take 23% of the land for few workers, and the share for homes falls from 59 to 45%. The city covers 12 to 14% more land, with 5 to 26% fewer people per hectare. Without factories homes keep their share, but these two cities still have about 10% fewer people, so merging plays a part too. Look at the edge of the city and at the centre after 30 years. Click a building: its plot says "merged from". Pictures: `inbox/T21-near.png`, `inbox/T21-far.png`, `inbox/T21-map.png`.
-
 - T27 Zones: height limit and pollution separately for the centre (20 floors, low), the inner ring (8 floors, medium) and the outskirts (no limits). They replace "Height limit" and "Shops and firms only in the centre". In three flat cities after 40 years no factory stands in the centre (without zones 3 to 7), and 60 to 100 workshops instead of 370 to 430; offices, shops and research take their place. The highest building has 10 floors: 20 hardly pay yet. The air in the centre is little better, because fumes drift. Look at the new map layer Zones, and change the rules under Taxes and rules. The city's own plants do not follow the zones yet (T28). Pictures: `inbox/T27-zones.png`, `inbox/T27-use.png`, `inbox/T27-centre.png`.
 
 - T29 Fewer factories with more workers (report `2026-12-24-150332`: 388 factories in a city of 56,000). They need 30 m² per worker instead of 60, have higher fixed costs, and start with 20 jobs. In two flat cities after 50 years: 80 and 117 factories instead of 212 and 169, 40 workers on average instead of 18, the largest 142, and halls on 11 to 13% of the land instead of 17 to 21%. Compare a city after 80 years with the report.
+
+## Cluster: Seeing traffic
+
+- [ ] T30 A traffic layer on the map and in 3D: how many cars, and where they lose time. The numbers behind it: share of workers who drive, of households with a car, average way to work. Before the street network, and the first step towards T19. Graphics only.
 
 ## Cluster: Verification
 
