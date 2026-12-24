@@ -22,6 +22,8 @@ const more: (Omit<City, 'years'> & { years?: number })[] = [
   { name: 'hilly 4', seed: 4, people: 10000, tiles: 3, land: {} },
   { name: 'rugged 5', seed: 5, people: 10000, tiles: 3, land: { relief: .6, coast: 'west' } },
   { name: 'gentle 6', seed: 6, people: 5000, tiles: 3, land: { relief: .2 } },
+  // broke down after 43 years, when its only power plant wore out and the city never had the money for another
+  { name: 'dry coast', seed: 1, people: 10000, tiles: 3, land: { relief: .6, climate: 'mediterranean', coast: 'south' } },
   // large cities take longest, so this one stops earlier
   { name: 'hilly 25k', seed: 7, people: 25000, tiles: 5, years: 60, land: {} },
 ]

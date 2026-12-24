@@ -22,18 +22,19 @@ export interface PublicInfo {
   /** share of the wanted staff the budget pays for */
   funded: number
   facilities: { kind: number; /** which landmark, or -1 */ mark: number; size: number; plots: number[]; ready: boolean; /** 1: as good as new */ state: number }[]
+  /** what the city saves up for */ goal?: { name: string; kind: number; price: number }
   proposals: { id: number; kind: number; topic: 'build' | 'renew' | 'replace'; state: number; name: string; far: number; pop: number; cap: number; credit: number; sites: SiteInfo[]; pick: number }[]
   /** per taste, the share of adults who care a lot and who care little */
   culture: { keen: number; cool: number }[]
   trades: { name: string; pay: number; open: number }[]; news: { month: number; text: string }[]
 }
-export interface SiteInfo { what: Deed; name: string; links: number[]; gain: number; /** m² it opens up */ opens: number; /** guest nights a month */ draw: number; plots: number[]; price: number; monthly: number; room: number; /** people living close by, and its effect on their well-being */ near: number; effect: number }
+export interface SiteInfo { what: Deed; name: string; links: number[]; gain: number; /** m² it opens up */ opens: number; /** guest nights a month */ draw: number; plots: number[]; price: number; monthly: number; room: number; /** people living close by, and its effect on their well-being */ near: number; effect: number; /** what the savings may add */ fund: number }
 /** what the player did, and in which month; together with the options and the land it makes the same city again */
 export type Deeds = { month: number; did: Extract<ToWorker, { type: 'rules' | 'buy' | 'answer' }> }[]
 export type ToWorker =
   | { type: 'journal' }
   | { type: 'new'; options: Options; /** left out: flat land */ land?: Setup; /** send a picture of the land */ picture?: boolean } | { type: 'step'; months: number; view: boolean }
-  | { type: 'rules'; policy: Policy; world: World } | { type: 'plot'; plot: number } | { type: 'buy'; tile: number } | { type: 'answer'; id: number; choice: number | 'later' } | { type: 'bench'; people: number; side: number; months: number }
+  | { type: 'rules'; policy: Policy; world: World } | { type: 'plot'; plot: number } | { type: 'buy'; tile: number } | { type: 'answer'; id: number; choice: number | 'later'; /** not now, but save up for it; with id -1: stop saving */ save?: boolean } | { type: 'bench'; people: number; side: number; months: number }
 export type FromWorker =
   | { type: 'map'; nx: Float32Array; ny: Float32Array; from: Int32Array; to: Int32Array; major: Uint8Array; poly: Float32Array; size: number; side: number; tiles: number; ptile: Int32Array; pnode: Int32Array; plink: Int32Array; plotAt: Int32Array; ltile: Int32Array; nz: Float32Array; len: Float32Array; path: Float32Array; pathAt: Int32Array; grid: Int32Array; roads: number[][]; centre: number; /** per street: 0 on the ground, 1 a bridge, 2 a tunnel */ over: Uint8Array; /** share of each plot under trees at the start */ woods: Float32Array; picture?: Picture; /** kept by the page: which plot each merged one belongs to, or -1, and how often a plot has grown */ into?: Int32Array; grown?: Uint8Array }
   | { type: 'progress'; text: string } | { type: 'journal'; month: number; fingerprint: string; options: Options; land?: Setup; deeds: Deeds }
@@ -98,7 +99,7 @@ const view = (s: Sim): View => {
   return v
 }
 
-const site = (s: Sim, x: Site, kind: number): SiteInfo => ({ what: x.what, name: x.name, links: x.links ?? [], gain: x.gain, opens: x.opens ?? 0, draw: x.mark < 0 ? 0 : LANDMARKS[x.mark].draw * x.size, plots: x.plots, price: x.price, monthly: x.monthly, room: x.mark < 0 && KINDS[kind] ? s.services.room(kind, x.size) : 0, near: x.near, effect: x.effect })
+const site = (s: Sim, x: Site, kind: number): SiteInfo => ({ what: x.what, name: x.name, links: x.links ?? [], gain: x.gain, opens: x.opens ?? 0, draw: x.mark < 0 ? 0 : LANDMARKS[x.mark].draw * x.size, plots: x.plots, price: x.price, monthly: x.monthly, room: x.mark < 0 && KINDS[kind] ? s.services.room(kind, x.size) : 0, near: x.near, effect: x.effect, fund: 0 })
 const culture = (s: Sim) => {
   const T = TASTES.length, keen = new Float64Array(T), cool = new Float64Array(T)
   let n = 0
@@ -109,7 +110,8 @@ const city = (s: Sim): PublicInfo => ({
   culture: culture(s),
   funded: s.services.funded,
   facilities: s.services.list.map(f => ({ kind: f.kind, mark: f.mark, size: f.size, plots: f.plots, ready: f.opens <= s.month && f.works <= s.month, state: s.services.condition(f) })),
-  proposals: s.services.proposals.map(p => ({ id: p.id, kind: p.kind, topic: p.topic, state: p.state, name: p.sites[0].of ? s.services.nameOf(p.sites[0].of) : '', far: p.far, pop: p.pop, cap: p.cap, credit: s.services.credit(p.kind), sites: p.sites.map(x => site(s, x, p.kind)), pick: p.pick })),
+  proposals: s.services.proposals.map(p => ({ id: p.id, kind: p.kind, topic: p.topic, state: p.state, name: p.sites[0].of ? s.services.nameOf(p.sites[0].of) : '', far: p.far, pop: p.pop, cap: p.cap, credit: s.services.credit(p.kind), sites: p.sites.map(x => ({ ...site(s, x, p.kind), fund: s.services.fundFor(p, x) })), pick: p.pick })),
+  goal: s.services.goal && { name: s.services.goal.site.name, kind: s.services.goal.kind, price: s.services.goal.site.price },
   trades: TRADES.map((name, t) => ({ name, pay: s.tradeWage[t], open: s.tradeOpen[t] })), news: s.services.log.splice(0),
 })
 
@@ -194,7 +196,7 @@ self.onmessage = ({ data }: MessageEvent<ToWorker>) => {
     } else if (data.type === 'journal') send({ type: 'journal', month: sim.month, fingerprint: sim.fingerprint(), options: sim.o, land: setup, deeds })
     else if (data.type === 'rules') { sim.policy = data.policy; sim.world = data.world }
     else if (data.type === 'buy') { const ok = sim.buyTile(data.tile); send({ type: 'bought', tile: data.tile, ok, view: view(sim) }) }
-    else if (data.type === 'answer') { const ok = sim.services.answer(data.id, data.choice); send({ type: 'answered', ok, view: view(sim), city: city(sim) }) }
+    else if (data.type === 'answer') { const ok = sim.services.answer(data.id, data.choice, data.save); send({ type: 'answered', ok, view: view(sim), city: city(sim) }) }
     else if (data.type === 'plot') send({ type: 'plot', plot: data.plot, lines: describe(sim, data.plot) })
   } catch (e) { send({ type: 'error', text: String(e) }) }
 }

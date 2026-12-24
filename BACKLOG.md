@@ -8,9 +8,8 @@ None open.
 
 ## Ready to test
 
-- T31 Fumes bother people: residents avoid them, those who care for green most; shops, restaurants, hotels and research do less business where the air is worse than elsewhere in town. Factories now pollute four times as much per m² as workshops, homes and shops half as much as before. In a city of 60 years industry gathered in the west and southeast, homes in the other directions. After 80 years factories line most of the outskirts in 11 to 14 of 16 directions, as before (12 to 14), and homes take 31 to 55% of the outskirts. Size after 100 years: five of eight test cities larger, three smaller, so no trend. Look at the map layers Pollution and Surroundings and at where homes and industry settle over 80 years. Pictures: `inbox/T31-use.png`, `inbox/T31-pollution.png`, `inbox/T31-3d.png`.
-- T28 The city's own power, waste and sewage plants keep to the zones: usual ones count like factories, the cleanest class like workshops. If no zone allows them, they go to the outskirts. Plants that stand already may stay.
-- T22 One larger facility instead of several small ones, as a proposal of its own or as a choice when a service needs more room. The old ones close when it opens, and their land is sold. New facilities merge plots that lie side by side along a street. Left alone, cities can rarely pay for it (about one replacement in 80 years); set the proposals to ask you, and save up.
+- T39 Savings: 8% of income is set aside each month for large projects (slider under "What else the city pays for"). A project the city cannot afford yet has a button "Save up for"; the city then builds it by itself once the money is there. Without a goal the savings pay for renewals, large facilities and land; when an essential service fails, for that service alone. This is what T22 lacked: left alone, cities now replace small hospitals by large ones within 25 to 50 years. Size of the cities is the same as before.
+- T40 Unused facilities (reports `2026-12-24-191501`, `2026-12-24-200253`): the city closes those that hardly anybody uses and sells the land, one of each kind every three months, if the others have room and are near enough. And it no longer asks for new ones that would help hardly anybody: that is where they came from. The report of year 199 shows room for 385,000 people in a city of 200,000, and a proposal for one more police post for 137 people.
 
 ## Cluster: Traffic (changes the economy, new baseline)
 
@@ -26,6 +25,7 @@ Findings of 2026-12-24: too much industry still after T29; larger cities are pol
 
 - [ ] T37 Only if factories close the city in: a zone for industry in one direction only, and rules that make cleaner technology mandatory. Esther wants to try without first.
 - [ ] T38 Cleaner plants for the city itself. In a test city after 40 years, before T31, its two power plants, landfill and sewage ponds caused 67% of all fumes and factories 6%, because it could only afford the cheapest and dirtiest class.
+- [ ] T41 Very long games: report `2026-12-24-191501`, year 355, shows a city that broke down. 63,000 people among homes for 227,000, wages of 32,000, no export firm left, and 725 facilities whose repairs cost 1,500 m a month. Find out what came first. T40 removes the needless repairs, but perhaps not the cause.
 - [ ] T35 Land prices: in two cities left alone, money was what stopped the city from buying in 9% and 34% of the quarters after year 20; mostly it waited because a quarter of its land was still free. At 24% income tax money never stopped it. Whether cheaper land, or a price not tied to land value, makes cities larger is open: one run each was inconclusive.
 
 ## Cluster: Verification
