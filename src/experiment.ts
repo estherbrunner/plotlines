@@ -14,7 +14,7 @@ export const variants: Record<string, { o?: Partial<Options>; events?: Event[] }
   incometax25: { events: [[20, always, s => { s.policy.incomeTax = .25 }]] },
   zoning: { events: [[20, always, s => { s.policy.zoning = true }]] },
   streets0: { events: [[20, always, s => { s.policy.streets = .03 }]] },
-  cartax: { events: [[20, always, s => { s.policy.carTax = 260 }]] },
+  cartax: { events: [[20, always, s => { s.policy.carTax = 60 }]] },
   exportslump: { events: [[20, 23, (s, on) => { s.world.exportPrice = on ? .85 : 1 }]] },
   exportcrash: { events: [[20, always, s => { s.world.exportPrice = .85 }]] },
   ratehike: { events: [[20, 23, (s, on) => { s.world.interest = on ? .07 : .03 }]] },

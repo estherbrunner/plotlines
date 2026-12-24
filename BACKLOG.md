@@ -4,21 +4,18 @@ Milestone 1, Trustworthy. Clusters and tasks are in priority order.
 
 ## Decisions
 
-- D7 How do people come to drive (T18)? Measured in three cities over 60 years: 2 to 3% drive. Neither guess is the main cause: 30% take a new job and 12% of households move each year, and workers do live nearer to work than chance (7 minutes on foot against 10), but with jobs dealt out at random still only 3 to 5% would drive. The city is too compact: 49,000 people on 3.8 km², so nine in ten live within 16 minutes on foot of their work, while a car counts 260 a month against the commute alone, about 15 minutes each way. Tried for 40 years, one city each: jobs that differ four times as much 2%, at most three floors 5%, car at half price 9%, all three 16%, car for free 33%. Recommended: households decide whether to own a car (family, income, taste, distance to shops and work); whoever has one pays only fuel and parking per trip. Then larger plots (T21) spread the city, and we measure again.
-- D8 Do we merge plots now rather than later (T23)? Industry on larger plots (T21) needs either merging, or large plots drawn into the street plan. Recommended: merge now. Then large plots come from firms and owners who buy their neighbours out (goal 1), not from the plan.
+None open.
 
 ## Ready to test
 
 - T25 Tiles next to the city without a price now say why: "no street yet" or "no building land". City 1, hilly, continental, sea to the east, around year 29: the tile west of the city at the river. Pictures: `inbox/T25-map.png`, `inbox/T25-3d.png`.
 
+- T18 Households decide whether to own a car, and drive when fuel and time together make it quicker. After 30 years 27 to 30% of workers drive (before: 1 to 2%) and about 70% of households have a car: over 80% of those with children, 15% of people living alone, 5% of pensioners. Traffic is about five times as dense, streets get widened, and the main ones jam. Look at the traffic on the map after 20 to 30 years, and at a home for "They own a car". Try "Commuting by car": a charge of 50 to 100 a month should empty the streets step by step. One car per household so far. Noise counts from 500 simulated cars a day instead of 200.
+
 ## Cluster: Verification
 
 - [ ] T3 Replay a report: bring a city to the reported month and camera. It has to run in the browser: replays there are exact, but Node rounds exp, sin and the like differently and ends up with another city. A browser update can do the same to old reports, so compare the fingerprint and say so. Needs T2.
 - [ ] T4 `npm run shots`: pictures of fixed scenes (lands, seasons, near and far, map layers) in a headless browser, before and after side by side. Only for tasks that touch graphics, and only the scenes concerned. Needs the camera control of T3.
-
-## Cluster: Who works where (changes the economy, new baseline)
-
-- [ ] T18 More people drive, as decided in D7. Measure the share, the distances and the traffic before and after. Touches `sim.ts`. Before T15 to T17, because the street plan depends on the traffic.
 
 ## Cluster: Plots and buildings (changes the economy, new baseline)
 
@@ -35,7 +32,7 @@ Report `2026-12-24-121711`. Figures from a rerun in Node, which gives a similar 
 - [ ] T15 A plan with fewer dead ends, and a ring of main streets that links the roads to the neighbouring cities. 14% of the junctions planned on the city's land are dead ends, and half of those built after 80 years were planned that way. Touches `streets.ts`.
 - [ ] T20 Broken plots: 2 of 5,104 in mountains 2 have sides that cross. Touches `map.ts`. Together with T15.
 - [ ] T16 Build order: close gaps and finish main streets before opening more side streets. The other half of the dead ends are streets whose next piece was never built: 301 planned streets on city land are missing, although the city keeps buying land. Touches `streetworks` in `sim.ts`. Needs T15.
-- [ ] T17 Ring road as a proposal of the transport minister, in parts: a tangential stretch where traffic that only passes through jams the centre. Counts through traffic apart from traffic that starts or ends there. 82% of all traffic runs on the roads to the neighbouring cities, which meet in the centre. Needs T15, T18.
+- [ ] T17 Ring road as a proposal of the transport minister, in parts: a tangential stretch where traffic that only passes through jams the centre. Counts through traffic apart from traffic that starts or ends there. 82% of all traffic runs on the roads to the neighbouring cities, which meet in the centre. Needs T15.
 
 ## Milestone 2, Playable (rough, to be split when it starts)
 

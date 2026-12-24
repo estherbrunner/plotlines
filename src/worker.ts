@@ -146,7 +146,7 @@ const describe = (s: Sim, p: number): PlotInfo => {
       else if (s.pTrain[i]) jobs.push(`${n} is learning to be a ${TRADES[s.pGoal[i]]}`)
       else if (s.pFirm[i] >= 0) jobs.push(`${n}${s.pTrade[i] ? `, a ${TRADES[s.pTrade[i]]},` : ''} works for ${work[s.fSector[s.pFirm[i]]]}, ${Math.round(s.pMin[i])} min by ${s.pCar[i] ? 'car' : 'foot'}`)
     }
-    let why = `Income ${money(s.income(h))}, rent ${money(s.uRent[u])}. ${jobs.join('. ')}${jobs.length ? '.' : ''}`
+    let why = `Income ${money(s.income(h))}, rent ${money(s.uRent[u])}. ${jobs.join('. ')}${jobs.length ? '.' : ''}${s.hCar[h] ? ' They own a car.' : ''}`
     if (s.hMoved[h] >= 0) {
       const y = 1 + (s.hMoved[h] / 12 | 0), was: string[] = []
       if (s.hWasRent[h]) {
