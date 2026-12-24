@@ -1,4 +1,4 @@
-import { Sim, defaultOptions, CLASS_AREA, NOISE, type Options, type Policy, type World, type Stats, TRADES, TASTES, KEEN, COOL } from './sim.ts'
+import { Sim, type Merger, defaultOptions, CLASS_AREA, NOISE, type Options, type Policy, type World, type Stats, TRADES, TASTES, KEEN, COOL } from './sim.ts'
 import { KINDS, LANDMARKS, type Deed, type Site } from './services.ts'
 import { hash } from './rng.ts'
 import { BLOCK } from './map.ts'
@@ -9,6 +9,7 @@ import { paint, slopes } from './land-view.ts'
 export interface View { use: Int8Array; floors: Uint8Array; /** share of each plot under its building */ foot: Float32Array; rent: Float32Array; land: Float32Array; empty: Float32Array; busy: Uint8Array; flow: Float32Array
   /** per land tile: already part of the city, and the asking price (Infinity: not for sale) */
   open: Uint8Array; price: Float64Array; /** years until a tile has paid for itself */ years: Float64Array
+  /** plots merged since the last view, in order */ mergers: Merger[]
   /** why a tile next to the city is not for sale: 1 no street can get there, 2 nothing can be built there */ barred: Uint8Array
   /** service quality per kind at [kind * plots + plot], and the effect of streets and neighbours on well-being */
   cover: Float32Array; around: Float32Array; /** how often each street was widened */ lanes: Uint8Array
@@ -32,7 +33,7 @@ export type ToWorker =
   | { type: 'new'; options: Options; /** left out: flat land */ land?: Setup; /** send a picture of the land */ picture?: boolean } | { type: 'step'; months: number; view: boolean }
   | { type: 'rules'; policy: Policy; world: World } | { type: 'plot'; plot: number } | { type: 'buy'; tile: number } | { type: 'answer'; id: number; choice: number | 'later' } | { type: 'bench'; people: number; side: number; months: number }
 export type FromWorker =
-  | { type: 'map'; nx: Float32Array; ny: Float32Array; from: Int32Array; to: Int32Array; major: Uint8Array; poly: Float32Array; size: number; side: number; tiles: number; ptile: Int32Array; pnode: Int32Array; plink: Int32Array; plotAt: Int32Array; ltile: Int32Array; nz: Float32Array; len: Float32Array; path: Float32Array; pathAt: Int32Array; grid: Int32Array; roads: number[][]; centre: number; /** per street: 0 on the ground, 1 a bridge, 2 a tunnel */ over: Uint8Array; /** share of each plot under trees at the start */ woods: Float32Array; picture?: Picture }
+  | { type: 'map'; nx: Float32Array; ny: Float32Array; from: Int32Array; to: Int32Array; major: Uint8Array; poly: Float32Array; size: number; side: number; tiles: number; ptile: Int32Array; pnode: Int32Array; plink: Int32Array; plotAt: Int32Array; ltile: Int32Array; nz: Float32Array; len: Float32Array; path: Float32Array; pathAt: Int32Array; grid: Int32Array; roads: number[][]; centre: number; /** per street: 0 on the ground, 1 a bridge, 2 a tunnel */ over: Uint8Array; /** share of each plot under trees at the start */ woods: Float32Array; picture?: Picture; /** kept by the page: which plot each merged one belongs to, or -1, and how often a plot has grown */ into?: Int32Array; grown?: Uint8Array }
   | { type: 'progress'; text: string } | { type: 'journal'; month: number; fingerprint: string; options: Options; land?: Setup; deeds: Deeds }
   | { type: 'state'; stats: Stats[]; ms: number; view?: View; city?: PublicInfo } | { type: 'plot'; plot: number; lines: PlotInfo | null } | { type: 'bought'; tile: number; ok: boolean; view: View } | { type: 'answered'; ok: boolean; view: View; city: PublicInfo }
   | { type: 'bench'; done: number; total: number; ms: number; pop: number; decisions: number } | { type: 'error'; text: string }
@@ -65,10 +66,10 @@ const character = (s: Sim, h: number) => {
   return `${top.length ? ` Cares a lot about ${top.map(a => a.name).join(' and ')}${low.x < COOL ? `, little about ${low.name}` : ''}.` : low.x < COOL ? ` Cares little about ${low.name}.` : ''}`
 }
 const money = (x: number) => Math.round(x).toLocaleString('en-GB')
-const use = ['small flats', 'two-room flats', 'family flats', 'large homes', 'small premises', 'medium premises', 'large premises']
+const use = ['small flats', 'two-room flats', 'family flats', 'large homes', 'small premises', 'medium premises', 'large premises', 'halls', 'large halls']
 
 const view = (s: Sim): View => {
-  const n = s.map.plots, edge = s.frontier(), v: View = { use: s.bCls.slice(), floors: s.bFloors.slice(), foot: s.bCover.slice(), rent: new Float32Array(n), land: new Float32Array(n), empty: new Float32Array(n), busy: s.bBusy.slice(), flow: s.traffic.flow.slice(), open: s.open.slice(), price: new Float64Array(0), years: new Float64Array(0), barred: Uint8Array.from(edge.near, (x, t) => x < 0 ? 0 : !edge.area[t] ? 2 : !edge.linked[t] ? 1 : 0), cover: new Float32Array(n * KINDS.length), around: new Float32Array(n), lanes: s.traffic.lanes.slice(), built: s.traffic.built.slice(), ready: s.ready.slice(), taste: new Float32Array(n * TASTES.length).fill(-1), smog: s.air.smog.slice(), alive: new Float32Array(s.map.nodes), woods: s.woods.slice() }
+  const n = s.map.plots, edge = s.frontier(), v: View = { use: s.bCls.slice(), floors: s.bFloors.slice(), foot: s.bCover.slice(), rent: new Float32Array(n), land: new Float32Array(n), empty: new Float32Array(n), busy: s.bBusy.slice(), flow: s.traffic.flow.slice(), open: s.open.slice(), price: new Float64Array(0), years: new Float64Array(0), mergers: s.mergers.splice(0), barred: Uint8Array.from(edge.near, (x, t) => x < 0 ? 0 : !edge.area[t] ? 2 : !edge.linked[t] ? 1 : 0), cover: new Float32Array(n * KINDS.length), around: new Float32Array(n), lanes: s.traffic.lanes.slice(), built: s.traffic.built.slice(), ready: s.ready.slice(), taste: new Float32Array(n * TASTES.length).fill(-1), smog: s.air.smog.slice(), alive: new Float32Array(s.map.nodes), woods: s.woods.slice() }
   for (const w of s.services.spans) for (const e of s.map.crossings[w.crossing].links) v.built[e] = v.built[e ^ 1] = 2
   const once = new Float32Array(s.map.nodes)
   // trees felled for buildings do not count as withered
@@ -79,7 +80,7 @@ const view = (s: Sim): View => {
   for (let p = 0; p < n; p++) {
     for (let k = 0; k < KINDS.length; k++) v.cover[k * n + p] = s.services.cover[k * N + s.map.pnode[p]]
     v.around[p] = s.services.ext[s.map.pnode[p]] - NOISE * s.loud[p]
-    v.land[p] = s.bLand[p] / s.map.area[p]
+    v.land[p] = s.bLand[p] / Math.max(1, s.map.area[p])
     let r = 0, a = 0, e = 0, homes = 0
     const like = new Float64Array(TASTES.length)
     for (let u = s.bFirst[p]; u >= 0; u = s.uNext[u]) {
@@ -124,7 +125,7 @@ const describe = (s: Sim, p: number): PlotInfo => {
   }
   const cars = s.map.plink[p] < 0 ? 0 : s.traffic.flow[s.map.plink[p]] + s.traffic.flow[s.map.plink[p] ^ 1]
   f.push(['Street in front', `${s.loud[p] < .15 ? 'quiet' : s.loud[p] < .45 ? 'lively' : 'busy'}, ${money(cars)} simulated cars a day`])
-  f.push(['Land value', `${money(s.bLand[p] / s.map.area[p])} per m²`], ['Plot', `${money(s.map.area[p])} m²`], ...(s.map.pz[p] ? [['Lies at', `${money(s.map.pz[p])} m above the sea, ${s.map.slope[p] < .03 ? 'level' : `sloping ${Math.round(s.map.slope[p] * 100)}%`}${s.woods[p] > .3 ? ', wooded' : ''}`]] as [string, string][] : []), ['Owner', owner < 0 ? 'outside investor' : `${names[s.hUid[owner] % names.length]}, who lives here`])
+  f.push(['Land value', `${money(s.bLand[p] / s.map.area[p])} per m²`], ['Plot', `${money(s.map.area[p])} m²${s.parts.has(p) ? `, merged from ${s.parts.get(p)!.length}` : ''}`], ...(s.map.pz[p] ? [['Lies at', `${money(s.map.pz[p])} m above the sea, ${s.map.slope[p] < .03 ? 'level' : `sloping ${Math.round(s.map.slope[p] * 100)}%`}${s.woods[p] > .3 ? ', wooded' : ''}`]] as [string, string][] : []), ['Owner', owner < 0 ? 'outside investor' : `${names[s.hUid[owner] % names.length]}, who lives here`])
   if (c < 0) { info.title = s.bBusy[p] ? 'Building site' : 'Empty plot'; return info }
   info.title = `${s.bUnits[p]} ${use[c]}, ${s.bFloors[p]} ${s.bFloors[p] > 1 ? 'floors' : 'floor'}`
   f.push(['Owner earns', `${money(s.bIncome[p])} a month after costs`])
@@ -133,7 +134,7 @@ const describe = (s: Sim, p: number): PlotInfo => {
     if (h < 0 && k < 0) { info.more++; continue }
     if (info.people.length >= 14) continue
     if (k >= 0) {
-      const sec = ['Export firm', 'Shop', 'Builder', 'City office', 'Restaurant', 'Childcare centre', 'Research firm', 'Hotel'][s.fSector[k]]
+      const sec = s.fHeavy[k] ? 'Factory' : ['Export firm', 'Shop', 'Builder', 'City office', 'Restaurant', 'Childcare centre', 'Research firm', 'Hotel'][s.fSector[k]]
       info.people.push({ who: `${sec}, ${s.fHeads[k]} staff`, why: `Pays ${money(s.fWage[k])} a month, rent ${money(s.uRent[u])}, profit ${money(s.fProfit[k])}.${s.fSolo[k] ? ' Founded by someone who found no job.' : ''}${s.fDue[k] > 0 ? ' Investing in better technology.' : ''}${s.fSector[k] === 3 ? '' : ` ${mood[s.mood(k)]}`}` })
       continue
     }
@@ -187,7 +188,7 @@ self.onmessage = ({ data }: MessageEvent<ToWorker>) => {
       for (let i = 0; i < data.months; i++) sim.step()
       const ms = (performance.now() - t) / data.months, stats = sim.history.slice(-data.months)
       sim.history.length = 0
-      if (data.view) { const v = view(sim); send({ type: 'state', stats, ms, view: v, city: city(sim) }, Object.values(v).map(a => a.buffer as ArrayBuffer)) } else send({ type: 'state', stats, ms })
+      if (data.view) { const v = view(sim); send({ type: 'state', stats, ms, view: v, city: city(sim) }, Object.values(v).flatMap(a => Array.isArray(a) ? [] : [a.buffer as ArrayBuffer])) } else send({ type: 'state', stats, ms })
     } else if (data.type === 'journal') send({ type: 'journal', month: sim.month, fingerprint: sim.fingerprint(), options: sim.o, land: setup, deeds })
     else if (data.type === 'rules') { sim.policy = data.policy; sim.world = data.world }
     else if (data.type === 'buy') { const ok = sim.buyTile(data.tile); send({ type: 'bought', tile: data.tile, ok, view: view(sim) }) }

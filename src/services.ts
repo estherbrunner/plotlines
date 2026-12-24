@@ -400,7 +400,7 @@ export class Services {
     const off = (q: number) => Math.hypot(m.poly[q * 8] + m.poly[q * 8 + 4] - m.poly[p * 8] - m.poly[p * 8 + 4], m.poly[q * 8 + 1] + m.poly[q * 8 + 5] - m.poly[p * 8 + 1] - m.poly[p * 8 + 5])
     while (plots.length < count) {
       let best = -1, d = 220
-      for (const a of plots) for (let k = m.besideAt[a]; k < m.besideAt[a + 1]; k++) { const q = m.beside[k]; if (free(q) && !plots.includes(q) && off(q) < d) { d = off(q); best = q } }
+      for (const x of plots) for (const a of sim.parts.get(x) ?? [x]) for (let k = m.besideAt[a]; k < m.besideAt[a + 1]; k++) { const b = m.beside[k], q = sim.into[b] < 0 ? b : sim.into[b]; if (free(q) && !plots.includes(q) && off(q) < d) { d = off(q); best = q } }
       if (best < 0) return null
       plots.push(best)
     }
@@ -572,7 +572,7 @@ export class Services {
     if (!s) return false
     // someone may have started building there meanwhile, and prices move
     if (s.what === 'new') {
-      if (s.plots.some(q => sim.bBusy[q] || sim.bPub[q])) { drop(); return false }
+      if (s.plots.some(q => sim.bBusy[q] || sim.bPub[q] || !sim.ready[q])) { drop(); return false }
       const land = s.plots.reduce((a, q) => a + sim.worth(q) * 1.1, 0)
       s = { ...s, land, price: (s.mark < 0 ? KINDS[p.kind].cost * CLASSES[s.level].cost * sim.publicPrice : this.landmarkPrice(s.mark)) + land + this.dig(s.plots) }
     } else if (s.of) s = this.site(s.of, s.what)

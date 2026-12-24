@@ -91,9 +91,9 @@ const start = () => {
       if (id !== run) return
       if (data.type === 'progress') { if (main) $('status').textContent = `${data.text}…`; return }
       if (data.type === 'map') { if (main) { map = data; outline(); startPolicy = policy() } c.busy = false; post(c.w, { type: 'rules', policy: main ? startPolicy : { ...startPolicy, wait: 6 }, world: world() }); tick() }
-      else if (data.type === 'state') { c.busy = false; c.ms = c.ms ? c.ms * .8 + data.ms * .2 : data.ms; c.rows.push(...data.stats); if (data.view && main) { view = data.view; news(data.city!); budget() } if (main && picked >= 0) post(c.w, { type: 'plot', plot: picked }); dirty = true; tick() }
-      else if (data.type === 'bought') { if (data.ok) { marks.push({ month: month(), mine: true, text: 'Bought land' }); tile = -1 } view = data.view; budget(); dirty = true }
-      else if (data.type === 'answered') { view = data.view; news(data.city); budget(); dirty = true; tick() }
+      else if (data.type === 'state') { c.busy = false; c.ms = c.ms ? c.ms * .8 + data.ms * .2 : data.ms; c.rows.push(...data.stats); if (data.view && main) { see(data.view); news(data.city!); budget() } if (main && picked >= 0) post(c.w, { type: 'plot', plot: picked }); dirty = true; tick() }
+      else if (data.type === 'bought') { if (data.ok) { marks.push({ month: month(), mine: true, text: 'Bought land' }); tile = -1 } see(data.view); budget(); dirty = true }
+      else if (data.type === 'answered') { see(data.view); news(data.city); budget(); dirty = true; tick() }
       else if (data.type === 'plot') { if (data.plot === picked) showPlot(data.lines) }
       else if (data.type === 'journal') { if (main) journal?.(data) }
       else if (data.type === 'error') { playing = false; $('status').textContent = data.text; buttons() }
@@ -151,6 +151,7 @@ let dirty = true, scale = 1, ox = 0, oy = 0
 /** the land around the city, drawn once */
 let land: HTMLCanvasElement | undefined, water: HTMLCanvasElement | undefined
 const outline = () => {
+  map!.into = new Int32Array(map!.pnode.length).fill(-1); map!.grown = new Uint8Array(map!.pnode.length)
   const { picture } = map!
   land = undefined
   if (picture) {
@@ -158,11 +159,7 @@ const outline = () => {
     land = layer(pixels); water = layer(pixels.map((v, i) => i % 4 < 3 ? v : wet[i >> 2] * 255))
   }
   const { poly } = map!
-  paths = Array.from({ length: poly.length / 8 }, (_, p) => {
-    const q = new Path2D(), o = p * 8
-    q.moveTo(poly[o], poly[o + 1]); for (let k = 1; k < 4; k++) q.lineTo(poly[o + k * 2], poly[o + k * 2 + 1])
-    q.closePath(); return q
-  })
+  paths = Array.from({ length: poly.length / 8 }, (_, p) => border(p))
   const { size, tiles } = map!, w = size / tiles
   tilePaths = []; tileMid = []
   for (let t = 0; t < tiles * tiles; t++) { const x = t % tiles * w, y = (t / tiles | 0) * w, q = new Path2D(); q.rect(x, y, w, w); tilePaths.push(q); tileMid.push([x + w / 2, y + w / 2]) }
@@ -172,6 +169,20 @@ const outline = () => {
     return q
   })
   dirty = true
+}
+const border = (p: number) => {
+  const q = new Path2D(), o = p * 8, { poly } = map!
+  q.moveTo(poly[o], poly[o + 1]); for (let k = 1; k < 4; k++) q.lineTo(poly[o + k * 2], poly[o + k * 2 + 1])
+  q.closePath(); return q
+}
+/** takes over what the simulation sends, with the plots merged since the last time */
+const see = (v: View) => {
+  view = v
+  for (const { plot, gone, quad } of v.mergers) {
+    map!.poly.set(quad, plot * 8); map!.poly.fill(0, gone * 8, gone * 8 + 8); map!.into![gone] = plot; map!.grown![plot]++
+    paths[plot] = border(plot); paths[gone] = new Path2D()
+    if (picked === gone) picked = plot
+  }
 }
 /** brown where fumes have killed the trees */
 const withered = document.createElement('canvas')

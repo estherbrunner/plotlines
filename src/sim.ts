@@ -67,11 +67,13 @@ export interface Options { seed: number; people: number; side: number; days: 3 |
   pull: number
   /** chance that a child takes a taste from one of its parents instead of forming its own */
   inherit: number
+  /** 1: developers may buy the plots next door and merge them, and some export firms are factories that need large halls; 0: neither */
+  merge: number
   /** land tiles per side at the start; 0: the whole map */
   tiles: number }
 
 export const defaultOptions = (): Options =>
-  ({ seed: 1, people: 10000, side: 18, days: 7, samples: 40, rentSpeed: 1, wageSpeed: 1, carCost: 1, staffCost: 1, temper: 1, trades: 1, patience: 1, invest: 1, startups: 1, local: 1, inflation: 1, noise: 1, cluster: 1, fair: 1, rising: 1, ageing: 1, luxury: 1, foresight: 1, openLabour: 1, purse: 5000, drive: 2, tastes: 1, pull: 1, inherit: .6, tiles: 0 })
+  ({ seed: 1, people: 10000, side: 18, days: 7, samples: 40, rentSpeed: 1, wageSpeed: 1, carCost: 1, staffCost: 1, temper: 1, trades: 1, patience: 1, invest: 1, startups: 1, local: 1, inflation: 1, noise: 1, cluster: 1, fair: 1, rising: 1, ageing: 1, luxury: 1, foresight: 1, openLabour: 1, purse: 5000, drive: 2, tastes: 1, pull: 1, inherit: .6, merge: 1, tiles: 0 })
 
 export const defaultPolicy = (): Policy =>
   ({ incomeTax: .19, landTax: .01, maxFloors: 8, maxCoverage: .55, zoning: false, streets: .15, carTax: 0, services: 1, police: 1, fire: 1, school: 1, hospital: 1, water: 1, power: 1, waste: 1, sewage: 1, park: 1, renew: true, touristTax: 0, wait: 6, support: 1300, pension: 0, retire: 65, childcare: 0, retrain: 0, works: 0, expand: 0 })
@@ -107,8 +109,17 @@ const KIDS_PER_CARER = 5, FOOD_K = 7500, FOOD_IMPORT = .35
 const HOTEL_K = 80, HOTEL_IMPORT = 35, ELSE_NIGHT = 170, HOTEL_AREA = 30, GUEST_SPEND = 85, TRIP_SPEND = 45
 /** street upkeep a month per resident, and per metre of extra lane */
 const STREET_NEED = 65, LANE_NEED = 8
-export const CLASS_AREA = [40, 65, 95, 140, 120, 300, 700]
-const RES = 4, CLASSES = 7
+/** homes, then business premises; the last two are halls */
+export const CLASS_AREA = [40, 65, 95, 140, 120, 300, 700, 1600, 4000]
+const RES = 4, HALL = 7, CLASSES = 9
+/** halls have two floors at most, and cost this share of what other buildings do */
+const HALL_FLOORS = 2, HALL_COST = .4
+/** Stairs, lifts and walls: every building loses 1 - SHELL of its floors, and on each floor CORE m², more the higher it is. So only a large plot can carry a tall building well. */
+const SHELL = .9, CORE = 12, CORE_RISE = 4
+/** most plots looked at for one building, what a neighbour asks on top of the value, and the most units in a building */
+const JOIN = 7, ASK = 1.1, UNITS = 180
+/** factories: share of new export firms, output, returns to scale, floor space and equipment per worker, fixed costs, capital at the start */
+const FACTORY = { share: .25, k: 18500, power: .8, area: 60, equip: 900, fixed: 45000, cash: 400000 }
 const WAGE0 = 4000, PENSION = 1800, PENSION_RATE = .08, CAR = 260
 /** Owning a car costs CAR a month; each minute a commuter drives one way costs FUEL a month, and a minute saved is worth MINUTE. PARK: minutes to get to the car and to park. JOY: what a car is worth in well-being beyond the way to work, and more of it with children. */
 const FUEL = 4, MINUTE = 17, PARK = 5, JOY = .05, KIDS_JOY = .02
@@ -140,13 +151,24 @@ export interface Stats {
   wage: number; rent: number; rentCentre: number; rentEdge: number; vacancy: number; comVacancy: number; rentShare: number
   land: number; landCentre: number; landEdge: number; price: number; buildPrice: number; homes: number; floorsAvg: number; density: number
   exportFirms: number; shops: number; builders: number; exportJobs: number; opened: number; closed: number
-  commute: number; carShare: number; /** share of households with a car */ carOwners: number; moves: number; jobMoves: number; births: number; deaths: number; arrived: number; left: number; started: number
+  commute: number; carShare: number; /** share of households with a car */ carOwners: number; /** plots merged into a neighbour so far; factories */ merged: number; factories: number; moves: number; jobMoves: number; births: number; deaths: number; arrived: number; left: number; started: number
   cityCash: number; cityIncome: number; exports: number; imports: number; netOutside: number; wellbeing: number; consumption: number
   decisions: number; options: number; trips: number; ledger: number; fired: number; service: number; unserved: number; restaurants: number; carePlaces: number; stayHome: number; learning: number; trained: number; freeHours: number; careFee: number
   wageTech: number; wageNurse: number; wageTeacher: number; wageBuilder: number; wageOther: number; wageResearch: number; tech: number; invested: number; selfmade: number; labs: number; exportShare: number; publicShare: number; localShare: number; openTrade: number; openOther: number; facilities: number; proposals: number; police: number; fire: number; school: number; hospital: number; water: number; power: number; waste: number; sewage: number; park: number; running: number;
   bTax: number; bGuests: number; bAdmin: number; bStaff: number; bRunning: number; bRepairs: number; bStreets: number; bSupport: number; bBuild: number
   hotels: number; nights: number; guestShare: number; landmarks: number; level: number; provision: number; /** share of the trees of the city's land still standing */ woods: number; expect: number; condition: number; streetQuality: number; lanes: number; bridges: number; /** kilometres of street, share of the land within reach that is taken */ roads: number; filled: number; tunnels: number; tiles: number; tilePrice: number; built: number; cityNet: number
   slowFirms: number; midFirms: number; fastFirms: number; slowLost: number; midLost: number; fastLost: number
+}
+
+/** plot `gone` became part of `plot`, which now has the corners `quad` */
+export interface Merger { plot: number; gone: number; quad: number[] }
+interface Plan { value: number; cls: number; units: number; floors: number; cover: number; cost: number }
+/** Outline of two plots side by side along a street, the first one first; none if the street bends too much or one is much deeper. */
+const joined = (a: ArrayLike<number>, b: ArrayLike<number>): Float32Array | undefined => {
+  const q = Float32Array.of(a[0], a[1], b[2], b[3], b[4], b[5], a[6], a[7])
+  /** how far point i of plot k lies from the line between corners s and e of the new outline */
+  const off = (k: ArrayLike<number>, i: number, s: number, e: number) => { const x = q[e] - q[s], y = q[e + 1] - q[s + 1]; return Math.abs((k[i] - q[s]) * y - (k[i + 1] - q[s + 1]) * x) / (Math.hypot(x, y) || 1) }
+  return Math.max(off(a, 2, 0, 2), off(b, 0, 0, 2)) < 1.5 && Math.max(off(a, 4, 6, 4), off(b, 6, 6, 4)) < 4 ? q : undefined
 }
 
 export class Sim {
@@ -175,13 +197,13 @@ export class Sim {
   // neighbourhood fields per street junction
   rentRes: Float32Array; rentCom: Float32Array; green: Float32Array; reach: Float32Array; access: Float32Array; spendAt: Float64Array
   nearStart: Int32Array; nearNode: Int32Array; nearW: Float32Array; centreDist: Float32Array; /** minutes to the nearest road out of the region, and which one that is */ gate: Float32Array; exit: Int32Array
-  classFactor = [1.12, 1.03, .97, .92, 1, .95, .88]
+  classFactor = [1.12, 1.03, .97, .92, 1, .95, .88, .55, .5]
   classVac = f64(CLASSES); classStock = f64(CLASSES); classPipe = f64(CLASSES)
   projects: Project[] = []; pool = 0; backlog = 6; buildPrice = 1
   services!: Services; meanWageNow = WAGE0; pSchool!: Float32Array
   /** trade, months of training left and its goal, months without work, 1 while staying home with a child, childcare centre of a small child */
   pTrade!: Uint8Array; pTrain!: Uint8Array; pGoal!: Uint8Array; pIdle!: Uint8Array; pStay!: Uint8Array; pCare!: Int32Array
-  fTrade!: Uint8Array; fKids!: Float32Array; dine!: Float32Array; reachFood!: Float32Array; foodAt!: Float64Array; careGap!: Float32Array
+  /** 1: a factory */ fHeavy!: Uint8Array; fTrade!: Uint8Array; fKids!: Float32Array; dine!: Float32Array; reachFood!: Float32Array; foodAt!: Float64Array; careGap!: Float32Array
   tradeWage = Float64Array.from(START_PAY, x => x * WAGE0); tradeOpen = f64(TRADES.length); tradeSpare = f64(TRADES.length); memAdults = 1; memCare = 0; postsBy: number[][] = TRADES.map(() => [])
   /** technology level, what is still to be paid for the next step and per month, start-up loan, 1 for a business run by its founder; price and workload the owner counts on */
   fTech!: Float32Array; fDue!: Float32Array; fRate!: Float32Array; fLoan!: Float32Array; fSolo!: Uint8Array; fHope!: Float32Array; fLoad!: Float32Array
@@ -194,6 +216,9 @@ export class Sim {
   c = { births: 0, deaths: 0, arrived: 0, left: 0, moves: 0, jobMoves: 0, opened: 0, closed: 0, started: 0, decisions: 0, options: 0, exports: 0, imports: 0, trips: 0, demolished: 0, fired: 0, invested: 0, selfmade: 0, trained: 0, unserved: 0, slowLost: 0, midLost: 0, fastLost: 0 }
   // scratch
   memNode = i32(16); memTaste = f32(16); memN = 0; memJoy = 0; memDrive = 0; vacantRes: number[] = []; vacantCom: number[] = []
+
+  /** plots merged into another: which one, or -1; the plot next door along the same street, on either side; what belongs to a merged plot; mergers the views do not know of yet, and how many there were */
+  into!: Int32Array; after!: Int32Array; before!: Int32Array; parts = new Map<number, number[]>(); mergers: Merger[] = []; merged = 0
 
   /** trees still standing on each plot, as a share of its ground */
   woods: Float32Array
@@ -215,13 +240,15 @@ export class Sim {
     reached[m.centre] = this.nodeOpen[m.centre] = 1
     this.traffic = new Traffic(m, reached)
     this.bLand = f32(B)
+    this.into = i32(B).fill(-1); this.after = i32(B).fill(-1); this.before = i32(B).fill(-1)
+    for (let p = 0; p + 1 < B; p++) if (m.plink[p] === m.plink[p + 1] && Math.hypot(m.poly[p * 8 + 2] - m.poly[p * 8 + 8], m.poly[p * 8 + 3] - m.poly[p * 8 + 9]) < 2) { this.after[p] = p + 1; this.before[p + 1] = p }
     this.settle()
     // room to grow to the whole map
     const P = this.pCap = Math.max(o.people * 3 + 60000, o.tiles ? T * T * 8000 : 0), H = this.hCap = P, U = this.uCap = P + 4000, F = this.fCap = Math.max(o.people * .4 + 12000, P * .15) | 0
     this.pUid = i32(P); this.pAge = new Int16Array(P); this.pHh = i32(P).fill(-1); this.pFirm = i32(P).fill(-1); this.pSkill = f32(P); this.pNext = i32(P).fill(-1)
     this.pTaste = f32(P * WANTS); this.pCar = new Uint8Array(P); this.pMin = f32(P); this.pSchool = f32(P)
     this.pTrade = new Uint8Array(P); this.pTrain = new Uint8Array(P); this.pGoal = new Uint8Array(P); this.pIdle = new Uint8Array(P); this.pStay = new Uint8Array(P); this.pCare = i32(P).fill(-1)
-    this.fTrade = new Uint8Array(F); this.fKids = f32(F); this.dine = f32(N); this.reachFood = f32(N).fill(.8); this.foodAt = f64(N); this.careGap = f32(N); this.pull = f32(N).fill(1)
+    this.fHeavy = new Uint8Array(F); this.fTrade = new Uint8Array(F); this.fKids = f32(F); this.dine = f32(N); this.reachFood = f32(N).fill(.8); this.foodAt = f64(N); this.careGap = f32(N); this.pull = f32(N).fill(1)
     this.hUid = i32(H); this.hHead = i32(H).fill(-1); this.hSize = new Int16Array(H); this.hUnit = i32(H).fill(-1); this.hCash = f64(H); this.hInc = f32(H)
     this.hTaste = f32(H * WANTS); this.hShop = i32(H * BASKETS).fill(-1); this.hLook = new Uint8Array(H); this.hOut = new Int16Array(H)
     this.hCar = new Uint8Array(H); this.hDiv = f64(H); this.hU = f32(H); this.hMoved = i32(H).fill(-1); this.hWasRent = f32(H); this.hWasMin = f32(H); this.hWasArea = f32(H)
@@ -322,7 +349,7 @@ export class Sim {
   /** opens the plots along every street there is */
   settle() {
     const { map: m, traffic: t } = this
-    for (let p = 0; p < m.plots; p++) if (!this.ready[p] && t.built[m.plink[p]] && this.open[m.ltile[m.plink[p]]] && this.owned(p)) { this.ready[p] = 1; this.bLand[p] = m.area[p] * 20 }
+    for (let p = 0; p < m.plots; p++) if (!this.ready[p] && this.into[p] < 0 && t.built[m.plink[p]] && this.open[m.ltile[m.plink[p]]] && this.owned(p)) { this.ready[p] = 1; this.bLand[p] = m.area[p] * 20 }
   }
   /** a junction becomes part of the city; rents start from those at a place nearby */
   join(k: number, from: number) { this.nodeOpen[k] = 1; this.rentRes[k] = this.rentRes[from]; this.rentCom[k] = this.rentCom[from] }
@@ -330,7 +357,7 @@ export class Sim {
     const { map: m } = this, a = m.from[e], b = m.to[e]
     this.traffic.connect(e)
     if (!this.nodeOpen[a]) this.join(a, b); else if (!this.nodeOpen[b]) this.join(b, a)
-    for (let p = m.plotAt[e >> 1]; p < m.plotAt[(e >> 1) + 1]; p++) if (!this.ready[p] && this.owned(p)) { this.ready[p] = 1; this.bLand[p] = m.area[p] * 20 }
+    for (let p = m.plotAt[e >> 1]; p < m.plotAt[(e >> 1) + 1]; p++) if (!this.ready[p] && this.into[p] < 0 && this.owned(p)) { this.ready[p] = 1; this.bLand[p] = m.area[p] * 20 }
   }
   /** can the city build this street without a bridge or tunnel, on land it owns? */
   buildable(e: number) { const { map: m } = this; return !this.traffic.built[e] && m.crossing[e] < 0 && !!(this.open[m.ltile[e]] && this.open[m.ntile[m.from[e]]] && this.open[m.ntile[m.to[e]]]) }
@@ -572,6 +599,7 @@ export class Sim {
     this.fMind[f] = ((boss < 0 ? h01(this.o.seed, this.fUid[f], 45, 0) : this.pTaste[boss * WANTS + BOLD]) * 2 - 1) * this.o.temper; this.fWant[f] = 0; this.fTrend[f] = 0; this.fChurn[f] = 0
     this.fTrade[f] = !this.o.trades ? 0 : s === EXPORT ? +(h01(this.o.seed, this.fUid[f], 49, 0) < .4) : s === CARE ? 3 : s === BUILD ? 4 : 0; this.fKids[f] = 0
     if (s === LAB && this.o.trades) this.fTrade[f] = 5
+    this.fHeavy[f] = 0
     this.fWage[f] = this.tradeWage[this.fTrade[f]] * (.96 + r.next() * .08)
     // a new firm buys nearly up-to-date equipment
     this.fTech[f] = 1 + (this.meanTech - 1) * .9; this.fDue[f] = 0; this.fRate[f] = 0; this.fLoan[f] = 0; this.fSolo[f] = 0; this.fHope[f] = this.outlook(s); this.fLoad[f] = 1
@@ -590,7 +618,11 @@ export class Sim {
   steadyBacklog = 6
   /** output per effective worker: talent of the firm times its technology */
   prod(f: number) { const s = this.fSector[f]; return this.fA[f] * (s === EXPORT || s === BUILD ? this.fTech[f] ** .7 : s === SHOP || s === FOOD || s === HOTEL ? this.fTech[f] ** .85 : 1) }
-  overhead(f: number) { return FIXED[this.fSector[f]] * (this.fSolo[f] && this.fL[f] < 4 ? .4 : 1) }
+  overhead(f: number) { return this.fHeavy[f] ? FACTORY.fixed : FIXED[this.fSector[f]] * (this.fSolo[f] && this.fL[f] < 4 ? .4 : 1) }
+  /** what an export firm makes with L at work, what it spends on equipment for each, and the floor space each needs */
+  made(f: number, L: number) { return this.fHeavy[f] ? FACTORY.k * L ** FACTORY.power : EXPORT_K * L ** .7 }
+  equip(f: number) { return this.fHeavy[f] ? FACTORY.equip : EQUIP }
+  headArea(f: number) { return this.fHeavy[f] ? FACTORY.area : HEAD_AREA }
   /** price a sector gets today */
   outlook(s: number) { return s === EXPORT ? this.goodsPrice : s === BUILD ? this.buildPrice : s === LAB ? this.labPrice : 1 }
   /** what person i gets done, and is paid for, at firm f */
@@ -1061,11 +1093,11 @@ export class Sim {
   spot(n: number) { return (1 - .004 * this.gate[n]) * (1 + this.buzz[n]) }
   /** profit-maximising staff and the monthly profit at a given location */
   plan(f: number, node: number, area: number, wage: number, loud: number): [number, number] {
-    const s = this.fSector[f], room = area / HEAD_AREA
+    const s = this.fSector[f], room = area / this.headArea(f)
     if (s === EXPORT) {
-      const k = EXPORT_K * this.prod(f) * this.fHope[f] * this.spot(node)
-      const L = Math.min(room, (.7 * k / (wage + EQUIP)) ** (1 / .3))
-      return [L, k * L ** .7 - (wage + EQUIP) * L - this.overhead(f)]
+      const k = this.made(f, 1) * this.prod(f) * this.fHope[f] * this.spot(node), pow = this.fHeavy[f] ? FACTORY.power : .7, cost = wage + this.equip(f)
+      const L = Math.min(room, (pow * k / cost) ** (1 / (1 - pow)))
+      return [L, k * L ** pow - cost * L - this.overhead(f)]
     }
     if (s === CARE) {
       const L = Math.min(room, this.month < 2 ? 4 : 10, this.careGap[node] / KIDS_PER_CARER)
@@ -1200,7 +1232,11 @@ export class Sim {
       // of two residents who might, the more enterprising one tries
       let owner = -1
       for (let j = 0; j < 2; j++) { const h = r.int(this.hTop); if (this.hSize[h] && this.hCash[h] >= 50000 && (owner < 0 || this.likes(h, VENTURE) > this.likes(owner, VENTURE))) owner = h }
-      const f = this.newFirm(s, r, owner, 40000), talent = this.fA[f]
+      // a factory takes investors from outside
+      const heavy = o.merge && s === EXPORT && r.next() < FACTORY.share, capital = heavy ? FACTORY.cash : 40000
+      if (heavy) owner = -1
+      const f = this.newFirm(s, r, owner, capital), talent = this.fA[f]
+      this.fHeavy[f] = +heavy
       this.fA[f] = 1; this.fWage[f] = (this.tradeWage[this.fTrade[f]] || wage) * 1.01
       this.findPremises(f, true)
       const u = this.fUnit[f], hurdle = 1500 + 3000 * r.next()
@@ -1210,7 +1246,7 @@ export class Sim {
         continue
       }
       this.signed(u)
-      if (owner < 0) this.fromOutside(40000); else this.hCash[owner] -= 40000
+      if (owner < 0) this.fromOutside(capital); else this.hCash[owner] -= 40000
       this.fA[f] = talent; this.c.opened++
     }
   }
@@ -1385,7 +1421,7 @@ export class Sim {
     const posts: number[] = []
     for (let f = 0; f < this.fTop; f++) {
       if (this.fSector[f] < 0) continue
-      const room = this.fUnit[f] >= 0 ? CLASS_AREA[this.uCls[this.fUnit[f]]] / HEAD_AREA * 1.15 : 1e9
+      const room = this.fUnit[f] >= 0 ? CLASS_AREA[this.uCls[this.fUnit[f]]] / this.headArea(f) * 1.15 : 1e9
       const v = Math.max(0, Math.min(Math.round(this.fTarget[f] - this.fL[f]), room - this.fHeads[f] | 0))
       this.fVac[f] = this.fPosted[f] = v
       for (let k = Math.min(v, 6); k > 0; k--) posts.push(f)
@@ -1642,7 +1678,7 @@ export class Sim {
     let makers = 0, made = 0, bought = done * MATERIAL, labs = 0, dues = 0
     for (let f = 0; f < this.fTop; f++) {
       const s = this.fSector[f], L = Math.max(0, this.fL[f])
-      if (s === EXPORT) { makers++; made += EXPORT_K * this.prod(f) * this.spot(this.fNode[f]) * L ** .7 }
+      if (s === EXPORT) { makers++; made += this.made(f, L) * this.prod(f) * this.spot(this.fNode[f]) }
       else if (s === SHOP) bought += sold[f] * IMPORT
       else if (s === FOOD) bought += sold[f] * FOOD_IMPORT
       else if (s === HOTEL) bought += sold[f] * HOTEL_IMPORT
@@ -1666,8 +1702,9 @@ export class Sim {
       if (s === CITY) { this.cityCash -= w; continue }
       let rev = 0
       if (s === EXPORT) {
-        rev = EXPORT_K * this.prod(f) * this.goodsPrice * this.spot(this.fNode[f]) * L ** .7
-        this.fCash[f] += rev - EQUIP * L; this.fromOutside(rev - EQUIP * L); this.c.exports += rev; this.c.imports += EQUIP * L; rev -= EQUIP * L
+        rev = this.made(f, L) * this.prod(f) * this.goodsPrice * this.spot(this.fNode[f])
+        const kit = this.equip(f) * L
+        this.fCash[f] += rev - kit; this.fromOutside(rev - kit); this.c.exports += rev; this.c.imports += kit; rev -= kit
       } else if (s === SHOP || s === FOOD || s === HOTEL) {
         const q = sold[f], imp = s === FOOD ? FOOD_IMPORT : s === HOTEL ? HOTEL_IMPORT : IMPORT
         rev = q * (this.fPrice[f] - imp); this.fCash[f] -= q * imp; this.fromOutside(-q * imp); this.c.imports += q * imp
@@ -1816,33 +1853,18 @@ export class Sim {
       const wet = this.services.cover, dry = wet[4 * m.nodes + m.pnode[p]] < .3 || wet[5 * m.nodes + m.pnode[p]] < .3 || wet[7 * m.nodes + m.pnode[p]] < .3
       this.c.decisions++
       const n = m.pnode[p], A = m.area[p], own = this.plotOwner(p), r = new Rng(o.seed, p, month, 71)
-      const dig = m.slope[p] * GROUNDWORK * this.buildPrice
-      let best = -1e12, bc = 0, bu = 0, bf = 0, bv = 0, cost = 0
-      for (let c = 0; c < CLASSES; c++) {
-        if (c >= RES && !this.allowedCom(n)) continue
-        const area = CLASS_AREA[c], base = (c < RES ? this.rentRes : this.rentCom)[n] * this.classFactor[c] * occ[c] * this.front(c, p)
-        for (const f of TRY_FLOORS) {
-          if (f > P.maxFloors) break
-          for (const cov of TRY_COVER) {
-            if (cov > P.maxCoverage + 1e-6) break
-            const units = A * cov * f * .85 / area | 0
-            this.c.options++
-            if (units < 1 || units > 90) continue
-            const net = units * area, k = net / .85 * BUILD_COST * (1 + .035 * (f - 1) ** 1.3) * this.buildPrice + A * cov * dig
-            const bonus = 1 + (c < RES ? .25 * (.55 - cov) + (units < 3 ? .06 : 0) : 0)
-            const v = 12 * (base * bonus - OPEX) * net / yieldNeed - k
-            if (v > best) { best = v; bc = c; bu = units; bf = f; bv = cov; cost = k }
-          }
-        }
-      }
+      let plan = this.design(p, A, m.slope[p], occ, yieldNeed)
       const wide = .3 + .9 * o.foresight, luck = 1 - wide / 2 + wide * h01(o.seed, p, month, 72)
       let old = 0
       if (this.bCls[p] >= 0) { for (let u = this.bFirst[p]; u >= 0; u = this.uNext[u]) old += Math.max(0, this.marketRent(u) - OPEX * CLASS_AREA[this.uCls[u]]) * 12 / yieldNeed; old += this.bUnits[p] * CLASS_AREA[this.bCls[p]] * 250 }
       // land is worth what the best permitted building could earn on it, less the tax on holding it
-      const worth = Math.max(A * 20, best) * yieldNeed / (yieldNeed + P.landTax)
+      const worth = Math.max(A * 20, plan.value) * yieldNeed / (yieldNeed + P.landTax)
       this.bLand[p] += (worth - this.bLand[p]) * .4
-      if (!dry && best * luck > cost * .08 && best * luck > old * 1.1) {
-        const equity = cost * .3
+      const join = dry || !o.merge ? undefined : this.joining(p, plan, old, luck, occ, yieldNeed), land = join ? join.price : 0
+      if (join) plan = join.plan
+      const { value: best, cost } = plan
+      if (!dry && best * luck > cost * .08 && best * luck - land > old * 1.1) {
+        const equity = (cost + land) * .3
         let ok = true
         if (own >= 0) {
           if (this.hCash[own] < equity) { ok = false; if (r.next() < .5) { this.sell(p, own, r); ok = this.plotOwner(p) < 0 } }
@@ -1850,17 +1872,70 @@ export class Sim {
         }
         if (ok) {
           const o2 = this.plotOwner(p)
-          this.fromOutside(o2 < 0 ? cost : cost - equity)
+          this.fromOutside(o2 < 0 ? cost + land : cost + land - equity)
           if (this.bCls[p] >= 0) this.demolish(p)
-          this.bDebt[p] += cost * .7; this.bBusy[p] = 1; this.classPipe[bc] += bu; this.c.started++
+          if (join) for (const q of join.plots) { const v = this.bLand[q]; this.buyPlot(q, this.asks(q)); this.absorb(p, q, v) }
+          this.bDebt[p] += (cost + land) * .7; this.bBusy[p] = 1; this.classPipe[plan.cls] += plan.units; this.c.started++
           for (let c = 0; c < CLASSES; c++) occ[c] = occupancy(c)
-          this.projects.push({ plot: p, cls: bc, units: bu, floors: bf, cover: bv, cost, left: cost, escrow: cost })
+          this.projects.push({ plot: p, cls: plan.cls, units: plan.units, floors: plan.floors, cover: plan.cover, cost, left: cost, escrow: cost })
           continue
         }
       }
       if (own >= 0 && (this.hCash[own] < -4000 || r.next() < .02)) this.sell(p, own, r)
       else if (own < 0) this.offer(p, r)
     }
+  }
+  /** the building that earns most on `A` m² at plot p: use, number and size of units, floors, share of the ground covered */
+  design(p: number, A: number, slope: number, occ: number[], yieldNeed: number): Plan {
+    const { policy: P } = this, n = this.map.pnode[p], dig = slope * GROUNDWORK * this.buildPrice, out: Plan = { value: -1e12, cls: 0, units: 0, floors: 0, cover: 0, cost: 0 }, com = this.allowedCom(n)
+    for (let c = 0; c < CLASSES; c++) {
+      const hall = c >= HALL
+      if (c >= RES && !com || hall && !this.o.merge) continue
+      const area = CLASS_AREA[c], base = (c < RES ? this.rentRes : this.rentCom)[n] * this.classFactor[c] * occ[c] * this.front(c, p)
+      for (const f of TRY_FLOORS) {
+        if (f > P.maxFloors || hall && f > HALL_FLOORS) break
+        for (const cov of TRY_COVER) {
+          if (cov > P.maxCoverage + 1e-6) break
+          const share = !this.o.merge ? .85 : SHELL - (hall ? 0 : (CORE + CORE_RISE * f) / (A * cov)), units = A * cov * f * share / area | 0
+          this.c.options++
+          if (units < 1 || units > UNITS) continue
+          const net = units * area, k = net / share * BUILD_COST * (hall ? HALL_COST : 1) * (1 + .035 * (f - 1) ** 1.3) * this.buildPrice + A * cov * dig
+          const bonus = 1 + (c < RES ? .25 * (.55 - cov) + (units < 3 ? .06 : 0) : 0)
+          const v = 12 * (base * bonus - OPEX) * net / yieldNeed - k
+          if (v > out.value) { out.value = v; out.cls = c; out.units = units; out.floors = f; out.cover = cov; out.cost = k }
+        }
+      }
+    }
+    return out
+  }
+  /** what the owner of a plot wants for it */
+  asks(q: number) { return this.worth(q) * ASK }
+  /** Would a larger building on this plot and those next door earn more, after paying the neighbours what they ask? Looks along the street, the cheaper side first. */
+  joining(p: number, alone: Plan, old: number, luck: number, occ: number[], yieldNeed: number): { plan: Plan; plots: number[]; price: number } | undefined {
+    const { map: m } = this, free = (q: number) => q >= 0 && this.ready[q] && !this.bBusy[q] && !this.bPub[q]
+    let quad: ArrayLike<number> = m.poly.slice(p * 8, p * 8 + 8), A = m.area[p], rise = m.slope[p] * A, price = 0, best = Math.max(alone.value * 1.03, alone.value + A), a = this.before[p], b = this.after[p], found: { plan: Plan; plots: number[]; price: number } | undefined
+    const plots: number[] = []
+    while (plots.length < JOIN - 1) {
+      const qa = free(a) ? joined(m.poly.subarray(a * 8, a * 8 + 8), quad) : undefined, qb = free(b) ? joined(quad, m.poly.subarray(b * 8, b * 8 + 8)) : undefined
+      if (!qa && !qb) break
+      const left = qa && (!qb || this.asks(a) / m.area[a] <= this.asks(b) / m.area[b]), q = left ? a : b
+      quad = (left ? qa : qb)!; price += this.asks(q); A += m.area[q]; rise += m.slope[q] * m.area[q]; plots.push(q)
+      if (left) a = this.before[a]; else b = this.after[b]
+      const plan = this.design(p, A, rise / A, occ, yieldNeed), gain = plan.value - price
+      if (gain > best && plan.value * luck > plan.cost * .08 && plan.value * luck - price > old * 1.1) { best = gain; found = { plan, plots: plots.slice(), price } }
+    }
+    return found
+  }
+  /** plot q becomes part of p, its neighbour along the street */
+  absorb(p: number, q: number, land: number) {
+    const { map: m } = this, last = this.after[p] === q, quad = joined(...(last ? [p, q] : [q, p]).map(k => m.poly.subarray(k * 8, k * 8 + 8)) as [Float32Array, Float32Array])!, A = m.area[p], B = m.area[q], mix = (f: Float32Array) => { f[p] = (f[p] * A + f[q] * B) / (A + B); f[q] = 0 }
+    if (last) { const n = this.after[p] = this.after[q]; if (n >= 0) this.before[n] = p } else { const n = this.before[p] = this.before[q]; if (n >= 0) this.after[n] = p }
+    mix(m.slope); mix(m.pz); mix(m.woods); mix(this.woods)
+    m.poly.set(quad, p * 8); m.poly.fill(0, q * 8, q * 8 + 8); m.area[p] = A + B; m.area[q] = 0
+    this.bLand[p] += land; this.ready[q] = 0; this.setOwner(q, -1); this.into[q] = p
+    const own = this.parts.get(p) ?? [p]
+    for (const k of this.parts.get(q) ?? [q]) { this.into[k] = p; own.push(k) }
+    this.parts.delete(q); this.parts.set(p, own); this.merged++; this.mergers.push({ plot: p, gone: q, quad: Array.from(quad) })
   }
   worth(p: number) {
     let v = 0
@@ -1955,7 +2030,7 @@ export class Sim {
       month: this.month, pop, households: hh, homeless: out, workers: work, unemployment: seek ? 1 - work / seek : 0, wage: this.meanWage(),
       rent: rs / Math.max(1, rn), rentCentre: rc / Math.max(1, rcn), rentEdge: re / Math.max(1, ren), vacancy: vac / Math.max(1, homes), comVacancy: cv / Math.max(1, com), rentShare: rents / Math.max(1, incs),
       land: land / area, landCentre: lc / Math.max(1, lca), landEdge: le / Math.max(1, lea), price: ps / Math.max(1, pd), buildPrice: this.buildPrice, homes, floorsAvg: fl / Math.max(1, bn), density: floor / area,
-      exportFirms: n[0], shops: n[1], builders: n[2], exportJobs: L[0], opened: c.opened, closed: c.closed, commute: min / Math.max(1, work), carShare: car / Math.max(1, work), carOwners: cars / Math.max(1, hh),
+      exportFirms: n[0], shops: n[1], builders: n[2], exportJobs: L[0], opened: c.opened, closed: c.closed, commute: min / Math.max(1, work), carShare: car / Math.max(1, work), carOwners: cars / Math.max(1, hh), merged: this.merged, factories: this.fHeavy.reduce((s, x, f) => s + (x && this.fSector[f] === EXPORT ? 1 : 0), 0),
       moves: c.moves, jobMoves: c.jobMoves, births: c.births, deaths: c.deaths, arrived: c.arrived, left: c.left, started: c.started,
       cityCash: this.cityCash, cityIncome: this.cityIncome, exports: c.exports, imports: c.imports, netOutside: this.outsideNet - net, wellbeing: wb / Math.max(1, wbn), consumption: this.spent / Math.max(1, pop),
       decisions: c.decisions, options: c.options, trips: c.trips, fired: c.fired, service: this.service, unserved: c.unserved, restaurants: n[FOOD], carePlaces: small ? placed / small : 0, stayHome: home, learning, trained: c.trained, freeHours: hoursN ? hours / hoursN : 0, careFee: careN ? fee / careN : 0,

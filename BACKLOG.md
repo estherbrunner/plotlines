@@ -10,7 +10,9 @@ None open.
 
 - T25 Tiles next to the city without a price now say why: "no street yet" or "no building land". City 1, hilly, continental, sea to the east, around year 29: the tile west of the city at the river. Pictures: `inbox/T25-map.png`, `inbox/T25-3d.png`.
 
-- T18 Households decide whether to own a car, and drive when fuel and time together make it quicker. After 30 years 27 to 30% of workers drive (before: 1 to 2%) and about 70% of households have a car: over 80% of those with children, 15% of people living alone, 5% of pensioners. Traffic is about five times as dense, streets get widened, and the main ones jam. Look at the traffic on the map after 20 to 30 years, and at a home for "They own a car". Try "Commuting by car": a charge of 50 to 100 a month should empty the streets step by step. One car per household so far. Noise counts from 500 simulated cars a day instead of 200.
+- T18 Households decide whether to own a car, and drive when fuel and time together make it quicker. After 30 years 27 to 30% of workers drive (before: 1 to 2%) and about 70% of households have a car: over 80% of those with children, 15% of people living alone, 5% of pensioners. Traffic is about five times as dense, streets get widened, and the main ones jam. Look at the traffic on the map after 20 to 30 years, and at a home for "They own a car". Try "Commuting by car": with 30 a month 21% drive after 20 years, with 60 14%, with 100 7%. One car per household so far. Noise counts from 500 simulated cars a day instead of 200.
+
+- T23 and T21 Developers buy neighbouring plots and merge them, and buildings differ by use. In two cities after 30 years: 550 to 720 plots merged, half the plots under 900 m², the largest 4,500 m² (seven plots at most). About 100 factories with 20 workers each in low halls. Business on merged plots has 4 floors on average, on single ones 3; homes hardly differ. After 100 years (60 for the 25,000 city) the eight test cities have 8 to 51% fewer people than with T18 alone, and in seven of them the way to work is shorter: larger plots have not spread the city out. Look at the edge of the city and at the centre after 30 years. Click a building: its plot says "merged from". Pictures: `inbox/T21-near.png`, `inbox/T21-far.png`, `inbox/T21-map.png`.
 
 ## Cluster: Verification
 
@@ -21,9 +23,7 @@ None open.
 
 Report `2026-12-24-140216`: after 119 years 156 facilities, many of them small, and buildings all about the same size.
 
-- [ ] T21 Buildings differ by use: heavy industry takes large, low buildings on large plots; homes grow either wide or tall; dense business goes up. Today the largest premises have 700 m², room for about 45 people, so no large factory can exist. Needs D8. Touches `sim.ts` (sizes, firms, builders) and the 3D view.
-- [ ] T23 Developers buy adjacent plots and merge them. Before T21 if D8 says so.
-- [ ] T22 Ministers propose to replace several small facilities by a larger one, and sell or reuse the old plots. Large facilities stand on one large plot instead of a row of small ones. Needs T23 for the plots; the replacement itself does not.
+- [ ] T22 Ministers propose to replace several small facilities by a larger one, and sell or reuse the old plots. Large facilities stand on one large plot instead of a row of small ones. They can merge plots like developers do since T23.
 
 ## Cluster: Street network (changes the economy, new baseline)
 
@@ -49,4 +49,5 @@ Report `2026-12-24-121711`. Figures from a rerun in Node, which gives a similar 
 ## Later
 
 - [ ] T13 A richer economy, starting with where food comes from: farming that depends on land and weather. After the departments and the budget.
-- [ ] T24 Several buildings on one plot. Needs T23.
+- [ ] T24 Several buildings on one plot.
+- [ ] T26 Merge plots back to back too, and split large ones again. Today plots merge along one street only, and for good.
