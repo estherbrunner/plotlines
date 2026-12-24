@@ -239,13 +239,15 @@ const painter = (dark: boolean, ground: string, empty: string, civic: string) =>
     return c
   }
 }
+/** what stands on a tile next to the city: price and payback, or why it is not for sale */
+const tag = (t: number) => view!.barred[t] ? ['Not for sale', view!.barred[t] === 1 ? 'no street yet' : 'no building land'] : [million(view!.price[t]), payback(view!.years[t])]
 const draw = () => {
   requestAnimationFrame(draw)
   if (!dirty) return
   dirty = false
   chart()
   if (!map) return
-  if (solid) { if (view) scene?.update({ map, view, city, colour: painter(false, '#ffffff', '#ece9e1', '#f4f5f8'), tag: t => `${million(view!.price[t])}\n${payback(view!.years[t])}`, tile, plot: picked }); return }
+  if (solid) { if (view) scene?.update({ map, view, city, colour: painter(false, '#ffffff', '#ece9e1', '#f4f5f8'), tag: t => tag(t).join('\n'), tile, plot: picked }); return }
   const w = canvas.clientWidth, h = canvas.clientHeight, d = devicePixelRatio
   if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d) }
   frame(w, h)
@@ -281,12 +283,13 @@ const draw = () => {
     if (view && !view.ready[p]) continue
     ctx.fillStyle = colour(p); ctx.fill(paths[p])
   }
-  if (view) for (let t = 0; t < tilePaths.length; t++) if (view.price[t] < Infinity) {
-    const afford = view.price[t] <= (mine?.rows.at(-1)?.cityCash ?? 0)
-    ctx.strokeStyle = sale; ctx.lineWidth = (t === tile ? 4 : land ? 2 : 1.5) / scale; ctx.setLineDash(t === tile || afford ? [] : [8 / scale, 6 / scale]); ctx.stroke(tilePaths[t])
+  if (view) for (let t = 0; t < tilePaths.length; t++) if (view.price[t] < Infinity || view.barred[t]) {
+    const barred = view.barred[t] > 0, afford = view.price[t] <= (mine?.rows.at(-1)?.cityCash ?? 0)
+    ctx.strokeStyle = sale; ctx.lineWidth = (t === tile ? 4 : land ? 2 : 1.5) / scale; ctx.setLineDash(t === tile || afford ? [] : [8 / scale, 6 / scale]); if (!barred) ctx.stroke(tilePaths[t])
+    const [first, second] = tag(t)
     const size = Math.min(16 / scale, 130)
-    if (size * scale >= 11) { ctx.fillStyle = sale; ctx.font = `600 ${size}px Overpass, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; label(million(view.price[t]), tileMid[t][0], tileMid[t][1] - size * .6)
-      ctx.font = `400 ${size * .85}px Overpass, system-ui, sans-serif`; const pay = payback(view.years[t]); if (ctx.measureText(pay).width < map!.size / map!.tiles * .95) label(pay, tileMid[t][0], tileMid[t][1] + size * .6) }
+    if (size * scale >= 11) { ctx.fillStyle = sale; ctx.font = `600 ${size}px Overpass, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.globalAlpha = barred ? .75 : 1; label(first, tileMid[t][0], tileMid[t][1] - size * .6)
+      ctx.font = `400 ${size * .85}px Overpass, system-ui, sans-serif`; if (ctx.measureText(second).width < map!.size / map!.tiles * .95) label(second, tileMid[t][0], tileMid[t][1] + size * .6); ctx.globalAlpha = 1 }
   }
   ctx.setLineDash([])
   const badge = (list: number[], k: number, back: string, front: string) => {

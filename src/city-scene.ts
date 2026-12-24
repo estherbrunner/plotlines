@@ -11,7 +11,7 @@ import type { FromWorker, PublicInfo, View } from './worker.ts'
 import type { Setup } from './terrain.ts'
 
 export type Mapping = Extract<FromWorker, { type: 'map' }>
-/** what the city looks like now; `colour` gives a building's colour in the map layer chosen, `tag` the text on a tile for sale */
+/** what the city looks like now; `colour` gives a building's colour in the map layer chosen, `tag` the text on a tile next to the city */
 export interface Look { map: Mapping; view: View; city?: PublicInfo; colour: (p: number) => string; tag: (t: number) => string; tile: number; plot: number }
 
 const FLOOR = 3.1, DECK = 3.5
@@ -374,6 +374,11 @@ export class CityScene {
       const x = (t % T + .5) * m.size / T - s, z = ((t / T | 0) + .5) * m.size / T - s
       this.sprite(this.glyph(tag(t), t === tile ? '#ffd84d' : '#16181dcc', t === tile ? '#16181d' : '#ffffff', true), x, Math.max(0, this.land.heightAt(x, z)) + 30, z)
     }
+    v.barred.forEach((why, t) => {
+      if (!why) return
+      const x = (t % T + .5) * w - s, z = ((t / T | 0) + .5) * w - s
+      this.sprite(this.glyph(tag(t), '#16181d66', '#e4e6eb', true), x, Math.max(0, this.land.heightAt(x, z)) + 30, z)
+    })
     const key = sale.join() + '/' + tile
     if (key === this.framed && this.frames.children.length) return
     this.framed = key
