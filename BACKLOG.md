@@ -4,11 +4,13 @@ Milestone 1, Trustworthy. Clusters and tasks are in priority order.
 
 ## Decisions
 
-- **Should fumes bother people?** Today they only harm trees: homes, shops and offices settle next to a factory as if it were clean. Only its lorries' noise counts. Recommended: yes (T31). It is what a player expects from the Pollution layer, and factory districts could then emerge by themselves. The price: factories may ring the city in and make it smaller, so it needs tuning, and cleaner technology has to be worth it.
+None open.
 
 ## Ready to test
 
-Nothing.
+- T31 Fumes bother people: residents avoid them, those who care for green most; shops, restaurants, hotels and research do less business where the air is worse than elsewhere in town. Factories now pollute four times as much per m² as workshops, homes and shops half as much as before. In a city of 60 years industry gathered in the west and southeast, homes in the other directions. After 80 years factories line most of the outskirts in 11 to 14 of 16 directions, as before (12 to 14), and homes take 31 to 55% of the outskirts. Size after 100 years: five of eight test cities larger, three smaller, so no trend. Look at the map layers Pollution and Surroundings and at where homes and industry settle over 80 years. Pictures: `inbox/T31-use.png`, `inbox/T31-pollution.png`, `inbox/T31-3d.png`.
+- T28 The city's own power, waste and sewage plants keep to the zones: usual ones count like factories, the cleanest class like workshops. If no zone allows them, they go to the outskirts. Plants that stand already may stay.
+- T22 One larger facility instead of several small ones, as a proposal of its own or as a choice when a service needs more room. The old ones close when it opens, and their land is sold. New facilities merge plots that lie side by side along a street. Left alone, cities can rarely pay for it (about one replacement in 80 years); set the proposals to ask you, and save up.
 
 ## Cluster: Traffic (changes the economy, new baseline)
 
@@ -22,9 +24,9 @@ Measured in six cities after 45 years (flat 1 and coast 3, three runs each). Wid
 
 Findings of 2026-12-24: too much industry still after T29; larger cities are polluted everywhere; without higher taxes the city cannot afford land.
 
-- [ ] T36 Compare changes over several runs of each city. A tax of 19.01% instead of 19% moves the population after 60 years by up to 10,000 of about 50,000, so a single run proves little. Before T31 and T35. Touches `verify.ts`.
-- [ ] T31 Fumes bother residents, shops and offices, and factories find their place accordingly. Around 90% of the outskirts lie within 200 m of a factory. Cities without factories were the largest or nearly so (54,000 and 62,000 people instead of 43,000 to 53,000 and 45,000 to 55,000 after 60 years), one run each. See Decisions. Needs T36.
-- [ ] T35 Land prices: in two cities left alone, money was what stopped the city from buying in 9% and 34% of the quarters after year 20; mostly it waited because a quarter of its land was still free. At 24% income tax money never stopped it. Whether cheaper land, or a price not tied to land value, makes cities larger is open: one run each was inconclusive. Needs T36.
+- [ ] T37 Only if factories close the city in: a zone for industry in one direction only, and rules that make cleaner technology mandatory. Esther wants to try without first.
+- [ ] T38 Cleaner plants for the city itself. In a test city after 40 years, before T31, its two power plants, landfill and sewage ponds caused 67% of all fumes and factories 6%, because it could only afford the cheapest and dirtiest class.
+- [ ] T35 Land prices: in two cities left alone, money was what stopped the city from buying in 9% and 34% of the quarters after year 20; mostly it waited because a quarter of its land was still free. At 24% income tax money never stopped it. Whether cheaper land, or a price not tied to land value, makes cities larger is open: one run each was inconclusive.
 
 ## Cluster: Verification
 
@@ -35,8 +37,6 @@ Findings of 2026-12-24: too much industry still after T29; larger cities are pol
 
 Report `2026-12-24-140216`: after 119 years 156 facilities, many of them small, and buildings all about the same size.
 
-- [ ] T28 The city's own power plants, waste and sewage works follow the zones too. Touches the search for sites in `services.ts`.
-- [ ] T22 Ministers propose to replace several small facilities by a larger one, and sell or reuse the old plots. Large facilities stand on one large plot instead of a row of small ones. They can merge plots like developers do since T23.
 
 ## Cluster: Street network (changes the economy, new baseline)
 

@@ -139,6 +139,11 @@ const FIXED = [11000, 9000, 9000, 0, 4000, 1500, 10000, 4500], START_SIZE = [14,
 /** cars a day at which a street is two thirds as busy as a street can feel; what that costs residents and brings shops; how much firms gain from others nearby */
 const BUSY = 500, PASSERS = .35, BUZZ = .045
 export const NOISE = .3
+/** what the worst air at home costs in well-being, for the average taste for green, and the air in the average city elsewhere */
+export const FUMES = .3
+const ELSE_FUMES = .2
+/** share of customers, guests and research lost where the air is worst */
+const SPOIL = .35
 const ELSE_RENT = 18, ELSE_MIN = 22, ELSE_TAX = .19
 /** months without migration, so the first homes and jobs get filled */
 const WARMUP = 12
@@ -781,6 +786,8 @@ export class Sim {
     return Math.max(6, (60 * adults - 27 * workers - minutes / 6 - (care ? 24 : 0)) / Math.max(1, adults) - 3 + 1.5 * shops)
   }
   /** how much noise bothers a household, against the average */
+  /** how much bad air bothers a household, against the average */
+  airy(h: number) { return .5 + this.likes(h, GREEN) }
   quiet(h: number) { return .1 + 1.8 * this.likes(h, QUIET) }
   /** Well-being of household h in unit u at a given rent, with or without a car, whichever suits it better there; memDrive says by how much. Call loadMembers first. */
   homeValue(h: number, u: number, rent: number, inc: number) {
@@ -801,7 +808,7 @@ export class Sim {
     return Math.max(foot, wheels) - .6 * Math.log(size)
       + .3 * (.5 + this.likes(h, SPACE)) * Math.log(CLASS_AREA[this.uCls[u]] / (20 + 18 * size))
       + .25 * this.likes(h, GREEN) * this.green[n] + .1 * this.access[n] + .4 * Math.log(this.wear(this.uPlot[u]))
-      + this.services.feel(h, n) - this.resent(h) - NOISE * this.loud[this.uPlot[u]] * this.quiet(h) + .24 * h01(this.hUid[h], this.uPlot[u], 7, 0)
+      + this.services.feel(h, n) - this.resent(h) - NOISE * this.loud[this.uPlot[u]] * this.quiet(h) - FUMES * this.air.stuffy[n] * this.airy(h) + .24 * h01(this.hUid[h], this.uPlot[u], 7, 0)
   }
   /** compares a random sample of empty homes with the present one */
   findHome(h: number, purpose: number, need = -1e9): boolean {
@@ -1095,6 +1102,8 @@ export class Sim {
   shopCap(f: number, L: number) { return (this.fSector[f] === FOOD ? FOOD_K : this.fSector[f] === HOTEL ? HOTEL_K : SHOP_K) * this.prod(f) * Math.max(0, L) ** .85 }
   /** what a place does for an export firm: the way out of town, and other firms nearby */
   spot(n: number) { return (1 - .004 * this.gate[n]) * (1 + this.buzz[n]) }
+  /** what clean air does for shops, restaurants, hotels and research, against the average place in town */
+  fresh(n: number) { return 1 - SPOIL * this.air.foul[n] }
   /** profit-maximising staff and the monthly profit at a given location */
   plan(f: number, node: number, area: number, wage: number, loud: number): [number, number] {
     const s = this.fSector[f], room = area / this.headArea(f)
@@ -1112,12 +1121,12 @@ export class Sim {
       return [real, this.shopCap(f, real) * (this.fPrice[f] - HOTEL_IMPORT) - wage * real - this.overhead(f)]
     }
     if (s === SHOP || s === FOOD) {
-      const p = this.fPrice[f], sales = this.month < 2 ? 1 : Math.min(1.3, (s === FOOD ? this.reachFood : this.reach)[node] * (1 + PASSERS * loud))
+      const p = this.fPrice[f], sales = this.month < 2 ? 1 : Math.min(1.3, (s === FOOD ? this.reachFood : this.reach)[node] * (1 + PASSERS * loud) * this.fresh(node))
       const L = Math.min(room, s === FOOD ? 9 : 14)
       const real = Math.min(L, L * sales)
       return [real, this.shopCap(f, real) * (p - (s === FOOD ? FOOD_IMPORT : IMPORT)) - wage * real - this.overhead(f)]
     }
-    const k = s === LAB ? LAB_K * this.fA[f] * this.fHope[f] * (1 + this.buzz[node]) : BUILD_K * this.prod(f) * this.fHope[f] * (1 - MATERIAL)
+    const k = s === LAB ? LAB_K * this.fA[f] * this.fHope[f] * (1 + this.buzz[node]) * this.fresh(node) : BUILD_K * this.prod(f) * this.fHope[f] * (1 - MATERIAL)
     const L = Math.min(room, (.7 * k / wage) ** (1 / .3))
     return [L, k * L ** .7 - wage * L - this.overhead(f)]
   }
@@ -1562,7 +1571,7 @@ export class Sim {
     for (let i = this.hHead[h]; i >= 0; i = this.pNext[i]) { if (this.seeksWork(i)) jobs++; if (this.pAge[i] >= 228) adults++; else { kids++; if (this.pAge[i] < 60 && this.pCare[i] < 0) care = 1 } }
     const inc = this.outsideIncome(h), area = Math.min(want * 1.25, inc * .35 / ELSE_RENT), c = inc - area * ELSE_RENT - jobs * CAR * .5
     return Math.log(c / 1000) + Math.max(0, Math.log(Math.max(.1, 1 - CAR / c)) + this.carJoy(h, kids)) - .6 * Math.log(size) + .3 * (.5 + this.likes(h, SPACE)) * Math.log(area / want) - .005 * ELSE_MIN * jobs * (.5 + this.likes(h, NEAR)) + .3 * Math.log(this.freeHours(adults, jobs, ELSE_MIN * jobs, care, 0) / 40) + .125 * this.likes(h, GREEN) + .16
-      - NOISE * ELSE_LOUD * (this.quiet(h) - 1) + .3 * ELSE_DINE * (this.likes(h, LIVELY) - .5)
+      - FUMES * ELSE_FUMES * this.airy(h) - NOISE * ELSE_LOUD * (this.quiet(h) - 1) + .3 * ELSE_DINE * (this.likes(h, LIVELY) - .5)
   }
   meanWage() { let s = 0, n = 0; for (let f = 0; f < this.fTop; f++) if (this.fSector[f] >= 0) { s += this.fWage[f] * this.fL[f]; n += this.fL[f] } return s / Math.max(1, n) }
 
@@ -1620,7 +1629,7 @@ export class Sim {
     for (let f = 0; f < this.fTop; f++) if (this.fUnit[f] >= 0) { if (this.fSector[f] === SHOP) shops.push(f); else if (this.fSector[f] === FOOD) tables.push(f); else if (this.fSector[f] === HOTEL) hotels.push(f) }
     this.spendAt.fill(0); this.foodAt.fill(0)
     const appeal = f32(this.fTop), left = f64(this.fTop), asked = f64(this.fTop), sold = f64(this.fTop)
-    for (const f of [...shops, ...tables]) { appeal[f] = -3.5 * Math.log(this.fPrice[f]) + PASSERS * this.loudAt(f); left[f] = this.shopCap(f, this.fL[f]) }
+    for (const f of [...shops, ...tables]) { appeal[f] = -3.5 * Math.log(this.fPrice[f]) + PASSERS * this.loudAt(f) - SPOIL * this.air.foul[this.fNode[f]]; left[f] = this.shopCap(f, this.fL[f]) }
     this.spent = 0
     const first = this.hTop ? hash(o.seed, month, 63, 0) % this.hTop : 0
     for (let q = 0; q < this.hTop; q++) {
@@ -1692,7 +1701,7 @@ export class Sim {
       else if (s === SHOP) bought += sold[f] * IMPORT
       else if (s === FOOD) bought += sold[f] * FOOD_IMPORT
       else if (s === HOTEL) bought += sold[f] * HOTEL_IMPORT
-      else if (s === LAB) labs += LAB_K * this.fA[f] * (1 + this.buzz[this.fNode[f]]) * L ** .7
+      else if (s === LAB) labs += LAB_K * this.fA[f] * (1 + this.buzz[this.fNode[f]]) * this.fresh(this.fNode[f]) * L ** .7
       if (s >= 0 && s !== CITY && s !== LAB) dues += KNOWHOW * this.overhead(f) + Math.min(this.fRate[f], this.fDue[f])
     }
     const home = Math.min(made * .9, bought * LOCAL_GOODS * this.o.local * (1 - Math.exp(-makers / 400)))
@@ -1721,7 +1730,7 @@ export class Sim {
       } else if (s === CARE) {
         rev = fees[f] - 400 * L; this.fCash[f] -= 400 * L; this.fromOutside(-400 * L); this.c.imports += 400 * L
       } else if (s === LAB) {
-        rev = LAB_K * this.fA[f] * (1 + this.buzz[this.fNode[f]]) * L ** .7 * perUnit; this.fCash[f] += rev; this.fromOutside(rev)
+        rev = LAB_K * this.fA[f] * (1 + this.buzz[this.fNode[f]]) * this.fresh(this.fNode[f]) * L ** .7 * perUnit; this.fCash[f] += rev; this.fromOutside(rev)
       } else {
         rev = cap ? done * BUILD_K * this.prod(f) * L ** .7 / cap : 0
         const mat = rev * MATERIAL
@@ -1780,7 +1789,7 @@ export class Sim {
     for (let n = 0; n < m.nodes; n++) {
       let x = 1.25 - .6 * Math.min(1.2, this.centreDist[n])
       for (const f of marks) x += .25 * Math.max(0, 1 - Math.hypot(m.nx[f.node] - m.nx[n], m.ny[f.node] - m.ny[n]) / 900)
-      this.pull[n] = x
+      this.pull[n] = x * this.fresh(n)
     }
     let beds = 0, bill = 0, taxed = 0, slept = 0
     for (const f of hotels) { left[f] = this.shopCap(f, this.fL[f]); beds += left[f]; bill += left[f] * this.fPrice[f] }
@@ -1936,6 +1945,8 @@ export class Sim {
     }
     return found
   }
+  /** are they neighbours along a street that make one sensible plot together? */
+  joins(p: number, q: number) { const [a, b] = this.after[p] === q ? [p, q] : [q, p], P = this.map.poly; return this.o.merge > 0 && this.after[a] === b && !!joined(P.subarray(a * 8, a * 8 + 8), P.subarray(b * 8, b * 8 + 8)) }
   /** plot q becomes part of p, its neighbour along the street */
   absorb(p: number, q: number, land: number) {
     const { map: m } = this, last = this.after[p] === q, quad = joined(...(last ? [p, q] : [q, p]).map(k => m.poly.subarray(k * 8, k * 8 + 8)) as [Float32Array, Float32Array])!, A = m.area[p], B = m.area[q], mix = (f: Float32Array) => { f[p] = (f[p] * A + f[q] * B) / (A + B); f[q] = 0 }

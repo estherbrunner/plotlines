@@ -227,7 +227,7 @@ const about = () => {
 const legend: Record<string, string> = {
   zones: 'Strong is the centre, medium the inner ring, pale the outskirts. The rings grow with the city. Set the rules for each under Taxes and rules; whoever is there already may stay.',
   taste: 'How much the residents of each building care: strong is a lot, pale is little. Grey: nobody lives there.',
-  air: 'Fumes from homes and shops, more from industry, most from power, waste and sewage: pale does no harm, strong kills every tree. Better technology and cleaner plants help.',
+  air: 'Fumes, most from power, waste and sewage plants, many from factories, few from homes and shops: pale does no harm, strong kills every tree. Residents move away from them, and shops, hotels and research lose business. Better technology and cleaner plants help.',
   use: 'Darker means taller. <i class="home"></i> homes <i class="firm"></i> workplaces <i class="shop"></i> with a shop, restaurant or hotel <i class="lab"></i> research <i class="civic"></i> public <i class="park"></i> park <i class="site"></i> building site',
   rent: 'Rent per m²: pale is 5, strong is 35 or more a month', land: 'Land value per m²: pale is 20, strong is 1,500 or more', services: 'Quality of public services: strong is full quality, pale is out of reach. Letters mark facilities.', around: '<i class="good"></i> good neighbours such as a school <i class="bad"></i> traffic noise, sirens and fumes', empty: 'Share of homes or premises standing empty: strong is all',
 }
@@ -253,7 +253,7 @@ const painter = (dark: boolean, ground: string, empty: string, civic: string) =>
     else if (layer === 'zones') c = strong[[20, 11, 3][view.zone[p]]]
     else if (layer === 'land') c = strong[step(Math.log(Math.max(20, view.land[p]) / 20) / Math.log(75))]
     else if (layer === 'services') c = strong[step(service(p))]
-    else if (layer === 'around') c = view.around[p] > 0 ? good[step(view.around[p] / .06)] : bad[step(-view.around[p] / .3)]
+    else if (layer === 'around') c = view.around[p] > 0 ? good[step(view.around[p] / .06)] : bad[step(-view.around[p] / .6)]
     else if (layer === 'air') c = bad[step(view.smog[map!.pnode[p]] / 1050)]
     else if (layer === 'taste') { const x = view.taste[+$<HTMLSelectElement>('taste').value * plots + p]; if (x >= 0) c = strong[step((x - .2) / .6)] }
     else if (u >= 0) {
@@ -425,15 +425,17 @@ const wishes = () => {
   listed = key
   const about = (s: SiteInfo) => s.what === 'bridge' || s.what === 'tunnel' ? `${s.opens > 5000 ? `Opens up ${num(s.opens / 10000)} hectares to build on` : `Saves about ${num(s.gain)} hours of travel a month`} and opens in ${s.what === 'tunnel' ? 'three' : 'two'} years. Upkeep ${num(s.monthly)} a month.` : s.what === 'widen' ? `Saves drivers about ${num(s.gain * .5)} hours a month. Upkeep ${num(s.monthly)} a month.`
     : s.what === 'patch' ? 'Buys a few more years.' : s.what === 'renew' ? 'As good as new.' : s.what === 'cleaner' ? 'As good as new, cleaner and cheaper to run.'
+    : s.what === 'replace' ? `Room for ${num(s.room)}, about ${num(s.monthly / s.room * 1000)} a month to run per 1,000 people. The old ones close when it opens, and their land is sold.`
     : s.what === 'extend' && !s.draw ? `Room for ${num(s.room)} more on the same site. Every extension costs more than the last.`
     : s.draw ? `Draws up to ${num(s.draw)} hotel nights a month and costs ${num(s.monthly)} a month to run.` : `Room for ${num(s.room)}, about ${num(s.monthly / s.room * 1000)} a month to run per 1,000 people.`
   const why = (p: PublicInfo['proposals'][number]) => p.topic === 'renew' ? `${p.name}: condition ${Math.round(p.state * 100)}% and getting worse, and the reserve is too low to renew everything as a matter of course.${p.pop ? ` ${num(p.pop)} people depend on it.` : ''}`
+    : p.topic === 'replace' ? `Several small ones serve ${num(p.pop)} people. A larger one would cost less over fifteen years, counting repairs, land and trouble for the neighbours.`
     : p.kind === LANDMARK ? `${p.sites[0].what === 'extend' ? 'All landmarks stand, and the city can afford to extend one.' : 'The city can afford something to be proud of.'} Visitors spend their money in hotels, restaurants and shops, so little of it reaches the city itself.`
     : p.kind === STREET ? `Drivers lose about ${num(p.far)} hours a month on this stretch.`
     : p.kind === CROSSING ? (p.sites[0].what === 'tunnel' ? 'A hill stands in the way of many commuters.' : p.sites[0].opens > 5000 ? 'Little land is left on this side of the water.' : 'Many people take a long way round to the next bridge, or work on their own side of the water because of it.')
     : p.kind === PARK ? `${num(p.far)} people have no park within a short walk.`
     : p.pop * 1.08 > p.cap || p.far < 100 ? `The city has ${num(p.pop)} people, and what it has is built for ${num(p.cap)}${p.pop < p.cap ? ', which will be too small in a few years' : ''}.${(mine?.rows.at(-1)?.expect ?? 1) > 1.1 ? ' People expect more per head than they used to, so everything serves fewer of them.' : ''}` : `${num(p.far)} people live too far from what there is, or it is too crowded.`
-  const option = (p: PublicInfo['proposals'][number], s: SiteInfo, i: number) => `<button data-id="${p.id}" data-choice="${i}"${s.price > cash + p.credit ? ' disabled' : ''}>${s.name}: ${million(s.price)}</button><p>${i === p.pick ? '<b>Recommended.</b> ' : ''}${about(s)} ${s.what !== 'new' ? '' : s.effect > 0 ? `A good neighbour for the ${num(s.near)} people around it.` : `${s.effect < -.2 ? 'Strong' : s.effect < -.06 ? 'Some' : 'Little'} nuisance for the ${num(s.near)} people around it.`}${s.price > cash + p.credit ? ' Not enough in reserve.' : s.price > cash ? ` Needs a loan of ${million(s.price - Math.max(0, cash))}.` : ''}</p>`
+  const option = (p: PublicInfo['proposals'][number], s: SiteInfo, i: number) => `<button data-id="${p.id}" data-choice="${i}"${s.price > cash + p.credit ? ' disabled' : ''}>${s.name}: ${million(s.price)}</button><p>${i === p.pick ? '<b>Recommended.</b> ' : ''}${about(s)} ${s.what !== 'new' && s.what !== 'replace' ? '' : s.effect > 0 ? `A good neighbour for the ${num(s.near)} people around it.` : `${s.effect < -.2 ? 'Strong' : s.effect < -.06 ? 'Some' : 'Little'} nuisance for the ${num(s.near)} people around it.`}${s.price > cash + p.credit ? ' Not enough in reserve.' : s.price > cash ? ` Needs a loan of ${million(s.price - Math.max(0, cash))}.` : ''}</p>`
   $('proposals').innerHTML = list.length ? `<p>${asking() ? 'The city waits for your answer.' : 'Life goes on meanwhile.'}</p>` + list.map(p => `<article><h3>${LETTER[p.kind]} · ${TOPIC[p.kind]}</h3><p>${why(p)}</p>${p.sites.map((s, i) => option(p, s, i)).join('')}<button data-id="${p.id}" data-choice="later">Not for two years</button></article>`).join('') : '<p>No proposal at the moment.</p>'
 }
 const news = (c: PublicInfo) => {

@@ -9,6 +9,7 @@
     "pace": "node src/pace.ts 100000 44 7 12",
     "report": "node src/report.ts",
     "verify": "node src/verify.ts",
+    "compare": "node src/compare.ts",
     "land": "vite --open /land.html",
     "land:pace": "node src/land-pace.ts"
   },

@@ -19,6 +19,7 @@ For Claude Code, Claude Cowork and Esther alike. `VISION.md` says where we are g
 4. **Build** on a branch in a worktree of its own, because Vite reloads the city Esther is testing. Mark the task as taken.
 5. **Verify** what the task touches: economy, graphics or both. Compare with the state before.
    - Economy: `npm run verify`, and `npm run verify full` for economy clusters. If the change is intended, add `save` and commit `verify.json` with the task, so the diff shows what moved.
+   - Claims about size, land use or money need `npm run compare`: chance alone moves a single city by up to a fifth.
    - Graphics only: `npm run verify` must say "economy unchanged".
 6. **Hand over.** One commit per task, merged into local `main`. Add to Ready to test: what to look at, with which settings, and before and after pictures if it is visible. Esther pushes.
 

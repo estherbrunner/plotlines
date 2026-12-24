@@ -1,4 +1,4 @@
-import { Sim, type Merger, defaultOptions, CLASS_AREA, NOISE, type Options, type Policy, type World, type Stats, TRADES, TASTES, KEEN, COOL } from './sim.ts'
+import { Sim, type Merger, defaultOptions, CLASS_AREA, NOISE, FUMES, type Options, type Policy, type World, type Stats, TRADES, TASTES, KEEN, COOL } from './sim.ts'
 import { KINDS, LANDMARKS, type Deed, type Site } from './services.ts'
 import { hash } from './rng.ts'
 import { BLOCK } from './map.ts'
@@ -22,7 +22,7 @@ export interface PublicInfo {
   /** share of the wanted staff the budget pays for */
   funded: number
   facilities: { kind: number; /** which landmark, or -1 */ mark: number; size: number; plots: number[]; ready: boolean; /** 1: as good as new */ state: number }[]
-  proposals: { id: number; kind: number; topic: 'build' | 'renew'; state: number; name: string; far: number; pop: number; cap: number; credit: number; sites: SiteInfo[]; pick: number }[]
+  proposals: { id: number; kind: number; topic: 'build' | 'renew' | 'replace'; state: number; name: string; far: number; pop: number; cap: number; credit: number; sites: SiteInfo[]; pick: number }[]
   /** per taste, the share of adults who care a lot and who care little */
   culture: { keen: number; cool: number }[]
   trades: { name: string; pay: number; open: number }[]; news: { month: number; text: string }[]
@@ -81,7 +81,7 @@ const view = (s: Sim): View => {
   v.price = Float64Array.from(s.tilePrices(edge)); v.years = Float64Array.from(s.tileYears(edge, v.price))
   for (let p = 0; p < n; p++) {
     for (let k = 0; k < KINDS.length; k++) v.cover[k * n + p] = s.services.cover[k * N + s.map.pnode[p]]
-    v.around[p] = s.services.ext[s.map.pnode[p]] - NOISE * s.loud[p]
+    v.around[p] = s.services.ext[s.map.pnode[p]] - NOISE * s.loud[p] - FUMES * s.air.stuffy[s.map.pnode[p]]
     v.land[p] = s.bLand[p] / Math.max(1, s.map.area[p])
     let r = 0, a = 0, e = 0, homes = 0
     const like = new Float64Array(TASTES.length)
