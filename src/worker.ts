@@ -24,12 +24,15 @@ export interface PublicInfo {
   trades: { name: string; pay: number; open: number }[]; news: { month: number; text: string }[]
 }
 export interface SiteInfo { what: Deed; name: string; links: number[]; gain: number; /** m² it opens up */ opens: number; /** guest nights a month */ draw: number; plots: number[]; price: number; monthly: number; room: number; /** people living close by, and its effect on their well-being */ near: number; effect: number }
+/** what the player did, and in which month; together with the options and the land it makes the same city again */
+export type Deeds = { month: number; did: Extract<ToWorker, { type: 'rules' | 'buy' | 'answer' }> }[]
 export type ToWorker =
+  | { type: 'journal' }
   | { type: 'new'; options: Options; /** left out: flat land */ land?: Setup; /** send a picture of the land */ picture?: boolean } | { type: 'step'; months: number; view: boolean }
   | { type: 'rules'; policy: Policy; world: World } | { type: 'plot'; plot: number } | { type: 'buy'; tile: number } | { type: 'answer'; id: number; choice: number | 'later' } | { type: 'bench'; people: number; side: number; months: number }
 export type FromWorker =
   | { type: 'map'; nx: Float32Array; ny: Float32Array; from: Int32Array; to: Int32Array; major: Uint8Array; poly: Float32Array; size: number; side: number; tiles: number; ptile: Int32Array; pnode: Int32Array; plink: Int32Array; plotAt: Int32Array; ltile: Int32Array; nz: Float32Array; len: Float32Array; path: Float32Array; pathAt: Int32Array; grid: Int32Array; roads: number[][]; centre: number; /** per street: 0 on the ground, 1 a bridge, 2 a tunnel */ over: Uint8Array; /** share of each plot under trees at the start */ woods: Float32Array; picture?: Picture }
-  | { type: 'progress'; text: string }
+  | { type: 'progress'; text: string } | { type: 'journal'; month: number; fingerprint: string; options: Options; land?: Setup; deeds: Deeds }
   | { type: 'state'; stats: Stats[]; ms: number; view?: View; city?: PublicInfo } | { type: 'plot'; plot: number; lines: PlotInfo | null } | { type: 'bought'; tile: number; ok: boolean; view: View } | { type: 'answered'; ok: boolean; view: View; city: PublicInfo }
   | { type: 'bench'; done: number; total: number; ms: number; pop: number; decisions: number } | { type: 'error'; text: string }
 /** the city's region from above, `side` pixels wide and high */
@@ -49,7 +52,7 @@ const picture = (l: Land, size: number): Picture => {
 }
 
 const send = (m: FromWorker, t: Transferable[] = []) => (self as unknown as Worker).postMessage(m, t)
-let sim: Sim | undefined
+let sim: Sim | undefined, setup: Setup | undefined, deeds: Deeds = []
 
 const names = 'Ada Ben Carla David Elif Finn Greta Hugo Ines Jonas Kaja Luca Mara Nils Olga Pablo Rahel Sami Tilda Urs Vera Wim Yara Zeno Alma Bruno Chiara Dario Emma Felix Hana Ivo Lena Marco Noor Otto Pia Reto Sofia Theo'.split(' ')
 const mood = ['The owner waits long before changing anything.', 'The owner reacts at an average pace.', 'The owner reacts fast to every change.']
@@ -160,7 +163,9 @@ const describe = (s: Sim, p: number): PlotInfo => {
 
 self.onmessage = ({ data }: MessageEvent<ToWorker>) => {
   try {
+    if (sim && (data.type === 'rules' || data.type === 'buy' || data.type === 'answer')) deeds.push({ month: sim.month, did: data })
     if (data.type === 'new') {
+      deeds = []; setup = data.land
       const land = data.land && makeLand(data.land, text => send({ type: 'progress', text })), width = data.options.side * BLOCK
       sim = new Sim(data.options, land && groundOf(land, width))
       const { nx, ny, from, to, major, poly, size, side, tiles, ptile, pnode, plink, plotAt, ltile, nz, len, path, pathAt, grid, roads, centre, crossing, crossings, woods } = sim.map, view = land && data.picture ? picture(land, width) : undefined
@@ -182,7 +187,8 @@ self.onmessage = ({ data }: MessageEvent<ToWorker>) => {
       const ms = (performance.now() - t) / data.months, stats = sim.history.slice(-data.months)
       sim.history.length = 0
       if (data.view) { const v = view(sim); send({ type: 'state', stats, ms, view: v, city: city(sim) }, Object.values(v).map(a => a.buffer as ArrayBuffer)) } else send({ type: 'state', stats, ms })
-    } else if (data.type === 'rules') { sim.policy = data.policy; sim.world = data.world }
+    } else if (data.type === 'journal') send({ type: 'journal', month: sim.month, fingerprint: sim.fingerprint(), options: sim.o, land: setup, deeds })
+    else if (data.type === 'rules') { sim.policy = data.policy; sim.world = data.world }
     else if (data.type === 'buy') { const ok = sim.buyTile(data.tile); send({ type: 'bought', tile: data.tile, ok, view: view(sim) }) }
     else if (data.type === 'answer') { const ok = sim.services.answer(data.id, data.choice); send({ type: 'answered', ok, view: view(sim), city: city(sim) }) }
     else if (data.type === 'plot') send({ type: 'plot', plot: data.plot, lines: describe(sim, data.plot) })

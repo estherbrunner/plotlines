@@ -77,6 +77,8 @@ else {
   const saved = existsSync(FILE) ? JSON.parse(readFileSync(FILE, 'utf8')) : {}, before: Record<string, Outcome> = saved[mode]?.cities ?? {}
   const show = (k: string, x: number) => SHARES.has(k) || k === 'deepestFall' || k === 'worstUnemployment' ? x.toFixed(2) : Math.abs(x) >= 1e6 ? `${(x / 1e6).toFixed(1)}M` : Math.abs(x) >= 1000 ? `${(x / 1000).toFixed(1)}k` : x.toFixed(1)
   let changed = 0, failed = 0
+  // exp, sin and the like round differently from one version of the engine to the next, which makes other cities
+  if (saved[mode] && saved[mode].node !== process.version) console.log(`The baseline comes from Node ${saved[mode].node}, this is ${process.version}: cities may differ without any change to the code.`)
   for (const o of out) {
     const old = before[o.name], same = old?.print === o.print
     if (!same) changed++

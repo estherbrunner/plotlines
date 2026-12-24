@@ -40,6 +40,10 @@ npm run verify full        # eight cities for 100 years
 npm run verify full save   # accepts the outcome as the new baseline
 ```
 
+## Report a finding
+
+Report in the page's header pauses the city, takes a picture of the map or the 3D view, and saves it to `inbox/` with your words. The `.json` file next to it holds the city's settings, everything you decided and when, and the camera, which is all it takes to make the same city again. The button exists only with `npm start`.
+
 ## The city in 3D
 
 Switch from Map to 3D above the map layers. Buildings are plain blocks: footprint and floors come from the simulation, colours from the chosen map layer. Streets cut into the slope or lie on banks, and widen as the city widens them, decks carry them over water, public buildings and landmarks have their letters, parks their trees. The land's own trees disappear where something is built and turn brown where pollution kills them. Click a building to meet its residents, a framed tile to buy it. The land is made once more for this view, in its own worker, from the same settings.
@@ -86,6 +90,7 @@ npm run report     # compares every variant in results/ with the same city under
 | `src/air.ts` | Pollution, and trees dying and growing back |
 | `src/rng.ts` | Chance tied to city, actor, month and purpose, so replays are exact |
 | `src/worker.ts`, `src/main.ts` | The page |
+| `src/inbox.ts` | Saves reports from the page, part of Vite's server |
 | `src/experiment.ts`, `src/report.ts`, `src/pace.ts` | Measurements |
 | `src/verify.ts` | Checks that cities still work, and whether a change altered them |
 | `src/terrain.ts` | The land: shape, erosion, water, lakes, rivers, vegetation |

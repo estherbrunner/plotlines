@@ -43,6 +43,7 @@ svg{width:100%;height:84px;display:block}path{fill:none;vector-effect:non-scalin
 table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}th{text-align:left;font-weight:400}td,th+th{text-align:right}thead th{color:var(--soft)}td,th{padding:3px 0}
 #funded{margin:0 0 8px;font-weight:600}#funded:empty{display:none}#offer{margin:0 0 10px}#land button{width:100%}#plot{max-height:420px;overflow-y:auto}#plot p{margin:0 0 10px;font-size:15px}dl{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;margin:0 0 12px;font-size:15px}dt{color:var(--soft)}dd{margin:0}
 #test{background:var(--panel);padding:24px 20px}#test>div{max-width:1460px;margin:auto;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center}#test p{margin:0;flex:1 1 320px}
+#report{width:min(640px,94vw);border:1.5px solid var(--ink);border-radius:6px;padding:20px;background:var(--bg);color:var(--ink)}#report::backdrop{background:#0008}#report img{display:block;max-width:100%;max-height:40vh;margin:0 auto 12px}#report label{font-weight:600}#report textarea{display:block;width:100%;font:inherit;color:inherit;background:var(--bg);border:1.5px solid var(--ink);border-radius:6px;padding:8px;margin-top:4px}#report p{min-height:24px;margin:4px 0}
 @media(pointer:coarse),(max-width:600px){#help{display:none}}
 @media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}aside{border-left:0}#stage{height:min(100vw,60vh)}#charts{grid-template-columns:repeat(2,minmax(0,1fr))}#more{grid-template-columns:minmax(0,1fr)}}
 </style>
@@ -52,6 +53,7 @@ table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:ta
   <h1>Plotlines market test</h1>
   <span id="status">Loading…</span><span id="live"></span><a id="ask" href="#wishes" hidden></a>
   <button id="play">Pause</button>
+  <button id="report-open" hidden>Report</button>
   <select id="speed" aria-label="Speed"><option value="1">1 month a second</option><option value="4" selected>4 months a second</option><option value="1000">As fast as it can</option></select>
 </header>
 <main>
@@ -111,6 +113,14 @@ table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:ta
   <button id="bench">Measure 100,000 people on this computer</button>
   <p id="pace">Runs three simulated years, every person and building on its own, and reports how long a year takes. The city above pauses meanwhile.</p>
 </div></section>
+<dialog id="report" aria-labelledby="report-title"><form id="report-form">
+  <h2 id="report-title">Report a finding</h2>
+  <img id="report-image" alt="The city as you see it now">
+  <label for="report-text">What did you notice?</label>
+  <textarea id="report-text" rows="4" required></textarea>
+  <p id="report-out" role="status"></p>
+  <button id="report-save">Save to inbox</button> <button id="report-cancel" type="button">Cancel</button>
+</form></dialog>
 <script type="module" src="./src/main.ts"></script>
 </body>
 </html>

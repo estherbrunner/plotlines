@@ -1,10 +1,12 @@
 import { defineConfig } from 'vite'
+import { inbox } from './src/inbox.ts'
 
 // index.html is the city, land.html the empty land
 export default defineConfig({
   appType: 'mpa',
   base: './',
-  server: { port: 8080 },
+  plugins: [inbox()],
+  server: { port: 8080, watch: { ignored: ['**/inbox/**'] } },
   build: {
     outDir: 'dist', target: 'es2022', chunkSizeWarningLimit: 2000,
     // names without hashes, so a new version replaces the files of the last one

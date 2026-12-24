@@ -5,7 +5,8 @@ For Claude Code, Claude Cowork and Esther alike. `VISION.md` says where we are g
 ## Adding a finding or a direction
 
 - Put it into `inbox/` as a line in `notes.md` or as a file of its own. No format, no priority needed. City number, year and settings help to replay it.
-- Screenshots go into the same folder. Refer to them by file name, or let the file name say it all: `bridge floats above river.png`.
+- The Report button in the game does all of this at once, with a picture and what it takes to replay it.
+- Other screenshots go into the same folder. Refer to them by file name, or let the file name say it all: `bridge floats above river.png`.
 - A finding told in a chat goes there too, unless it is to be done right away.
 - A new direction goes into `VISION.md` once Esther has agreed to it. Then reorder the backlog.
 - `inbox/` is not in git, so it can be written to at any time. Only the session working on a task edits `BACKLOG.md`.

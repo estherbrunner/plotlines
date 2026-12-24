@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { KINDS, ESSENTIAL, PARK, LANDMARK, STREET, CROSSING } from './services.ts'
 import type { FromWorker, PlotInfo, PublicInfo, SiteInfo, ToWorker, View } from './worker.ts'
 import type { CityScene } from './city-scene.ts'
@@ -94,6 +95,7 @@ const start = () => {
       else if (data.type === 'bought') { if (data.ok) { marks.push({ month: month(), mine: true, text: 'Bought land' }); tile = -1 } view = data.view; budget(); dirty = true }
       else if (data.type === 'answered') { view = data.view; news(data.city); budget(); dirty = true; tick() }
       else if (data.type === 'plot') { if (data.plot === picked) showPlot(data.lines) }
+      else if (data.type === 'journal') { if (main) journal?.(data) }
       else if (data.type === 'error') { playing = false; $('status').textContent = data.text; buttons() }
     }
     c.w.onerror = () => { $('status').textContent = 'The simulation could not start in this browser.' }
@@ -496,6 +498,54 @@ const chart = () => {
     $(`v-${s.key}`).textContent = s.show(at(a, n - 1))
   }
   $('log').textContent = marks.length ? marks.slice(-4).map(m => `Year ${1 + (m.month / 12 | 0)}: ${m.text}`).join(' · ') : 'Change a rule: a line marks the month, and the thin line shows the same city without it.'
+}
+
+// ---------- reports ----------
+/** Saves what is on show, and all it takes to get there again, to inbox/. Only Vite's own server can do that, so a built page has no such button. */
+let journal: ((j: Extract<FromWorker, { type: 'journal' }>) => void) | undefined
+if (import.meta.env.DEV) {
+  const dialog = $<HTMLDialogElement>('report'), text = $<HTMLTextAreaElement>('report-text'), image = $<HTMLImageElement>('report-image'), save = $<HTMLButtonElement>('report-save'), out = $('report-out'), open = $<HTMLButtonElement>('report-open')
+  let ready: { picture: string; state: object } | undefined, was = true
+  const after = () => new Promise(done => requestAnimationFrame(done))
+  const value = (id: string) => $<HTMLInputElement | HTMLSelectElement>(id).value
+  const take = async () => {
+    // the months under way have to end first, so that picture and journal show the same one
+    while (mine?.busy || !view) await new Promise(done => setTimeout(done, 30))
+    const j = await new Promise<Extract<FromWorker, { type: 'journal' }>>(done => { journal = done; post(mine!.w, { type: 'journal' }) })
+    dirty = true; await after(); await after()
+    // a 3D picture can only be read right after it was drawn
+    const three = solid && !!scene?.look
+    if (three) scene!.land.frame()
+    const box = three ? $<HTMLCanvasElement>('view') : canvas, land = three ? scene!.land : undefined
+    return { picture: box.toDataURL('image/png'), state: {
+      month: j.month, fingerprint: j.fingerprint, options: j.options, land: j.land, deeds: j.deeds,
+      view: { look: three ? '3d' : 'map', layer, kind: value('kind'), taste: value('taste'), plot: picked, tile, zoom, panX, panY, camera: land?.camera.position.toArray(), target: land?.controls.target.toArray(), width: box.clientWidth, height: box.clientHeight, dark: isDark() },
+      proposals: city?.proposals, stats: mine!.rows.at(-1), browser: navigator.userAgent,
+    } }
+  }
+  const resume = () => { playing = was; buttons(); tick() }
+  open.hidden = false
+  open.onclick = async () => {
+    open.disabled = true; was = playing; playing = false; buttons()
+    try {
+      ready = await take()
+      image.src = ready.picture; out.textContent = ''; save.disabled = false
+      dialog.showModal(); text.focus()
+    } catch (e) { console.error(e); $('making').textContent = 'The report could not be made.'; resume() }
+    open.disabled = false
+  }
+  dialog.onclose = () => { ready = undefined; image.removeAttribute('src'); resume() }
+  $('report-cancel').onclick = () => dialog.close()
+  $('report-form').onsubmit = async e => {
+    e.preventDefault()
+    if (!ready || save.disabled) return
+    save.disabled = true; out.textContent = 'Saving…'
+    try {
+      const r = await fetch('/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: text.value, ...ready }) })
+      if (!r.ok) throw new Error(await r.text() || r.statusText)
+      text.value = ''; dialog.close()
+    } catch (e) { out.textContent = `Not saved: ${e instanceof Error ? e.message : e}`; save.disabled = false }
+  }
 }
 addEventListener('resize', () => { dirty = true })
 new MutationObserver(() => { dirty = true }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
