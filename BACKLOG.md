@@ -4,9 +4,7 @@ Milestone 1, Trustworthy. Clusters and tasks are in priority order.
 
 ## Decisions
 
-- D1 **Mayor decides everything, or no control of every detail?** Today each proposal is one building. In a large city that means hundreds of questions. Recommendation: ministers propose programmes ("three schools in the north within five years"), and the number of decisions stays about the same as the city grows. Blocks T5.
-- D2 **Where may crises come from?** Goal 1 rules out scripted events. Recommendation: from the model itself, and from outside through causes the player can understand, such as export slumps, interest rates and the weather; never timed to hit the player. Blocks T7.
-  Found with T1: left alone, all eight test cities grow with hardly a setback. None loses more than 7% of its people, and most end with near-full employment and a well-filled purse. So crises need work on the economy, not only on the display.
+None open.
 
 ## Ready to test
 
@@ -14,15 +12,21 @@ Milestone 1, Trustworthy. Clusters and tasks are in priority order.
 
 ## Cluster: Verification
 
-- [ ] T2 Report button in the game. Saves a screenshot, city number, settings, month, camera, layer and all player decisions so far to `inbox/`, with a line of text. Touches `main.ts`, `city-scene.ts`, `vite.config.ts`.
+- [ ] T2 (taken, branch `report-button`) Report button in the game. Saves a screenshot, city number, settings, month, camera, layer and all player decisions so far to `inbox/`, with a line of text. Touches `main.ts`, `city-scene.ts`, `vite.config.ts`.
 - [ ] T3 Replay a report: bring a city to the reported month and camera. Needs T2.
 - [ ] T4 `npm run shots`: pictures of fixed scenes (lands, seasons, near and far, map layers) in a headless browser, before and after side by side. Only for tasks that touch graphics, and only the scenes concerned. Needs the camera control of T3.
 
 ## Milestone 2, Playable (rough, to be split when it starts)
 
-- [ ] T5 Ministers: group today's proposals and rules by the nine departments, each with its own view of what matters. Needs D1.
-- [ ] T6 Conflicting advice: show who is for and against a proposal, and why. Needs T5.
-- [ ] T7 Crises that arise from the model or from outside. Needs D2, T1.
+- [ ] T5 Accounts per department: income, running costs, renewals and investments. Today one share (`funded`) cuts all services alike; each department needs its own. Needs T1.
+- [ ] T6 Forecasts: demand per department, cost and return of each proposal, and the city's finances. Needs T5.
+- [ ] T11 The yearly budget: choose investments, raise or lower each post, ministers cut service when money runs out. The unattended city used by `verify` must go through the same budget. Includes the pace of play: at the usual 4 months a second, a year lasts 3 seconds. Needs T6.
+- [ ] T12 Conflicting advice: who is for and against a proposal, and why. Needs T11.
+- [ ] T7 Crises: chance events outside, drawn from the city number so that replays stay exact; alarms; money outside the yearly budget. Left alone, all eight test cities of T1 grow with hardly a setback, so this needs work on the economy too. Needs T11.
 - [ ] T8 3D as the main view, with the data layers on the flat map as a tool.
 - [ ] T9 Visual clues on the stylised city: decay, vacancy, wealth, jams, missing services. Needs T4, T8.
-- [ ] T10 Move the automatic decisions out of the player's options, but keep them for tests. Needs T5.
+- [ ] T10 Move the automatic decisions out of the player's options, but keep them for tests. Needs T11.
+
+## Later
+
+- [ ] T13 A richer economy, starting with where food comes from: farming that depends on land and weather. After the departments and the budget.

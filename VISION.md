@@ -20,7 +20,20 @@ When two goals conflict, the higher one wins unless we decide otherwise.
 
 ## How it plays
 
-- **Ministers** head nine departments: roads and traffic, zoning, finance, security (police, fire), infrastructure (power, water, waste, sewage), health, education, culture, environment. Each suggests improvements from its own point of view. Their wishes and advice may conflict; the player sets the priorities.
+- **Ministers** head nine departments, and there should never be more:
+  - finance: taxes, loans, reserve, administration
+  - planning: zoning, density, land, new streets
+  - transport: widening, bridges, tunnels, car charge
+  - security: police, fire
+  - utilities: power, water, waste, sewage
+  - health and environment: hospitals, pollution, trees
+  - education: schools, childcare, retraining
+  - social security: unemployment support, pensions, retirement age, works in a slump
+  - culture and leisure: parks, landmarks, tourism
+
+  Each looks ahead, estimates what its department will need as the city grows into its built infrastructure and zoning, and proposes investments. Their wishes may conflict; the player sets the priorities.
+- **The yearly budget steers the city.** Every proposal comes with a financial forecast, and finance forecasts the whole city. The mayor selects next year's investments one by one and raises or lowers each department's budget for running costs and renewals. Ministers spend that budget by themselves, and cut their service when it runs out.
+- **Crises** come from bad investment decisions, or from chance events outside: interest rates, exports, weather. A crisis is what cannot wait for the next budget; then a minister rings the alarm. Slow decline is for the mayor to see in the city. Money comes from a reserve set aside in the budget, from another department, or from a loan.
 - **The mayor decides.** Letting the city decide by itself is a shortcut for development and verification, not part of the finished game.
 - **Players pick their own aims:** a city of a certain character, getting through a crisis, a beautiful place full of life. There is no fixed end.
 - **3D is the main view.** The flat map stays as a tool to analyse data layers.
