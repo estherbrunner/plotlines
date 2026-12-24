@@ -1,5 +1,5 @@
 import { Rng } from './rng.ts'
-import { plan, HALF, INCLINE, type Street } from './streets.ts'
+import { plan, HALF, INCLINE, VERGE, type Street } from './streets.ts'
 import type { Ground } from './ground.ts'
 
 export const BLOCK = 90
@@ -156,7 +156,7 @@ const parcels = (seed: number, size: number, streets: Street[], surface: number,
       return [p[k * 2 - 2] * (1 - t) + p[k * 2] * t + (ax * (1 - t) + bx * t) * out, p[k * 2 - 1] * (1 - t) + p[k * 2 + 1] * t + (ay * (1 - t) + by * t) * out]
     }
     for (const side of [1, -1]) {
-      const edge = HALF[+major] + 1.5
+      const edge = HALF[+major] + VERGE
       for (let d = 7; d < len - 18;) {
         const w = Math.min(15 + r.next() * 13, len - 6 - d)
         const lot = (first: number, last: number): Lot | undefined => {

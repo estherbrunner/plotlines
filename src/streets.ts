@@ -6,6 +6,10 @@ import type { Ground } from './ground.ts'
 export const INCLINE = .1
 /** half the width of a side street and of a main street, with pavements */
 export const HALF = [5, 8]
+/** between the edge of a street and the plots along it */
+export const VERGE = 1.5
+/** how often the city can widen a street, and by how many metres to each side */
+export const WIDENINGS = 3, LANE = 1.5
 /** usual distance between two junctions, and from one main street to the next */
 const STEP = 104, MAIN_EVERY = 5
 /** how far a street may cut into the ground or stand above it, in metres */

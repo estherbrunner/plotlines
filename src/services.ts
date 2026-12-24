@@ -1,3 +1,4 @@
+import { WIDENINGS } from './streets.ts'
 import type { Sim } from './sim.ts'
 import { Rng } from './rng.ts'
 
@@ -413,7 +414,7 @@ export class Services {
     if (month < this.retry[STREET] || this.proposals.some(p => p.kind === STREET) || month < 36) return
     // once a queue forms it grows much faster than traffic does, so a stretch that is slow today counts for what it will be soon
     const queue = (e: number) => Math.max(0, t.T[e] - t.free[e]) * t.flow[e] * (t.T[e] > 2.5 * t.free[e] ? 4 : 1)
-    const loss = (e: number) => t.lanes[e] < 3 && t.built[e] && sim.open[m.ltile[e]] ? queue(e) + queue(e ^ 1) : 0
+    const loss = (e: number) => t.lanes[e] < WIDENINGS && t.built[e] && sim.open[m.ltile[e]] ? queue(e) + queue(e ^ 1) : 0
     let worst = 0
     for (let e = 0; e < m.links; e += 2) if (loss(e) > loss(worst)) worst = e
     const links = [worst]

@@ -10,21 +10,19 @@ None open.
 
 - T1 `npm run verify`. Quick: four cities, 25 years, about 20 seconds. `npm run verify full`: eight cities, up to 100 years, a few minutes. Try it: change a number in `src/sim.ts`, run it, and see which figures move.
 - T2 Report button. Restart `npm start`, let a city grow, change a rule, then press Report in the header, once on the map and once in 3D. Look for a picture, a `.json` file and a line in `inbox/notes.md`, and for the city to go on afterwards. The picture shows the map or the 3D view, not the panels and charts around it.
+- T14 Rectangular buildings, square to the street and 4.5 m behind the front of their plot. Open the river spot of report `2026-12-24-120148` in 3D (city 1, hilly, continental). Before and after: `inbox/T14-before.png`, `inbox/T14-after.png`. Look at plots at water and in bends, and at widened streets: is the distance right?
 
 ## Cluster: Verification
 
 - [ ] T3 Replay a report: bring a city to the reported month and camera. It has to run in the browser: replays there are exact, but Node rounds exp, sin and the like differently and ends up with another city. A browser update can do the same to old reports, so compare the fingerprint and say so. Needs T2.
 - [ ] T4 `npm run shots`: pictures of fixed scenes (lands, seasons, near and far, map layers) in a headless browser, before and after side by side. Only for tasks that touch graphics, and only the scenes concerned. Needs the camera control of T3.
 
-## Cluster: Buildings on their plots (graphics only)
-
-- [ ] T14 (taken, branch `blocks`) Rectangular buildings, square to the street, at the same distance from it. Report `2026-12-24-120148`. Today a block takes the shape of its plot, and its distance to the street grows with the plot's depth. A street widened three times grows 4.5 m to each side, but plots begin 1.5 m from it, so it covers 3 m of the plots. Front distance: at least those 3 m and a margin. On narrow or crooked plots the building may be drawn smaller than the simulation counts it. Touches `city-scene.ts`.
-
 ## Cluster: Street network (changes the economy, new baseline)
 
 Report `2026-12-24-121711`. Figures from a rerun in Node, which gives a similar city, not the same.
 
 - [ ] T15 A plan with fewer dead ends, and a ring of main streets that links the roads to the neighbouring cities. 14% of the junctions planned on the city's land are dead ends, and half of those built after 80 years were planned that way. Touches `streets.ts`.
+- [ ] T20 Broken plots: 2 of 5,104 in mountains 2 have sides that cross. Touches `map.ts`. Together with T15.
 - [ ] T16 Build order: close gaps and finish main streets before opening more side streets. The other half of the dead ends are streets whose next piece was never built: 301 planned streets on city land are missing, although the city keeps buying land. Touches `streetworks` in `sim.ts`. Needs T15.
 - [ ] T17 Ring road as a proposal of the transport minister, in parts: a tangential stretch where traffic that only passes through jams the centre. Counts through traffic apart from traffic that starts or ends there. 82% of all traffic runs on the roads to the neighbouring cities, which meet in the centre. Needs T15, T18.
 

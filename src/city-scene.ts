@@ -4,7 +4,8 @@ import { LandScene } from './land-scene.ts'
 import { WORLD } from './terrain.ts'
 import { unit } from './rng.ts'
 import { PARK, LANDMARK } from './services.ts'
-import { HALF } from './streets.ts'
+import { footprint } from './footprint.ts'
+import { HALF, LANE } from './streets.ts'
 import type { FromLand, LandData, ToLand } from './land-worker.ts'
 import type { FromWorker, PublicInfo, View } from './worker.ts'
 import type { Setup } from './terrain.ts'
@@ -16,7 +17,6 @@ export interface Look { map: Mapping; view: View; city?: PublicInfo; colour: (p:
 const FLOOR = 3.1, DECK = 3.5
 /** height in metres of each kind of public building, and of each landmark */
 const TALL = [10, 9, 11, 22, 8, 32, 14, 6, 0], PRIDE = [18, 8, 28, 110, 20, 34, 36, 24]
-const LANE = 3
 const LETTERS = 'PFSHWEGDK★↔B'
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x
 
@@ -150,12 +150,11 @@ export class CityScene {
       for (let b = 0; b < 4; b++) for (let a = 0; a < 4; a++) { const [x, y] = lerp(a / 3, b / 3); pos.push(x - s, at(x, y) + .15, y - s); col.push(...tone) }
       for (let b = 0; b < 3; b++) for (let a = 0; a < 3; a++) { const o = base + b * 4 + a; idx.push(o, o + 4, o + 1, o + 1, o + 4, o + 5) }
       if (r?.park && !busy) continue
-      // the building, as a box skewed like its plot
-      const foot = r ? .55 : busy ? .4 : clamp(v.foot[p], .15, .75), k = Math.sqrt(foot), [cx, cy] = lerp(.5, .5)
-      const u = [0, 1].map(q => (c[1][q] - c[0][q] + c[2][q] - c[3][q]) / 2 * k), w = [0, 1].map(q => (c[3][q] - c[0][q] + c[2][q] - c[1][q]) / 2 * k)
-      const hs = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => at(cx + (u[0] * a + w[0] * b) / 2, cy + (u[1] * a + w[1] * b) / 2)), low = Math.min(...hs) - 1
+      // the building, square to the street
+      const { x: cx, y: cy, u, w } = footprint(m.poly.subarray(p * 8, p * 8 + 8), r ? .55 : busy ? .4 : clamp(v.foot[p], .15, .75))
+      const hs = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => at(cx + u[0] * a + w[0] * b, cy + u[1] * a + w[1] * b)), low = Math.min(...hs) - 1
       const top = Math.max(...hs) + (busy ? 1.5 : r ? r.h : v.floors[p] * FLOOR + .6), flip = u[0] * w[1] - u[1] * w[0] < 0 ? -1 : 1
-      walls.push({ p, m: new THREE.Matrix4().set(u[0] * flip, 0, w[0], cx - s, 0, top - low, 0, low, u[1] * flip, 0, w[1], cy - s, 0, 0, 0, 1) })
+      walls.push({ p, m: new THREE.Matrix4().set(u[0] * 2 * flip, 0, w[0] * 2, cx - s, 0, top - low, 0, low, u[1] * 2 * flip, 0, w[1] * 2, cy - s, 0, 0, 0, 1) })
     }
     const mesh = (pos: number[], idx: number[], mat: THREE.Material, col?: number[]) => {
       const g = new THREE.BufferGeometry()
@@ -165,7 +164,7 @@ export class CityScene {
     }
     if (idx.length) mesh(pos, idx, this.lot, col)
     const way: number[] = [], ways: number[] = [], deck: number[] = [], decks: number[] = []
-    for (const e of part.links) if (this.shown[e]) if (m.over[e] === 2) this.portals(m, e, deck, decks); else this.street(m, e, HALF[m.major[e]] + LANE * v.lanes[e] / 2, way, ways, deck, decks)
+    for (const e of part.links) if (this.shown[e]) if (m.over[e] === 2) this.portals(m, e, deck, decks); else this.street(m, e, HALF[m.major[e]] + LANE * v.lanes[e], way, ways, deck, decks)
     if (ways.length) mesh(way, ways, this.road)
     if (decks.length) mesh(deck, decks, this.bridge)
     part.ids = walls.map(w => w.p)

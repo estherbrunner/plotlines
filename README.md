@@ -98,3 +98,4 @@ npm run report     # compares every variant in results/ with the same city under
 | `src/land-view.ts`, `src/land-worker.ts` | Colours by month, water surfaces and trees, made in a worker |
 | `src/land-scene.ts`, `src/land-main.ts` | The land in 3D with Three.js, and its page |
 | `src/city-scene.ts` | The city as blocks on that land |
+| `src/footprint.ts` | Where a building stands on its plot |
