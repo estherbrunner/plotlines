@@ -14,6 +14,8 @@ None open.
 
 - T27 Zones: height limit and pollution separately for the centre (20 floors, low), the inner ring (8 floors, medium) and the outskirts (no limits). They replace "Height limit" and "Shops and firms only in the centre". In three flat cities after 40 years no factory stands in the centre (without zones 3 to 7), and 60 to 100 workshops instead of 370 to 430; offices, shops and research take their place. The highest building has 10 floors: 20 hardly pay yet. The air in the centre is little better, because fumes drift. Look at the new map layer Zones, and change the rules under Taxes and rules. The city's own plants do not follow the zones yet (T28). Pictures: `inbox/T27-zones.png`, `inbox/T27-use.png`, `inbox/T27-centre.png`.
 
+- T29 Fewer factories with more workers (report `2026-12-24-150332`: 388 factories in a city of 56,000). They need 30 m² per worker instead of 60, have higher fixed costs, and start with 20 jobs. In two flat cities after 50 years: 80 and 117 factories instead of 212 and 169, 40 workers on average instead of 18, the largest 142, and halls on 11 to 13% of the land instead of 17 to 21%. Compare a city after 80 years with the report.
+
 ## Cluster: Verification
 
 - [ ] T3 Replay a report: bring a city to the reported month and camera. It has to run in the browser: replays there are exact, but Node rounds exp, sin and the like differently and ends up with another city. A browser update can do the same to old reports, so compare the fingerprint and say so. Needs T2.
@@ -41,7 +43,7 @@ Report `2026-12-24-121711`. Figures from a rerun in Node, which gives a similar 
 - [ ] T6 Forecasts: demand per department, cost and return of each proposal, and the city's finances. Needs T5.
 - [ ] T11 The yearly budget: choose investments, raise or lower each post, ministers cut service when money runs out. The unattended city used by `verify` must go through the same budget. Includes the pace of play: at the usual 4 months a second, a year lasts 3 seconds. Needs T6.
 - [ ] T12 Conflicting advice: who is for and against a proposal, and why. Needs T11.
-- [ ] T7 Crises: chance events outside, drawn from the city number so that replays stay exact; alarms; money outside the yearly budget. Left alone, all eight test cities of T1 grow with hardly a setback, so this needs work on the economy too. Needs T11.
+- [ ] T7 Crises: (a lead: with even larger factories, tried for T29, one of two cities lost half its people within 50 years and ran out of money.) chance events outside, drawn from the city number so that replays stay exact; alarms; money outside the yearly budget. Left alone, all eight test cities of T1 grow with hardly a setback, so this needs work on the economy too. Needs T11.
 - [ ] T19 Traffic analysis for the planner: where traffic comes from and goes to, what only passes through, where time is lost. Needs T17.
 - [ ] T8 3D as the main view, with the data layers on the flat map as a tool.
 - [ ] T9 Visual clues on the stylised city: decay, vacancy, wealth, jams, missing services. Needs T4, T8.

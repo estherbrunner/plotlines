@@ -122,8 +122,8 @@ const SHELL = .9, CORE = 12, CORE_RISE = 4
 const JOIN = 7, ASK = 1.1, UNITS = 400
 /** where the centre and the inner ring end, as shares of the way to the city's rim */
 const CENTRE = .33, INNER = .66
-/** factories: share of new export firms, output, returns to scale, floor space and equipment per worker, fixed costs, capital at the start */
-const FACTORY = { share: .25, k: 18500, power: .8, area: 60, equip: 900, fixed: 45000, cash: 400000 }
+/** factories: share of new export firms, output, returns to scale, floor space and equipment per worker, fixed costs, capital and jobs at the start */
+const FACTORY = { share: .25, k: 20400, power: .8, area: 30, equip: 900, fixed: 100000, cash: 1000000, start: 20 }
 const WAGE0 = 4000, PENSION = 1800, PENSION_RATE = .08, CAR = 260
 /** Owning a car costs CAR a month; each minute a commuter drives one way costs FUEL a month, and a minute saved is worth MINUTE. PARK: minutes to get to the car and to park. JOY: what a car is worth in well-being beyond the way to work, and more of it with children. */
 const FUEL = 4, MINUTE = 17, PARK = 5, JOY = .05, KIDS_JOY = .02
@@ -1246,6 +1246,7 @@ export class Sim {
       if (heavy) owner = -1
       const f = this.newFirm(s, r, owner, capital), talent = this.fA[f]
       this.fHeavy[f] = +heavy
+      if (heavy) this.fTarget[f] = FACTORY.start
       this.fA[f] = 1; this.fWage[f] = (this.tradeWage[this.fTrade[f]] || wage) * 1.01
       this.findPremises(f, true)
       const u = this.fUnit[f], hurdle = 1500 + 3000 * r.next()
