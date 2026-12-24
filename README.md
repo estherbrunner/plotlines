@@ -35,6 +35,9 @@ npm install
 npm start          # http://localhost:8080
 npm run build      # checks types and bundles into dist/
 npm run pace       # seconds per simulated year with 100,000 people
+npm run verify     # runs four cities for 25 years and compares them with verify.json
+npm run verify full        # eight cities for 100 years
+npm run verify full save   # accepts the outcome as the new baseline
 ```
 
 ## The city in 3D
@@ -84,6 +87,7 @@ npm run report     # compares every variant in results/ with the same city under
 | `src/rng.ts` | Chance tied to city, actor, month and purpose, so replays are exact |
 | `src/worker.ts`, `src/main.ts` | The page |
 | `src/experiment.ts`, `src/report.ts`, `src/pace.ts` | Measurements |
+| `src/verify.ts` | Checks that cities still work, and whether a change altered them |
 | `src/terrain.ts` | The land: shape, erosion, water, lakes, rivers, vegetation |
 | `src/climate.ts`, `src/noise.ts` | Climate zones and the water balance by height; seeded noise |
 | `src/land-view.ts`, `src/land-worker.ts` | Colours by month, water surfaces and trees, made in a worker |
