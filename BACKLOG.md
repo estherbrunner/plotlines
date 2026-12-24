@@ -4,15 +4,27 @@ Milestone 1, Trustworthy. Clusters and tasks are in priority order.
 
 ## Decisions
 
-None open.
+- **Should fumes bother people?** Today they only harm trees: homes, shops and offices settle next to a factory as if it were clean. Only its lorries' noise counts. Recommended: yes (T31). It is what a player expects from the Pollution layer, and factory districts could then emerge by themselves. The price: factories may ring the city in and make it smaller, so it needs tuning, and cleaner technology has to be worth it.
 
 ## Ready to test
 
-- T27 Zones: height limit and pollution separately for the centre (20 floors, low), the inner ring (8 floors, medium) and the outskirts (no limits). They replace "Height limit" and "Shops and firms only in the centre". In three flat cities after 40 years no factory stands in the centre (without zones 3 to 7), and 60 to 100 workshops instead of 370 to 430; offices, shops and research take their place. The highest building has 10 floors: 20 hardly pay yet. The air in the centre is little better, because fumes drift. Look at the new map layer Zones, and change the rules under Taxes and rules. The city's own plants do not follow the zones yet (T28). Pictures: `inbox/T27-zones.png`, `inbox/T27-use.png`, `inbox/T27-centre.png`.
+Nothing.
 
-- T29 Fewer factories with more workers (report `2026-12-24-150332`: 388 factories in a city of 56,000). They need 30 m² per worker instead of 60, have higher fixed costs, and start with 20 jobs. In two flat cities after 50 years: 80 and 117 factories instead of 212 and 169, 40 workers on average instead of 18, the largest 142, and halls on 11 to 13% of the land instead of 17 to 21%. Compare a city after 80 years with the report.
+## Cluster: Traffic (changes the economy, new baseline)
 
-- T30 Map layer Traffic, on the map and in 3D: the wider the line, the more cars; blue flows, yellow is slow, orange and red are jams (over 1.6 and 2.5 times as long as on an empty street). The legend gives the share of workers who drive, of households with a car, and the average way to work. A flat city after 40 years: 36% drive, 69% have a car, 6.9 minutes to work, and about 80 of 450 streets with traffic are slow or jammed, mostly the road in from the west and the streets crossing the centre. Graphics only, economy unchanged. Pictures: `inbox/T30-map.png`, `inbox/T30-3d.png`.
+Measured in six cities after 45 years (flat 1 and coast 3, three runs each). Widening works: of 348 jammed streets, 27 were still jammed a year later and 43 after five years. But they then carry about 65% more cars, and jams appear elsewhere: most jammed streets were never widened. Lorries make a quarter of the kilometres of work and freight traffic, but only 1 to 6% of the time lost in jams; the rest are people driving to work. Shopping trips are not counted.
+
+- [ ] T32 The transport minister works on several jams at once. Today there is one proposal at a time for the whole city, and up to 18 months' wait after each. Touches `widen` in `services.ts`.
+- [ ] T33 Buses: a depot, and stops where busy streets cross. Residents choose between walking, bus and car by time and fare; a bus carries many people in the space of a few cars but stands in the same jams. First work out on existing cities how many drivers would change, because ways to work are short (7 to 8 minutes) and about two thirds walk. Trams later.
+- [ ] T34 Railway: a line and a station that carry freight instead of lorries and bring visitors. Good for exports and tourism; little help against jams, see above. After T33.
+
+## Cluster: Growth and industry (changes the economy, new baseline)
+
+Findings of 2026-12-24: too much industry still after T29; larger cities are polluted everywhere; without higher taxes the city cannot afford land.
+
+- [ ] T36 Compare changes over several runs of each city. A tax of 19.01% instead of 19% moves the population after 60 years by up to 10,000 of about 50,000, so a single run proves little. Before T31 and T35. Touches `verify.ts`.
+- [ ] T31 Fumes bother residents, shops and offices, and factories find their place accordingly. Around 90% of the outskirts lie within 200 m of a factory. Cities without factories were the largest or nearly so (54,000 and 62,000 people instead of 43,000 to 53,000 and 45,000 to 55,000 after 60 years), one run each. See Decisions. Needs T36.
+- [ ] T35 Land prices: in two cities left alone, money was what stopped the city from buying in 9% and 34% of the quarters after year 20; mostly it waited because a quarter of its land was still free. At 24% income tax money never stopped it. Whether cheaper land, or a price not tied to land value, makes cities larger is open: one run each was inconclusive. Needs T36.
 
 ## Cluster: Verification
 
