@@ -8,23 +8,18 @@ None open.
 
 ## Ready to test
 
-- T32 Several jams at once: the transport minister proposes to widen the worst jam, the few worst, or all that are worth the money, at most one per 10,000 people. After 40 years 3 to 6% of the streets are jammed instead of 6 to 19%, and drivers lose 10 to 15% of their time instead of 15 to 41% (three lands, three runs each). The cities are about as large as before. The coastal ones have a few more empty homes, 5 to 6% instead of 1 to 4%.
-- T33 Buses: a depot (letter O) and lines with stops where busy streets cross; purple in the Traffic layer, yellow signs in 3D. New rules: "Bus pass" (30 a month, or free) and "Buses" (how many run). Try it in a city of more than 80,000 people, with free passes and "Commuting by car" at 100 or 200. Pictures: `inbox/T33-map.png`, `T33-near.png`, `T33-far.png`.
-  Measured first, with twelve lines added to grown cities: at a fare and without a car charge 1 to 4% ride and as many drive as before, because ways to work take 7 to 9 minutes. With free passes and a car charge of 100, 8 to 30% ride, and where most ride, driving falls from 42% to 19%. So a city left alone with the usual rules builds none within 40 years, and is the same as without buses.
-- T47 A city in a lake (report `2026-12-25-070734`): the 3D view showed the land of city 5 while city 4 was running, because it read the city number from the field below the map. Nobody had built in the water, and the rugged valley had the same cause. It now always shows the land of the running city.
-- T42, T44, T45 Schools (report `2026-12-25-064207`): primary (1) and secondary schools (2) count pupils, are sized for the next five years, and grow up to three storeys high in dense areas. Vocational schools (V) make learning a trade up to 40% quicker. Research needs a university (U); until then firms import what they need to know. Look at: a dense city after year 100, whether small schools still sit side by side, and whether vocational schools and a university come at a sensible time. Pictures: `inbox/T45-map.png`, `T45-university.png`.
-  After 40 years (three lands, three runs each) 0 to 3 small schools stand in a cluster instead of 4 to 11, and well-being is higher (hilly .50 to .59 instead of .39 to .48). Flat cities are smaller, 34,000 to 37,000 people instead of 43,000, and have a third fewer research firms; coastal ones are larger. After 100 years seven of nine cities are larger than before, the other two 1 to 2% smaller.
+Nothing.
 
 ## Cluster: The coast (changes the economy, new baseline)
 
-- [ ] T48 A protected shore (report `2026-12-25-072859`, city 5, year 167): factories, shops and streets stand on the beach, some streets end in the sea. Plots keep only 4 m from any water, sea and brook alike, and nobody looks at how high the ground lies above the tide. So: no plots or streets on low ground by the sea, except harbours and bridges if they ever come; rivers and lakes keep a narrower bank. Coastal cities lose land, so compare their size. Touches `map.ts` and `streets.ts`, like T15 and T20.
+- [ ] T48 (taken) A protected shore (report `2026-12-25-072859`, city 5, year 167): factories, shops and streets stand on the beach, some streets end in the sea. Plots keep only 4 m from any water, sea and brook alike, and nobody looks at how high the ground lies above the tide. So: no plots or streets on low ground by the sea, except harbours and bridges if they ever come; rivers and lakes keep a narrower bank. Coastal cities lose land, so compare their size. Touches `map.ts` and `streets.ts`, like T15 and T20.
 
 ## Cluster: Traffic (changes the economy, new baseline)
 
 Measured in six cities after 45 years (flat 1 and coast 3, three runs each). Widening works: of 348 jammed streets, 27 were still jammed a year later and 43 after five years. But they then carry about 65% more cars, and jams appear elsewhere: most jammed streets were never widened. Lorries make a quarter of the kilometres of work and freight traffic, but only 1 to 6% of the time lost in jams; the rest are people driving to work. Shopping trips are not counted.
 
 - [ ] T34 Railway: a line and a station that carry freight instead of lorries and bring visitors. Good for exports and tourism; little help against jams, see above.
-- [ ] T43 Buses beyond the way to work: shopping, school and visits. Today only commuters ride.
+- [ ] T43 Buses beyond the way to work: shopping, school and visits. Today only commuters ride. Esther's test of T33: at 173,000 people 8 to 13% ride to work, but a city left to itself took about 150 years to build its first lines. More kinds of trips should make them worthwhile earlier.
 
 ## Cluster: Growth and industry (changes the economy, new baseline)
 
