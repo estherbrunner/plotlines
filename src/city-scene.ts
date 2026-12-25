@@ -8,12 +8,12 @@ import { PARK, LANDMARK } from './services.ts'
 import { footprint } from './footprint.ts'
 import { HALF, LANE } from './streets.ts'
 import type { FromLand, LandData, ToLand } from './land-worker.ts'
-import type { FromWorker, PublicInfo, View } from './worker.ts'
+import type { FromWorker, PublicInfo, SiteInfo, View } from './worker.ts'
 import type { Setup } from './terrain.ts'
 
 export type Mapping = Extract<FromWorker, { type: 'map' }>
 /** what the city looks like now; `colour` gives a building's colour in the map layer chosen, `tag` the text on a tile next to the city */
-export interface Look { map: Mapping; view: View; city?: PublicInfo; /** in the traffic layer: cars a day on a street, and the colour that says how much they are held up */ roads?: { bus: string; cars: (e: number) => number; jam: (e: number) => string }; colour: (p: number) => string; tag: (t: number) => string; tile: number; plot: number }
+export interface Look { map: Mapping; view: View; city?: PublicInfo; /** in the traffic layer: cars a day on a street, and the colour that says how much they are held up */ roads?: { bus: string; cars: (e: number) => number; jam: (e: number) => string }; colour: (p: number) => string; tag: (t: number) => string; tile: number; plot: number; /** the proposed site to point out */ spot?: SiteInfo }
 
 const FLOOR = 3.1, DECK = 3.5
 /** height in metres of each kind of public building, and of each landmark */
@@ -453,15 +453,42 @@ export class CityScene {
     const s = new THREE.Sprite(mat), c = (mat.map as THREE.CanvasTexture).image as HTMLCanvasElement
     s.scale.set(c.width / 2300, c.height / 2300, 1); s.position.set(x, y, z); s.renderOrder = 10; this.tags.add(s)
   }
+  /** the middle of a site, in metres from the middle of the land */
+  place(m: Mapping, w: SiteInfo): [number, number] | undefined {
+    const s = this.shift, p = w.plots[0], e = w.links[w.links.length >> 1]
+    return p !== undefined ? [(m.poly[p * 8] + m.poly[p * 8 + 4]) / 2 - s, (m.poly[p * 8 + 1] + m.poly[p * 8 + 5]) / 2 - s] : e !== undefined ? [(m.nx[m.from[e]] + m.nx[m.to[e]]) / 2 - s, (m.ny[m.from[e]] + m.ny[m.to[e]]) / 2 - s] : undefined
+  }
+  /** flies to a proposed site */
+  visit(w: SiteInfo) { const at = this.data && this.look && this.place(this.look.map, w); if (at) this.land.go(...at) }
+  spot = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xff2d7e, transparent: true, opacity: .6, side: THREE.DoubleSide, depthTest: false, depthWrite: false })); spotted: SiteInfo | undefined
+  /** paints the plots and streets of the site it points out, visible through the buildings in front */
+  point(m: Mapping, w: SiteInfo | undefined) {
+    if (w === this.spotted) return
+    this.spotted = w; this.spot.visible = !!w
+    if (!w) return
+    const s = this.shift, pts: number[] = [], at = (x: number, y: number) => { pts.push(x - s, Math.max(this.land.heightAt(x - s, y - s), 0) + 4, y - s) }
+    const quad = (q: number[][]) => { for (const i of [0, 1, 2, 0, 2, 3]) at(q[i][0], q[i][1]) }
+    for (const p of w.plots) quad([0, 1, 2, 3].map(i => [m.poly[p * 8 + i * 2], m.poly[p * 8 + i * 2 + 1]]))
+    for (const e of w.links) {
+      // along the bends of the street, in pieces short enough to follow the ground
+      for (let k = m.pathAt[e >> 1]; k + 1 < m.pathAt[(e >> 1) + 1]; k++) {
+        const ax = m.path[k * 2], ay = m.path[k * 2 + 1], dx = m.path[k * 2 + 2] - ax, dy = m.path[k * 2 + 3] - ay, l = Math.hypot(dx, dy) || 1, n = Math.ceil(l / 25), u = -dy / l * 7, v = dx / l * 7
+        for (let i = 0; i < n; i++) { const x = ax + dx * i / n, y = ay + dy * i / n, X = ax + dx * (i + 1) / n, Y = ay + dy * (i + 1) / n; quad([[x + u, y + v], [X + u, Y + v], [X - u, Y - v], [x - u, y - v]]) }
+      }
+    }
+    this.spot.geometry.dispose(); this.spot.geometry = new THREE.BufferGeometry(); this.spot.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3))
+    this.spot.renderOrder = 9; this.spot.frustumCulled = false
+    if (!this.spot.parent) this.land.scene.add(this.spot)
+  }
   framed = ''
-  label({ map: m, view: v, city, tag, tile, plot }: Look) {
-    this.tags.clear()
+  label({ map: m, view: v, city, tag, tile, plot, spot }: Look) {
+    this.tags.clear(); this.point(m, spot)
     const s = this.shift, mid = (p: number) => [(m.poly[p * 8] + m.poly[p * 8 + 4]) / 2 - s, (m.poly[p * 8 + 1] + m.poly[p * 8 + 5]) / 2 - s]
     for (const f of city?.facilities ?? []) {
       const [x, z] = mid(f.plots[0])
       this.sprite(this.glyph(LETTERS[f.kind], !f.ready ? '#4cc38a' : f.state < .75 ? '#e8893a' : '#2b303b', f.ready && f.state >= .75 ? '#ffffff' : '#10251a'), x, this.land.heightAt(x, z) + (f.kind === LANDMARK ? PRIDE[f.mark] : TALL[f.kind]) + 24, z)
     }
-    for (const q of city?.proposals ?? []) { const w = q.sites[q.pick], e = w.links[w.links.length >> 1], p = w.plots[0]; if (p !== undefined || e !== undefined) { const [x, z] = p !== undefined ? mid(p) : [(m.nx[m.from[e]] + m.nx[m.to[e]]) / 2 - s, (m.ny[m.from[e]] + m.ny[m.to[e]]) / 2 - s]; this.sprite(this.glyph(LETTERS[q.kind], '#b3124f', '#ffffff'), x, this.land.heightAt(x, z) + 40, z) } }
+    for (const q of city?.proposals ?? []) { const at = this.place(m, q.sites[q.pick]); if (at) { const [x, z] = at; this.sprite(this.glyph(LETTERS[q.kind], '#b3124f', '#ffffff'), x, this.land.heightAt(x, z) + 40, z) } }
     if (plot >= 0) { const [x, z] = mid(plot); this.sprite(this.glyph('▼', '#ffd84d', '#16181d'), x, this.land.heightAt(x, z) + Math.max(10, v.floors[plot] * FLOOR) + 22, z) }
     const T = m.tiles, sale = Array.from({ length: T * T }, (_, t) => t).filter(t => v.price[t] < Infinity), w = m.size / T
     for (const t of sale) {

@@ -799,6 +799,17 @@ export class Services {
   /** the department a public employer belongs to; administration is part of finance */
   payer(firm: number) { const f = this.list.find(x => x.firm === firm); return f ? inCharge(f.kind) : FINANCE }
 
+  /** a proposed site as it is by now: prices move, and nothing is left of it if someone started building there or the rules changed */
+  today(k: number, s: Site): Site | undefined {
+    const { sim } = this, taken = () => s.plots.some(q => sim.bBusy[q] || sim.bPub[q] || !sim.ready[q])
+    if (s.what === 'new' || s.what === 'replace') {
+      if (taken() || s.mark < 0 && !this.permitted(s.node, k, s.level) || s.gone?.some(g => g.closes || !this.list.includes(g))) return
+      const land = s.plots.reduce((a, q) => a + sim.worth(q) * 1.1, 0)
+      return { ...s, land, price: (s.mark < 0 ? KINDS[k].cost * CLASSES[s.level].cost * s.size / CLASSES[s.level].size * sim.publicPrice : this.landmarkPrice(s.mark)) + land + this.dig(s.plots) }
+    }
+    if (s.what === 'depot') return taken() ? undefined : this.depotSite(s.bus!, s.plots)
+    return s.what === 'line' ? this.lineSite(s.bus!) : s.of ? this.site(s.of, s.what) : s
+  }
   /** choice: index of a site, or later */
   answer(id: number, choice: number | 'later', save = false) {
     // no proposal: stop saving
@@ -815,16 +826,9 @@ export class Services {
       // this one comes in place of what would have come too late
       if (p.late) for (const g of this.goals.filter(g => g.kind === p.kind)) this.forget(g) }
     if (save) { rest();  this.saveFor(p.kind, s); drop(); if (p.topic === 'build') this.retry[p.kind] = sim.month + 24; else if (s.of) s.of.ask = sim.month + 60; return true }
-    if (s.what === 'new' || s.what === 'replace') {
-      // someone may have started building there meanwhile, rules change, and prices move
-      if (s.plots.some(q => sim.bBusy[q] || sim.bPub[q] || !sim.ready[q]) || s.mark < 0 && !this.permitted(s.node, p.kind, s.level) || s.gone?.some(g => g.closes || !this.list.includes(g))) { drop(); return false }
-      const land = s.plots.reduce((a, q) => a + sim.worth(q) * 1.1, 0)
-      s = { ...s, land, price: (s.mark < 0 ? KINDS[p.kind].cost * CLASSES[s.level].cost * s.size / CLASSES[s.level].size * sim.publicPrice : this.landmarkPrice(s.mark)) + land + this.dig(s.plots) }
-    } else if (s.what === 'depot') {
-      if (s.plots.some(q => sim.bBusy[q] || sim.bPub[q] || !sim.ready[q])) { drop(); return false }
-      s = this.depotSite(s.bus!, s.plots)!
-    } else if (s.what === 'line') s = this.lineSite(s.bus!)
-    else if (s.of) s = this.site(s.of, s.what)
+    const now = this.today(p.kind, s)
+    if (!now) { drop(); return false }
+    s = now
     const fund = this.fundFor(p, s)
     if (s.price > sim.cityCash + this.credit(p.kind, this.dire(p)) + fund) return false
     this.build(p.kind, s, false, fund, this.credit(p.kind, this.dire(p)))

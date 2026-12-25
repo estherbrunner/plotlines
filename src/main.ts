@@ -25,7 +25,7 @@ let founded: PublicInfo['culture'] | undefined
 let zoom = 1, panX = 0, panY = 0
 
 const num = (x: number) => Math.round(x).toLocaleString('en-GB')
-const million = (x: number) => `${x < 0 ? '−' : ''}${(Math.abs(x) / 1e6).toFixed(Math.abs(x) < 1e7 ? 1 : 0)} m`
+const million = (x: number) => `${x <= -5e4 ? '−' : ''}${(Math.abs(x) / 1e6).toFixed(Math.abs(x) < 1e7 ? 1 : 0)} m`
 const small = (x: number) => x < 1e6 ? `${(x / 1e6).toFixed(2)} m` : million(x)
 
 const SERVICE = { police: 'Police', fire: 'Firefighters', school: 'Primary schools', secondary: 'Secondary schools', vocational: 'Vocational schools', university: 'University', hospital: 'Hospitals', water: 'Water', power: 'Power', waste: 'Waste', sewage: 'Sewage', park: 'Parks' }
@@ -93,7 +93,7 @@ const start = () => {
   const id = ++run, people = +$<HTMLSelectElement>('size').value, seed = +$<HTMLInputElement>('seed').value || 1
   mine?.w.terminate(); twin?.w.terminate(); home = landSetup(seed)
   const options = { ...defaultOptions(), seed, people, side: REGION, tiles: START_TILES[people] }
-  marks = []; view = undefined; city = shown = founded = undefined; wishes(); map = undefined; picked = tile = -1; zoom = 1; panX = panY = 0; showPlot(null)
+  marks = []; view = undefined; city = shown = founded = undefined; mine = undefined; settled = opened = 0; plan.clear(); pending = []; showDay(false); wishes(); map = undefined; picked = tile = -1; zoom = 1; panX = panY = 0; showPlot(null)
   startPolicy = policy()
   $('status').textContent = 'Founding the city…'
   const make = (main: boolean): City => {
@@ -104,7 +104,7 @@ const start = () => {
       if (data.type === 'map') { if (main) { map = data; outline(); startPolicy = policy() } c.busy = false; post(c.w, { type: 'rules', policy: main ? startPolicy : { ...startPolicy, wait: 6 }, world: world() }); tick() }
       else if (data.type === 'state') { c.busy = false; c.ms = c.ms ? c.ms * .8 + data.ms * .2 : data.ms; c.rows.push(...data.stats); if (data.view && main) { see(data.view); news(data.city!); budget() } if (main && picked >= 0) post(c.w, { type: 'plot', plot: picked }); dirty = true; tick() }
       else if (data.type === 'bought') { Object.assign(mine!.rows.at(-1) ?? {}, data.purse); if (data.ok) { marks.push({ month: month(), mine: true, text: 'Bought land' }); tile = -1; showPlot(null) } see(data.view); budget(); dirty = true }
-      else if (data.type === 'answered') { Object.assign(mine!.rows.at(-1) ?? {}, data.purse); see(data.view); news(data.city); budget(); dirty = true; tick() }
+      else if (data.type === 'answered') { Object.assign(mine!.rows.at(-1) ?? {}, data.purse); see(data.view); news(data.city); budget(); confirmed(data.ok); dirty = true; tick() }
       else if (data.type === 'plot') { if (data.plot === picked) showPlot(data.lines) }
       else if (data.type === 'journal') { if (main) journal?.(data) }
       else if (data.type === 'error') { playing = false; $('status').textContent = data.text; buttons() }
@@ -280,7 +280,7 @@ const draw = () => {
   dirty = false
   facts(); if (board === 'years') chart()
   if (!map) return
-  if (!flat()) { if (view && !board) scene?.update({ map, view, city: city && { ...city, proposals: city.proposals.map(q => shown && q.sites.includes(shown) ? { ...q, pick: q.sites.indexOf(shown) } : q) }, roads: layer === 'traffic' ? { cars, jam, bus: LINE } : undefined, colour: painter(false, '#ffffff', '#ece9e1', '#f4f5f8'), tag: t => tag(t).join('\n'), tile, plot: picked }); return }
+  if (!flat()) { if (view && !board) scene?.update({ map, view, city: city && { ...city, proposals: city.proposals.map(q => { const c = plan.get(q.id)?.choice; return shown && q.sites.includes(shown) ? { ...q, pick: q.sites.indexOf(shown) } : typeof c === 'number' ? { ...q, pick: c } : q }) }, spot: shown, roads: layer === 'traffic' ? { cars, jam, bus: LINE } : undefined, colour: painter(false, '#ffffff', '#ece9e1', '#f4f5f8'), tag: t => tag(t).join('\n'), tile, plot: picked }); return }
   $('legend').innerHTML = about()
   const w = canvas.clientWidth, h = canvas.clientHeight, d = devicePixelRatio
   if (!w || !h) return
@@ -344,7 +344,7 @@ const draw = () => {
   }
   const kind = +$<HTMLSelectElement>('kind').value
   for (const f of city?.facilities ?? []) if (layer !== 'services' || kind < 0 || kind === f.kind) badge(f.plots, f.kind, !f.ready ? '#4cc38a' : f.state < .75 ? '#e8893a' : civic, f.ready && f.state >= .75 ? ground : '#10251a')
-  for (const q of city?.proposals ?? []) for (const s of shown && q.sites.includes(shown) ? [shown] : [q.sites[q.pick]]) {
+  for (const q of city?.proposals ?? []) for (const s of shown && q.sites.includes(shown) ? [shown] : [q.sites[Number(plan.get(q.id)?.choice ?? q.pick)] ?? q.sites[q.pick]]) {
     if (s.links.length) {
       ctx.strokeStyle = dark ? '#ff5c93' : '#b3124f'; ctx.lineWidth = 14
       for (const e of s.links) ctx.stroke(streets[e >> 1])
@@ -416,7 +416,7 @@ const arrange = () => {
   const inside = board === 'map'
   if ($('flat').parentElement !== $(inside ? 'slot' : 'stage')) { if (inside) $('slot').append($('flat')); else $('stage').prepend($('flat')) }
   if ($('pick').parentElement !== $(inside ? 'facts' : 'side')) { if (inside) $('facts').prepend($('pick')); else $('side').append($('pick')) }
-  $('flat').hidden = !flat(); $('view').hidden = !solid; $('help').hidden = !solid || !!board
+  $('flat').hidden = !flat(); $('view').hidden = !solid; $('help').hidden = !solid || !!board || !$('day').hidden
   $('chip').hidden = layer === 'use' || !!board; $('chip').textContent = `Showing ${LAYER[layer] ?? ''} ×`
   scene?.run(solid && !board); dirty = true
 }
@@ -471,8 +471,22 @@ for (const b of $('pick').querySelectorAll<HTMLButtonElement>('.close')) b.oncli
 
 // ---------- proposals ----------
 const LETTER = ['P', 'F', '1', 'H', 'W', 'E', 'G', 'D', '2', 'K', 'V', 'U', '★', '↔', 'B', 'O']
-/** the city stops for a question only when there is a choice the reserve can pay for */
-const asking = () => $<HTMLSelectElement>('r-wait').value === 'ask' && !!city?.proposals.some(p => p.sites.some(s => s.price <= (mine?.rows.at(-1)?.cityCash ?? 0) + p.credit + s.fund))
+type Proposal = PublicInfo['proposals'][number]
+const asks = () => $<HTMLSelectElement>('r-wait').value === 'ask'
+/** the month of the last budget day */
+let settled = 0
+/** every New Year the city stops for the budget, if it asks at all */
+const due = () => asks() && !!mine && Math.floor(month() / 12) > Math.floor(settled / 12)
+/** what there is to pay with, less what was already chosen */
+interface Purse { cash: number; fund: number; lent: number; spent: number }
+const purse = (): Purse => { const x = mine?.rows.at(-1); return { cash: x?.cityCash ?? 0, fund: x?.fund ?? 0, lent: 0, spent: 0 } }
+const income = () => mine?.rows.at(-1)?.cityIncome ?? 0
+const saved = (s: SiteInfo, w: Purse) => Math.min(s.fund, w.fund), lends = (p: Proposal, w: Purse) => Math.max(0, p.credit - w.lent)
+const pays = (p: Proposal, s: SiteInfo, w = purse()) => !s.gone && s.price <= w.cash + lends(p, w) + saved(s, w)
+/** How a project is paid for, as in `build` of `services.ts`: a loan leaves a third of a month's income in the purse. */
+const bill = (p: Proposal, s: SiteInfo, w: Purse) => { const fund = Math.min(saved(s, w), Math.max(0, s.price - Math.max(0, w.cash - .3 * income()))); return { fund, loan: Math.max(0, Math.min(lends(p, w), s.price + .3 * income() - w.cash - fund)) } }
+/** during the year the city stops only for what cannot wait, and only when there is a choice it can pay for */
+const asking = () => due() || asks() && !!city?.proposals.some(p => p.urgent && p.sites.some(s => pays(p, s)))
 let listed = ''
 let lined = ''
 /** What the city saves up for, in this order, how much there is for each, and how long it will take. The buttons stay as they are until the list changes, or a click could miss them. */
@@ -497,48 +511,175 @@ const saving = () => {
   })
   $('goals-none').textContent = list.length ? 'The city saves for the first, then for the next. Building starts by itself once the money is there. How much the city sets aside is up to you, under “What else the city pays for”.' : 'Nothing at the moment. Choose “Save up for” at a proposal the city cannot pay for yet.'
 }
+const per = (k: number) => KINDS[k]?.users ?? 'people'
+const brings = (s: SiteInfo, k: number) => s.bus ? `A bus every ${s.bus.every} minutes for about ${num(s.bus.riders)} commuters, ${s.bus.drivers ? `${num(s.bus.drivers)} of whom drive today` : 'none of whom drive today'}. Costs ${num(s.monthly)} a month, and passes bring in ${num(s.bus.riders * val('fare'))}.` : s.what === 'extend' && s.name.includes('depot') ? 'Room for more buses, so that another line can follow.' : s.what === 'bridge' || s.what === 'tunnel' ? `${s.opens > 5000 ? `Opens up ${num(s.opens / 10000)} hectares to build on` : `Saves about ${num(s.gain)} hours of travel a month`} and opens in ${s.what === 'tunnel' ? 'three' : 'two'} years. Upkeep ${num(s.monthly)} a month.` : s.what === 'widen' ? `Saves drivers about ${num(s.gain * .5)} hours a month. Upkeep ${num(s.monthly)} a month.`
+  : s.what === 'patch' ? 'Buys a few more years.' : s.what === 'renew' ? 'As good as new.' : s.what === 'cleaner' ? 'As good as new, cleaner and cheaper to run.'
+  : s.what === 'replace' ? `Room for ${num(s.room)}, about ${num(s.monthly / s.room * 1000)} a month to run per 1,000 people. The old ones close when it opens, and their land is sold.`
+  : s.what === 'extend' && !s.draw ? `Room for ${num(s.room)} more on the same site. Every extension costs more than the last.`
+  : s.draw ? `Draws up to ${num(s.draw)} hotel nights a month and costs ${num(s.monthly)} a month to run.` : `Room for ${num(s.room)}${KINDS[k]?.users ? ` ${per(k)}` : ''}, about ${num(s.monthly / s.room * 1000)} a month to run per 1,000 ${per(k)}.`
+const why = (p: Proposal) => p.topic === 'renew' ? `${p.name}: condition ${Math.round(p.state * 100)}% and getting worse, and the reserve is too low to renew everything as a matter of course.${p.pop ? ` ${num(p.pop)} people depend on it.` : ''}`
+  : p.topic === 'replace' ? `Several small ones serve ${num(p.pop)} ${per(p.kind)}. A larger one would cost less over fifteen years, counting repairs, land and trouble for the neighbours.`
+  : p.kind === LANDMARK ? `${p.sites[0].what === 'extend' ? 'All landmarks stand, and the city can afford to extend one.' : 'The city can afford something to be proud of.'} Visitors spend their money in hotels, restaurants and shops, so little of it reaches the city itself.`
+  : p.kind === STREET ? `Drivers lose about ${num(p.far)} hours a month ${p.cap > 1 ? `in these ${num(p.cap)} jams` : 'on this stretch'}.`
+  : p.kind === BUS ? `The minister of transport sees where a bus would be quicker than walking or driving.${p.doubt ? ' It costs more than it brings: ways are short, and driving is cheap. Cheaper passes or a charge on commuting by car would fill it, see Taxes and rules.' : ''}`
+  : p.kind === CROSSING ? (p.sites[0].what === 'tunnel' ? 'A hill stands in the way of many commuters.' : p.sites[0].opens > 5000 ? 'Little land is left on this side of the water.' : 'Many people take a long way round to the next bridge, or work on their own side of the water because of it.')
+  : p.kind === PARK ? `${num(p.far)} people have no park within a short walk.`
+  : p.kind === VOCATIONAL && p.cap < 1 ? 'People learn trades on the job. A school would make it up to 40% quicker.'
+  : p.kind === UNIVERSITY && p.cap < 1 ? 'There is no research here without a university: firms import what they need to know, and nobody can study.'
+  : p.pop * 1.08 > p.cap || p.far < 100 ? `The city has ${num(p.pop)} ${per(p.kind)}, and what it has${p.ahead ? ' or will soon have' : ''} is built for ${num(p.cap)}${p.pop < p.cap ? ', which will be too small in a few years' : ''}.${(mine?.rows.at(-1)?.expect ?? 1) > 1.1 ? ' People expect more per head than they used to, so everything serves fewer of them.' : ''}` : `${num(p.far)} ${per(p.kind)} live too far from what there is${p.ahead ? ' or is planned' : ''}, or it is too crowded.`
+const instead = (p: Proposal) => p.late ? ` The city saves up for this: ${p.late}. But people cannot wait that long. What you choose here takes its place on the list, and the savings stay in the fund.` : ''
+const neighbours = (s: SiteInfo) => s.what === 'depot' ? 'The depot is a small nuisance for those next door.' : s.what !== 'new' && s.what !== 'replace' ? '' : s.effect > 0 ? `A good neighbour for the ${num(s.near)} people around it.` : `${s.effect < -.2 ? 'Strong' : s.effect < -.06 ? 'Some' : 'Little'} nuisance for the ${num(s.near)} people around it.`
+const advice = (p: Proposal, i: number) => i === p.pick ? p.doubt ? '<b>Not recommended.</b> ' : '<b>Recommended.</b> ' : ''
+/** where the money comes from, if not from the reserve */
+const terms = (p: Proposal, s: SiteInfo, w: Purse) => { const { fund, loan } = bill(p, s, w); return loan > .01 * s.price ? ` Needs a loan of ${million(loan)}: ${small(loan * annuity(p.rate, TERM))} a month for ${TERM} years, at ${(p.rate * 100).toFixed(1)}% interest.` : fund > .01 * s.price ? ` Takes ${million(fund)} from the savings.` : '' }
 let known = new Set<number>(), asked = false
 const wanted = (on: boolean) => { $('wanted').hidden = !on; $('ask').setAttribute('aria-expanded', `${on}`); if (!on && shown) { shown = undefined; dirty = true } }
-$('ask').onclick = () => { const on = !!$('wanted').hidden || !!board; if (board) open(''); wanted(on) }
+$('ask').onclick = () => { if (due()) { const on = !!$('day').hidden || !!board; if (board) open(''); showDay(on); return } const on = !!$('wanted').hidden || !!board; if (board) open(''); wanted(on) }
 $('wanted-close').onclick = () => { wanted(false); $('ask').focus() }
 const wishes = () => {
   saving()
-  const cash = mine?.rows.at(-1)?.cityCash ?? 0, list = city?.proposals ?? []
-  const key = list.map(p => p.id + p.sites.map(s => +(cash >= s.price) + +(cash + p.credit + s.fund >= s.price)).join('')).join() + asking() + (city?.goals.map(g => g.name).join() ?? '')
+  // what can wait is answered on the budget day
+  const cash = purse().cash, all = city?.proposals ?? [], list = asks() ? all.filter(p => p.urgent) : all, later = asks() ? all.filter(p => !p.urgent) : [], day = due()
+  const key = list.map(p => p.id + p.sites.map(s => +(cash >= s.price) + +pays(p, s)).join('')).join() + '/' + later.map(p => p.id).join() + day + asking() + (city?.goals.map(g => g.name).join() ?? '')
   // a new question opens the card, a closed card stays closed until then
   const fresh = list.some(p => !known.has(p.id))
   known = new Set(list.map(p => p.id))
-  if (!list.length || asking() && (fresh || !asked)) wanted(!!list.length)
-  asked = asking()
+  if (!all.length || day || asked && !asking() && !list.length) wanted(false)
+  else if (asking() && (fresh || !asked)) wanted(true)
+  asked = asking() && !day
   // leave the buttons alone while nothing changed, or a click could miss them
   if (key === listed) return
-  $('ask').hidden = !list.length; $('ask').classList.toggle('calm', !asking()); $('ask').textContent = `${asking() ? 'Answer ' : ''}${list.length} proposal${list.length > 1 ? 's' : ''}`
+  $('ask').hidden = !all.length && !day; $('ask').classList.toggle('calm', !asking())
+  $('ask').textContent = day ? `Budget for year ${year()}` : list.length ? `${asking() ? 'Answer ' : ''}${list.length} proposal${list.length > 1 ? 's' : ''}` : `${later.length} for the budget`
   listed = key
-  const per = (k: number) => KINDS[k]?.users ?? 'people'
-  const about = (s: SiteInfo, k: number) => s.bus ? `A bus every ${s.bus.every} minutes for about ${num(s.bus.riders)} commuters, ${s.bus.drivers ? `${num(s.bus.drivers)} of whom drive today` : 'none of whom drive today'}. Costs ${num(s.monthly)} a month, and passes bring in ${num(s.bus.riders * val('fare'))}.` : s.what === 'extend' && s.name.includes('depot') ? 'Room for more buses, so that another line can follow.' : s.what === 'bridge' || s.what === 'tunnel' ? `${s.opens > 5000 ? `Opens up ${num(s.opens / 10000)} hectares to build on` : `Saves about ${num(s.gain)} hours of travel a month`} and opens in ${s.what === 'tunnel' ? 'three' : 'two'} years. Upkeep ${num(s.monthly)} a month.` : s.what === 'widen' ? `Saves drivers about ${num(s.gain * .5)} hours a month. Upkeep ${num(s.monthly)} a month.`
-    : s.what === 'patch' ? 'Buys a few more years.' : s.what === 'renew' ? 'As good as new.' : s.what === 'cleaner' ? 'As good as new, cleaner and cheaper to run.'
-    : s.what === 'replace' ? `Room for ${num(s.room)}, about ${num(s.monthly / s.room * 1000)} a month to run per 1,000 people. The old ones close when it opens, and their land is sold.`
-    : s.what === 'extend' && !s.draw ? `Room for ${num(s.room)} more on the same site. Every extension costs more than the last.`
-    : s.draw ? `Draws up to ${num(s.draw)} hotel nights a month and costs ${num(s.monthly)} a month to run.` : `Room for ${num(s.room)}${KINDS[k]?.users ? ` ${per(k)}` : ''}, about ${num(s.monthly / s.room * 1000)} a month to run per 1,000 ${per(k)}.`
-  const why = (p: PublicInfo['proposals'][number]) => p.topic === 'renew' ? `${p.name}: condition ${Math.round(p.state * 100)}% and getting worse, and the reserve is too low to renew everything as a matter of course.${p.pop ? ` ${num(p.pop)} people depend on it.` : ''}`
-    : p.topic === 'replace' ? `Several small ones serve ${num(p.pop)} ${per(p.kind)}. A larger one would cost less over fifteen years, counting repairs, land and trouble for the neighbours.`
-    : p.kind === LANDMARK ? `${p.sites[0].what === 'extend' ? 'All landmarks stand, and the city can afford to extend one.' : 'The city can afford something to be proud of.'} Visitors spend their money in hotels, restaurants and shops, so little of it reaches the city itself.`
-    : p.kind === STREET ? `Drivers lose about ${num(p.far)} hours a month ${p.cap > 1 ? `in these ${num(p.cap)} jams` : 'on this stretch'}.`
-    : p.kind === BUS ? `The minister of transport sees where a bus would be quicker than walking or driving.${p.doubt ? ' It costs more than it brings: ways are short, and driving is cheap. Cheaper passes or a charge on commuting by car would fill it, see Taxes and rules.' : ''}`
-    : p.kind === CROSSING ? (p.sites[0].what === 'tunnel' ? 'A hill stands in the way of many commuters.' : p.sites[0].opens > 5000 ? 'Little land is left on this side of the water.' : 'Many people take a long way round to the next bridge, or work on their own side of the water because of it.')
-    : p.kind === PARK ? `${num(p.far)} people have no park within a short walk.`
-    : p.kind === VOCATIONAL && p.cap < 1 ? 'People learn trades on the job. A school would make it up to 40% quicker.'
-    : p.kind === UNIVERSITY && p.cap < 1 ? 'There is no research here without a university: firms import what they need to know, and nobody can study.'
-    : p.pop * 1.08 > p.cap || p.far < 100 ? `The city has ${num(p.pop)} ${per(p.kind)}, and what it has${p.ahead ? ' or will soon have' : ''} is built for ${num(p.cap)}${p.pop < p.cap ? ', which will be too small in a few years' : ''}.${(mine?.rows.at(-1)?.expect ?? 1) > 1.1 ? ' People expect more per head than they used to, so everything serves fewer of them.' : ''}` : `${num(p.far)} ${per(p.kind)} live too far from what there is${p.ahead ? ' or is planned' : ''}, or it is too crowded.`
-  const instead = (p: PublicInfo['proposals'][number]) => p.late ? ` The city saves up for this: ${p.late}. But people cannot wait that long. What you choose here takes its place on the list, and the savings stay in the fund.` : ''
-  /** a loan leaves a third of a month's income in the purse */
-  const loan = (p: PublicInfo['proposals'][number], s: SiteInfo) => Math.max(0, Math.min(p.credit, s.price + .3 * (mine?.rows.at(-1)?.cityIncome ?? 0) - cash - s.fund))
   const goals = city?.goals ?? [], full = goals.length >= GOALS
-  const option = (p: PublicInfo['proposals'][number], s: SiteInfo, i: number) => { const able = s.price <= cash + p.credit + s.fund; const never = !able && (s.what === 'widen' || full); return `<div data-of="${p.id}" data-site="${i}"${able ? '' : never ? ' class="out"' : ' class="later"'}><button data-id="${p.id}" data-choice="${i}"${able ? '>' : never ? ' disabled>' : ' data-save="1">Save up for: '}${s.name}: ${million(s.price)}</button><p>${i === p.pick ? p.doubt ? '<b>Not recommended.</b> ' : '<b>Recommended.</b> ' : ''}${about(s, p.kind)} ${s.what === 'depot' ? 'The depot is a small nuisance for those next door.' : s.what !== 'new' && s.what !== 'replace' ? '' : s.effect > 0 ? `A good neighbour for the ${num(s.near)} people around it.` : `${s.effect < -.2 ? 'Strong' : s.effect < -.06 ? 'Some' : 'Little'} nuisance for the ${num(s.near)} people around it.`}${s.price > cash + p.credit + s.fund ? ` Neither the reserve nor savings or a loan can pay for it now.${s.what === 'widen' ? '' : full ? ` The city already saves up for ${GOALS} projects. Remove one under Finance and budget first.` : goals.length ? ` Would come after: ${goals.at(-1)!.name}.` : ''}` : loan(p, s) > .01 * s.price ? ` Needs a loan of ${million(loan(p, s))}: ${million(loan(p, s) * annuity(p.rate, TERM))} a month for ${TERM} years, at ${(p.rate * 100).toFixed(1)}% interest.` : s.price > cash ? ` Takes ${million(s.price - Math.max(0, cash))} from the savings.` : ''}</p></div>` }
-  $('proposals').innerHTML = list.length ? `<p>${asking() ? 'The city waits for your answer.' : 'Life goes on meanwhile.'}</p>` + list.map(p => `<article><h3>${LETTER[p.kind]} · ${TOPIC[p.kind]}</h3><p>${why(p)}${instead(p)}</p>${p.sites.map((s, i) => option(p, s, i)).join('')}<button data-id="${p.id}" data-choice="later">${p.kind === BUS ? 'Not for five years' : 'Not for two years'}</button></article>`).join('') : ''
+  const option = (p: Proposal, s: SiteInfo, i: number) => { const able = pays(p, s), never = !able && (s.gone || s.what === 'widen' || full); return `<div data-of="${p.id}" data-site="${i}"${able ? '' : never ? ' class="out"' : ' class="later"'}><button data-id="${p.id}" data-choice="${i}"${able ? '>' : never ? ' disabled>' : ' data-save="1">Save up for: '}${s.name}: ${million(s.price)}</button><p>${advice(p, i)}${brings(s, p.kind)} ${neighbours(s)}${s.gone ? ' No longer possible there.' : !able ? ` Neither the reserve nor savings or a loan can pay for it now.${s.what === 'widen' ? '' : full ? ` The city already saves up for ${GOALS} projects. Remove one under Finance and budget first.` : goals.length ? ` Would come after: ${goals.at(-1)!.name}.` : ''}` : terms(p, s, purse())}</p></div>` }
+  $('proposals').innerHTML = (list.length ? `<p>${asking() ? 'This cannot wait for the budget day. The city waits for your answer.' : 'Life goes on meanwhile.'}</p>` + list.map(p => `<article><h3>${LETTER[p.kind]} · ${TOPIC[p.kind]}</h3><p>${why(p)}${instead(p)}</p>${p.sites.map((s, i) => option(p, s, i)).join('')}<button data-id="${p.id}" data-choice="later">${p.kind === BUS ? 'Not for five years' : 'Not for two years'}</button></article>`).join('') : '')
+    + (later.length ? `<article><h3>For the budget of year ${year() + 1}</h3><p>You decide about these at New Year.</p><ul>${later.map(p => `<li data-of="${p.id}" data-site="${p.pick}"><button data-show="${p.id}">${LETTER[p.kind]} · ${TOPIC[p.kind]}${p.name ? `: ${p.name}` : ''}</button></li>`).join('')}</ul></article>` : '')
 }
+
+// ---------- the budget day ----------
+const year = () => 1 + Math.floor(month() / 12)
+/** what was chosen for each proposal, in the order it was chosen; nothing is final before the budget is accepted */
+const plan = new Map<number, { choice: number | 'later'; save: boolean }>()
+/** projects whose approval the city has yet to confirm, and those it could not approve */
+let pending: string[] = [], failed: string[] = []
+/** the budget day the page was opened for */
+let opened = 0
+/** last year's tax rates, which its income came from */
+let taxed = { incomeTax: 0, landTax: 0 }
+const TAXES = ['incomeTax', 'landTax'] as const
+$('day-taxes').innerHTML = TAXES.map(id => { const r = rules.find(x => x.id === id)!; return `<label for="d-${id}"><span>${r.label}</span><output id="do-${id}"></output><input id="d-${id}" type="range" min="${r.min}" max="${r.max}" step="${r.step}"></label>` }).join('')
+for (const id of TAXES) for (const type of ['input', 'change']) $(`d-${id}`).addEventListener(type, () => { const r = $<HTMLInputElement>(`r-${id}`); r.value = $<HTMLInputElement>(`d-${id}`).value; r.dispatchEvent(new Event(type, { bubbles: true })); sum() })
+const showDay = (on: boolean) => {
+  if ($('day').hidden === !on) return
+  $('day').hidden = !on; document.querySelector('main')!.classList.toggle('day', on); if (due()) $('ask').setAttribute('aria-expanded', `${on}`)
+  if (!on) shown = undefined
+  arrange()
+}
+/** what the choices so far leave in the purse, without one proposal */
+const left = (but = -1) => {
+  const w = purse()
+  let fund = 0, loan = 0
+  for (const [id, c] of plan) {
+    const p = city?.proposals.find(x => x.id === id), s = c.choice === 'later' ? undefined : p?.sites[c.choice]
+    if (!p || !s || c.save || id === but) continue
+    const b = bill(p, s, w)
+    w.cash += b.fund + b.loan - s.price; w.fund -= b.fund; w.lent += b.loan; w.spent += s.price; fund += b.fund; loan += b.loan * annuity(p.rate, TERM)
+  }
+  return { ...w, fromFund: fund, pay: loan }
+}
+/** whether another choice builds on the same ground */
+const clash = (p: Proposal, s: SiteInfo) => [...plan].some(([id, c]) => id !== p.id && c.choice !== 'later' && !c.save && city?.proposals.find(q => q.id === id)?.sites[c.choice].plots.some(x => s.plots.includes(x)))
+/** how many projects the city would save up for */
+const queued = (but = -1) => (city?.goals.length ?? 0) + [...plan].filter(([id, c]) => c.save && id !== but && !city?.proposals.find(p => p.id === id)?.late).length
+const over = (items: number[], d = -1) => { const m = city?.accounts; let s = 0; if (m) for (let k = 0; k < DEPARTMENTS.length; k++) if (d < 0 || d === k) for (const i of items) s += m[k * ITEMS.length + i] * 12; return s }
+const COSTS = [STAFF, RUNNING, REPAIRS, SUPPORT, REPAID]
+/** the year ahead, as if everyone went on as last year */
+const sum = () => {
+  if (!city || !mine) return
+  for (const id of TAXES) { $<HTMLInputElement>(`d-${id}`).value = `${val(id)}` }
+  const land = city.taxable * taxed.landTax / 100, wages = Math.max(0, over([INCOME], FINANCE) - land)
+  const est = { incomeTax: wages * val('incomeTax') / Math.max(1, taxed.incomeTax), landTax: city.taxable * val('landTax') / 100 }
+  for (const id of TAXES) $(`do-${id}`).textContent = `${rules.find(r => r.id === id)!.show(val(id))}: ${million(est[id])}`
+  const inc = over([INCOME]) - land - wages + est.incomeTax + est.landTax, w = left(), start = purse()
+  const costs = -over(COSTS) + w.pay * 12, renew = $<HTMLInputElement>('r-renew').checked ? -over([RENEWALS]) : 0
+  // it sets aside only what is left once a third of a month's income is in the purse, see `sim.ts`
+  const goal = city.goals[0]?.price ?? 0, before = start.cash + inc - costs - renew - (w.spent - w.fromFund - w.lent)
+  const aside = Math.max(0, Math.min(inc * val('save') / 100, Math.max(inc / 4, goal * 1.1) - w.fund, before - .3 * inc / 12)), end = before - aside
+  const how = [w.fromFund > 5000 ? `${million(w.fromFund)} from savings` : '', w.lent > 5000 ? `${million(w.lent)} from a loan` : ''].filter(Boolean).join(', ')
+  $('day-sum').innerHTML = ([['Income', inc], ['Departments and interest', -costs], ['Renewals, as last year', -renew], [`New projects${how ? ` <small>(${how})</small>` : ''}`, -w.spent], [`Set aside, ${val('save')}% at most`, -aside]] as [string, number][]).filter(([, x], i) => i < 2 || Math.abs(x) > 5000).map(([a, x]) => `<dt>${a}</dt><dd>${million(x)}</dd>`).join('') + (end < 0 ? `<dt class="short"><b>Missing</b>: the city would have to borrow, or departments do with less staff</dt><dd class="short"><b>${million(-end)}</b></dd>` : `<dt><b>Reserve</b>, from ${million(start.cash)} to about</dt><dd><b>${million(end)}</b></dd>`)
+}
+const daily = () => {
+  if (!due()) { showDay(false); return }
+  if (pending.length || !city) return
+  // the taxes in the sliders are still those of last year
+  if (opened !== month()) { opened = month(); plan.clear(); failed = []; taxed = { incomeTax: val('incomeTax'), landTax: val('landTax') }; showDay(true); $('day-main').scrollTop = 0; if (!board && !document.querySelector('dialog[open]')) $('day-title').focus({ preventScroll: true }) }
+  for (const [id, c] of [...plan]) { const p = city.proposals.find(x => x.id === id); if (!p || c.choice !== 'later' && !c.save && !pays(p, p.sites[c.choice], left(id))) plan.delete(id) }
+  $('day-title').textContent = `Budget for year ${year()}`
+  const goals = city.goals
+  const line = (p: Proposal, value: string, text: string, checked: boolean, extra = '', attrs = '', off = false) => `<label class="choice${off ? ' off' : ''}"${attrs}><input type="radio" id="c-${p.id}-${value}" name="c-${p.id}" value="${value}"${checked ? ' checked' : ''}${off ? ' disabled' : ''}><span>${text}${extra}</span></label>`
+  const option = (p: Proposal, s: SiteInfo, i: number) => {
+    const c = plan.get(p.id), on = c?.choice === i, alone = pays(p, s), w = left(p.id), taken = clash(p, s), able = pays(p, s, w) && !taken, save = on ? c!.save : !able && !alone && !s.gone && s.what !== 'widen', full = save && !p.late && queued(p.id) >= GOALS
+    const note = s.gone ? 'No longer possible there.' : !save && taken ? 'Another of your choices needs the same ground.' : able && !save ? on ? `${neighbours(s)}${terms(p, s, w)}` : '' : alone ? 'Too expensive together with your other choices.' : full ? `Too expensive for now, and the city already saves up for ${GOALS} projects.` : save ? `Too expensive for now.${goals.length ? ` Would come after: ${goals.at(-1)!.name}.` : ''}` : 'Too expensive for now.'
+    return line(p, `${i}`, `<b>${save && !full ? 'Save up for: ' : ''}${s.name}</b><b class="cost">${million(s.price)}</b>`, on, `<small>${advice(p, i)}${brings(s, p.kind)} ${note}</small>`, ` data-of="${p.id}" data-site="${i}"`, !able && (!save || full))
+  }
+  const was = document.activeElement?.id
+  $('day-projects').innerHTML = (failed.length ? `<p class="short" role="alert">No longer possible: ${failed.join(', ')}. Everything else is approved.</p>` : '') + (city.proposals.length ? [...city.proposals].sort((a, b) => +b.urgent - +a.urgent).map(p => `<fieldset><legend>${LETTER[p.kind]} · ${TOPIC[p.kind]}${p.urgent ? ' <em>urgent</em>' : ''}</legend><p>${why(p)}${instead(p)}</p>${p.sites.map((s, i) => option(p, s, i)).join('')}${line(p, 'later', p.kind === BUS ? 'Not for five years' : 'Not for two years', plan.get(p.id)?.choice === 'later')}${line(p, 'open', 'Leave it for the next budget', !plan.has(p.id))}</fieldset>`).join('') : '<p>The departments propose nothing new this year.</p>')
+  if (was?.startsWith('c-')) $(was)?.focus({ preventScroll: true })
+  $('day-departments').innerHTML = [...DEPARTMENTS, 'Whole city'].map((name, d) => { const k = d < DEPARTMENTS.length ? d : -1; return `<tr><th scope="row">${name}</th>${[[INCOME], COSTS, [RENEWALS, BUILDING]].map(g => { const x = Math.abs(over(g, k)); return `<td>${x < 5000 ? '–' : small(x)}</td>` }).join('')}</tr>` }).join('')
+  $<HTMLButtonElement>('day-accept').disabled = false
+  sum()
+}
+$('day-projects').addEventListener('change', e => {
+  const i = e.target as HTMLInputElement, id = +i.name.slice(2), p = city?.proposals.find(x => x.id === id)
+  if (!p) return
+  plan.delete(id)
+  if (i.value !== 'open') {
+    const choice = i.value === 'later' ? 'later' as const : +i.value
+    // one remedy at a time, as in `answer` of `services.ts`
+    if (choice !== 'later' && p.kind < ESSENTIAL && p.topic !== 'renew') for (const q of city!.proposals) if (q !== p && q.kind === p.kind && q.topic !== 'renew' && plan.get(q.id)?.choice !== 'later') plan.delete(q.id)
+    plan.set(id, { choice, /** a loan for one project may leave enough for the next */ save: choice !== 'later' && !pays(p, p.sites[choice], left(id)) })
+  }
+  daily(); dirty = true
+})
+$('day-close').onclick = () => { showDay(false); $('ask').focus() }
+$('day-accept').onclick = () => {
+  if (!mine) return
+  $<HTMLButtonElement>('day-accept').disabled = true; failed = []; pending = []
+  // building first: what the city saves up for afterwards must not lock the savings
+  const rank = (c: { choice: number | 'later'; save: boolean }) => c.choice === 'later' ? 2 : c.save ? 1 : 0
+  for (const [id, c] of [...plan].sort((a, b) => rank(a[1]) - rank(b[1]))) {
+    const p = city!.proposals.find(x => x.id === id)!, name = c.choice === 'later' ? TOPIC[p.kind] : p.sites[c.choice].name
+    if (c.choice !== 'later') marks.push({ month: month(), mine: true, text: `${c.save ? 'You save for' : 'You chose'}: ${name}` })
+    pending.push(name); post(mine.w, { type: 'answer', id, choice: c.choice, save: c.save })
+  }
+  plan.clear()
+  if (!pending.length) settle()
+}
+/** the new year begins */
+const settle = () => { settled = month(); listed = ''; showDay(false); wishes(); dirty = true; tick() }
+/** the city confirms one answer after the other */
+const confirmed = (ok: boolean) => {
+  const name = pending.shift()
+  if (name === undefined) return
+  if (!ok) failed.push(name)
+  if (!pending.length) { if (failed.length) daily(); else settle() }
+}
+/** shows a site on the map and, in 3D, flies there */
+const visit = (s: SiteInfo | undefined) => { shown = s; dirty = true; if (s && !flat()) scene?.visit(s) }
+for (const type of ['pointerover', 'focusin', 'change']) for (const box of ['proposals', 'day-projects']) $(box).addEventListener(type, e => {
+  const o = (e.target as HTMLElement).closest<HTMLElement>('[data-site]'), p = o && city?.proposals.find(x => x.id === +o.dataset.of!), to = p ? p.sites[+o!.dataset.site!] : undefined
+  if (type === 'change') visit(to)
+  else if (to !== shown) { shown = to; dirty = true }
+})
+$('day').addEventListener('pointerleave', () => { if (shown) { shown = undefined; dirty = true } })
+
 const news = (c: PublicInfo) => {
   city = c; shown = undefined
+  // nothing is left to choose from: the minister has to look again
+  if (asks() && mine) for (const p of c.proposals) if (p.sites.every(s => s.gone)) post(mine.w, { type: 'answer', id: p.id, choice: 0 })
+  c.proposals = c.proposals.filter(p => !p.sites.every(s => s.gone))
   for (const n of c.news) marks.push(n)
   wishes()
   founded ??= c.culture
@@ -552,15 +693,11 @@ const news = (c: PublicInfo) => {
 }
 $('proposals').addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button')
+  if (b?.dataset.show) { const p = city?.proposals.find(x => x.id === +b.dataset.show!); visit(p?.sites[p.pick]); return }
   if (b && mine) { const p = city?.proposals.find(x => x.id === +b.dataset.id!), pick = b.dataset.choice!, s = p?.sites[+pick]; if (s) marks.push({ month: month(), mine: true, text: `${b.dataset.save ? 'You save for' : 'You chose'}: ${s.name}` }); for (const o of $('proposals').querySelectorAll('button')) o.disabled = true; listed = ''; post(mine.w, { type: 'answer', id: +b.dataset.id!, choice: pick === 'later' ? 'later' : +pick, save: !!b.dataset.save }) }
 })
 $('goals').onclick = e => { const b = (e.target as HTMLElement).closest('button'); if (b && mine) post(mine.w, { type: 'goal', id: +b.dataset.goal!, move: b.dataset.move as Move }) }
-for (const type of ['pointerover', 'focusin']) $('proposals').addEventListener(type, e => {
-  const o = (e.target as HTMLElement).closest<HTMLElement>('[data-site]'), p = o && city?.proposals.find(x => x.id === +o.dataset.of!), to = p ? p.sites[+o!.dataset.site!] : undefined
-  if (to === shown) return
-  shown = to; dirty = true
-})
-$('r-wait').addEventListener('change', () => { listed = ''; wishes(); tick() })
+$('r-wait').addEventListener('change', () => { settled = month(); listed = ''; wishes(); daily(); tick() })
 $('taste').innerHTML = LIKES.map((x, i) => `<option value="${i}">${x}</option>`).join('')
 $('taste').onchange = () => { setLayer('taste') }
 $('kind').innerHTML = '<option value="-1">Weakest of all nine</option>' + KINDS.map((k, i) => `<option value="${i}">${SERVICE[k.id]}</option>`).join('')
@@ -590,7 +727,7 @@ const budget = () => {
   if (!x || !view) return
   const t = tile >= 0 ? tile : top, price = t < 0 ? Infinity : view.price[t], years = t < 0 ? Infinity : view.years[t]
   $('purse').innerHTML = [['Income a month', million(x.cityIncome)], ['Left over a month', million(x.cityNet)], ['Needed for renewal', `${million(x.provision)} a month`], ['Land', `${x.tiles} of ${view.open.length} tiles`]].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')
-  books()
+  books(); daily()
   const says = `${price === Infinity ? '' : `costs ${million(price)}. ${years < Infinity ? `Judging by land values and building next to it, it pays for itself in about ${num(Math.max(1, years))} years.` : 'The city spends more than it takes in, so new land would not pay for itself.'}`}`
   $('offer').textContent = `This tile ${says}`
   $('best').textContent = top < 0 ? 'There is no more land to buy.' : tile >= 0 ? '' : `The most promising tile ${says} Pick a framed tile next to the city to buy it.`

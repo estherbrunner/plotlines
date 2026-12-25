@@ -12,6 +12,7 @@ None open.
 
 
 - [ ] T5 Accounts per department. Under Finance and budget a table shows for each of the nine departments what came in, what it cost and what it invested in an average month of the last year; pick one to see what for. Every movement of the city's money is booked, and `verify` fails if any is not. When money for staff runs short, departments no longer lose alike: with a deep tax cut utilities keep 72% of their staff, culture 20%, where all kept about 57% before. Savings show with finance. Try it: lower the income tax to 8% for a few years. Are the figures easy to read, and do the right departments suffer first?
+- [ ] T11a, step 1: the budget page. Every New Year the city stops and shows the budget on the left, with the city still visible on the right. Look at: choosing an option (the camera flies there and marks plot or street), several choices at once (what no longer fits together says why), the sum at the bottom, the two taxes. During the year only failing services and heavy jams stop the city; the button counts what waits for the budget. The sum assumes that everyone goes on as last year; in two test cities it was mostly within a few million of the outcome, and short years end near zero, because staff is cut or the city borrows. The economy is unchanged. Open question: heavy jams interrupted the test cities up to twice a year.
 
 ## Cluster: Traffic (changes the economy, new baseline)
 
@@ -65,7 +66,7 @@ Decided on 2026-12-24:
 ### 1. First budget
 
 - [ ] T11a Budget day. Sketch `T11a-sketch.png`, agreed with Esther: every New Year the city waits with a prepared budget, one click accepts it. Decided: proposals wait for that day unless an essential service is failing; income and land tax can be changed there; every proposal keeps its choice of options and shows where in the city it would stand. In steps:
-  1. The page: proposals of the year with options and place, taxes, what the departments cost, and the sum. The economy stays as it is.
+  1. The page: built, see Ready to test.
   2. An amount in money for each department, next to what keeps today's service. Budgets go into the journal, so that reports can be replayed.
   3. An automatic mayor for `verify` goes through the same budget.
   Later: open a department's line to see what its costs are made of (interest, staff, maintenance, energy); show where the interests of departments conflict (with T6); fewer, larger decisions, for example as programmes.

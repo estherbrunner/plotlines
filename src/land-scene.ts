@@ -54,6 +54,8 @@ export class LandScene {
     this.controls = new MapControls(this.camera, canvas)
     Object.assign(this.controls, { enableDamping: true, dampingFactor: .08, maxPolarAngle: 1.42, minDistance: 120, maxDistance: 28000, zoomToCursor: true, keyPanSpeed: 40 })
     this.controls.listenToKeyEvents(canvas)
+    // whoever takes the controls has the say
+    for (const type of ['pointerdown', 'wheel', 'keydown']) canvas.addEventListener(type, () => { this.goal = undefined }, { passive: true })
     this.trackpad(canvas)
     // a dome around the camera, tone mapped like the land, so the haze at the horizon matches the fog
     const sky = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, fog: false, depthWrite: false })
@@ -128,6 +130,23 @@ export class LandScene {
     c.update()
   }
 
+  /** where the camera is flying to, on the ground */
+  goal: { x: number; z: number; far: number } | undefined
+  /** flies over to a place without turning, and closer if it is far away */
+  go(x: number, z: number) {
+    const far = Math.min(this.camera.position.distanceTo(this.controls.target), 1100)
+    this.goal = { x, z, far }
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) this.fly(1)
+  }
+  fly(part: number) {
+    const g = this.goal, c = this.camera.position, t = this.controls.target
+    if (!g) return
+    const offset = c.clone().sub(t), dx = g.x - t.x, dz = g.z - t.z, now = offset.length(), far = now + (g.far - now) * part
+    t.x += dx * part; t.z += dz * part
+    c.copy(t).add(offset.multiplyScalar(far / now))
+    if (Math.hypot(dx, dz) < 2 && Math.abs(now - g.far) < 2 || part === 1) this.goal = undefined
+  }
+
   resize() {
     const el = this.renderer.domElement.parentElement!, w = el.clientWidth, h = el.clientHeight
     this.renderer.setSize(w, h, false); this.camera.aspect = w / Math.max(1, h); this.camera.updateProjectionMatrix()
@@ -143,6 +162,7 @@ export class LandScene {
   }
 
   frame() {
+    this.fly(.08)
     this.controls.update()
     this.dome.position.copy(this.camera.position)
     const c = this.camera.position, t = this.controls.target
