@@ -83,9 +83,11 @@ const landSetup = (seed: number): Setup | undefined => {
   const relief = $<HTMLSelectElement>('relief').value
   return relief === '' ? undefined : { ...defaultSetup(), seed, relief: +relief, climate: $<HTMLSelectElement>('climate').value, coast: $<HTMLSelectElement>('coast').value as Coast }
 }
+/** the land of the running city; the fields below the map may already say something else */
+let home: Setup | undefined
 const start = () => {
   const id = ++run, people = +$<HTMLSelectElement>('size').value, seed = +$<HTMLInputElement>('seed').value || 1
-  mine?.w.terminate(); twin?.w.terminate()
+  mine?.w.terminate(); twin?.w.terminate(); home = landSetup(seed)
   const options = { ...defaultOptions(), seed, people, side: REGION, tiles: START_TILES[people] }
   marks = []; view = undefined; city = shown = founded = undefined; wishes(); map = undefined; picked = tile = -1; zoom = 1; panX = panY = 0; showPlot(null)
   startPolicy = policy()
@@ -104,7 +106,7 @@ const start = () => {
       else if (data.type === 'error') { playing = false; $('status').textContent = data.text; buttons() }
     }
     c.w.onerror = () => { $('status').textContent = 'The simulation could not start in this browser.' }
-    post(c.w, { type: 'new', options, land: landSetup(seed), picture: main })
+    post(c.w, { type: 'new', options, land: home, picture: main })
     return c
   }
   if (solid || $<HTMLInputElement>('v-3d').checked) void show(true)
@@ -377,9 +379,8 @@ const choose = (x: number, y: number, p = hit(x, y)) => {
 // ---------- the city in 3D ----------
 let scene: CityScene | undefined, solid = false, sceneFor = -1
 const show = async (on: boolean) => {
-  const setup = landSetup(+$<HTMLInputElement>('seed').value || 1)
-  solid = on && !!setup
-  $('making').textContent = on && !setup ? 'The 3D view needs a land with hills or water: choose one below the map.' : ''
+  solid = on && !!home
+  $('making').textContent = on && !home ? 'The 3D view needs a land with hills or water: choose one below the map.' : ''
   canvas.hidden = solid; $('zoom').hidden = solid; $('view').hidden = !solid; $('help').hidden = !solid
   if (solid) try {
     if (!scene) {
@@ -391,7 +392,7 @@ const show = async (on: boolean) => {
       await scene.land.ready
       ;(window as unknown as { cityScene: CityScene }).cityScene = scene
     }
-    if (sceneFor !== run) { sceneFor = run; scene.start(setup!) }
+    if (home && sceneFor !== run) { sceneFor = run; scene.start(home) }
   } catch (e) { console.error(e); $<HTMLInputElement>('v-map').checked = true; void show(false); $('making').textContent = 'This browser cannot show 3D graphics.'; return }
   scene?.run(solid); dirty = true
 }
