@@ -8,11 +8,6 @@ None open.
 
 ## Ready to test
 
-- [ ] T49 Bank loans for the city. Esther on 2026-12-25: loans work and their terms are clear, but the twin's debt grew without end. Fixed: unpaid interest was added to the debt while the payment stayed the same, so a city could owe ever more and still count as paying. Look at: a twin far off no longer flattens your line in the charts; its figure stands in brackets instead.
-- [ ] T41 Very long games. Two causes found:
-  - Worn out and in debt together was a trap: a city lost 98% of its people within three years. With T49 it recovers: two test cities had 53,500 and 72,500 people 45 years after the same blow. Exports at 60% of the price for ten years cost them people too, but they came back.
-  - The game stopped for good when a street opened in a very jammed city. Fixed. It hit two of six cities, in years 130 and 150.
-  - What first pushed the city of report `2026-12-24-191501` into debt may have been a jam as in T57; not proven.
 - [ ] T15, T16 Streets. Report `2026-12-24-121711`. Needs a new city: running ones keep their plan only until the page reloads. Look at:
   - Main streets lead around the centre, about 950 and 2,000 m out, and stay open where the sea or a mountain is in the way. Do they look natural on your lands, or too round on flat ones?
   - Dead ends: 3 to 5% of the junctions after 40 years, before 9 to 15%. Streets go on to the next one where the land allows it, and the city closes gaps before it opens new sides.
