@@ -53,7 +53,8 @@ export class Traffic {
         again = false
         for (const v of fresh) for (let j = m.inStart[v]; j < m.inStart[v + 1]; j++) {
           // streets run both ways, and each pair of links is stored side by side
-          const e = m.inLink[j] ^ 1, u = m.to[e], w = time[o + u] + T[e]
+          // rounded the way it is stored, or very long times would seem to improve for ever
+          const e = m.inLink[j] ^ 1, u = m.to[e], w = Math.fround(time[o + u] + T[e])
           if (built[e] && open[u] && w < time[o + v] - 1e-3) { time[o + v] = w; next[o + v] = e; again = true }
         }
       }
