@@ -35,7 +35,7 @@ export class Air {
       out[m.pnode[p]] += CLASS_AREA[sim.uCls[u]] / 1000 * (f < 0 ? HOME : sim.fSector[f] === EXPORT ? (sim.fHeavy[f] ? FACTORY : WORKSHOP) / sim.fTech[f] : SHOPS)
     }
     for (const f of sim.services.list) if (f.kind !== PARK && f.opens <= sim.month) {
-      const plant = f.mark < 0 && PLANT[KINDS[f.kind].id]
+      const plant = f.mark < 0 && PLANT[KINDS[f.kind]?.id]
       if (plant) plants[f.node] += plant * Math.sqrt(f.size) * CLASSES[f.level].harm ** 1.5
       else for (const p of f.plots) out[m.pnode[p]] += m.area[p] / 1000 * SHOPS
     }

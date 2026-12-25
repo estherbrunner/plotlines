@@ -1,6 +1,7 @@
 import { WIDENINGS } from './streets.ts'
 import type { Sim } from './sim.ts'
 import { Rng } from './rng.ts'
+import { BUS_COST, BUS_RUNNING, CREW, DEPOT_ROOM, STOP_COST, type Plan } from './buses.ts'
 
 export interface Kind {
   id: 'police' | 'fire' | 'school' | 'hospital' | 'water' | 'power' | 'waste' | 'sewage' | 'park'; names: [string, string, string]; plots: number
@@ -28,7 +29,14 @@ export const KINDS: Kind[] = [
   { id: 'park', names: ['Pocket park', 'Neighbourhood park', 'City park'], plots: 3, spread: [1, 3, 6], capacity: 10000, cost: 5e6, staff: .8, running: 2500, reach: 450, by: 'metres', effect: .09, radius: 500, weight: .06 },
 ]
 const K = KINDS.length, SCHOOL = 2, HOSPITAL = 3
-export const PARK = 8, ESSENTIAL = 8, LANDMARK = 9, STREET = 10, CROSSING = 11
+export const PARK = 8, ESSENTIAL = 8, LANDMARK = 9, STREET = 10, CROSSING = 11, BUS = 12
+/** a depot: its capacity is buses, not residents, and its staff and running costs depend on how many are out */
+const DEPOT = { names: ['Bus depot', 'Bus depot', 'Bus depot'], plots: 2, capacity: DEPOT_ROOM, cost: 9e6, staff: 0, running: 0, effect: -.08, radius: 200 }
+const spec = (kind: number) => KINDS[kind] ?? DEPOT
+/** residents from which on buses are considered */
+const BUS_PEOPLE = 20000
+/** the most a rider may cost the city a month, beyond the fare, for a line to be worth asking the mayor about */
+const SUBSIDY = 250
 /** hours a month lost in traffic per resident that cannot wait */
 const JAM = .05
 /** most jams the transport minister works on at once, and residents for each beyond the first */
@@ -76,22 +84,22 @@ const BUILD_MONTHS = 18, WORKS_MONTHS = 10, UPKEEP = .02 / 12
 export interface Facility { kind: number; level: number; plots: number[]; node: number; size: number; firm: number; opens: number; load: number; quality: number
   /** month it was last as good as new, end of works under way, extensions so far, landmark number or -1 */
   renewed: number; works: number; steps: number; mark: number; /** no renewal proposal before this month */ ask: number; /** month in which a larger one takes over, else 0 */ closes: number }
-export type Deed = 'new' | 'replace' | 'extend' | 'patch' | 'renew' | 'cleaner' | 'widen' | 'bridge' | 'tunnel'
-export interface Site { what: Deed; name: string; mark: number; of?: Facility; /** the ones it stands in for, which are closed and sold once it opens */ gone?: Facility[]; links?: number[]; level: number; plots: number[]; node: number; size: number; land: number; price: number; monthly: number; gain: number; /** m² of land a bridge or tunnel makes reachable */ opens?: number; /** neighbours disturbed, relative to those served */ harm: number; /** residents within its radius, and its effect on them */ near: number; effect: number }
-export interface Proposal { id: number; kind: number; topic: 'build' | 'renew' | 'replace'; /** condition of the facility, for a renewal */ state: number; month: number; far: number; pop: number; cap: number; sites: Site[]; /** index of the one the executive recommends */ pick: number }
+export type Deed = 'new' | 'replace' | 'extend' | 'patch' | 'renew' | 'cleaner' | 'widen' | 'bridge' | 'tunnel' | 'depot' | 'line'
+export interface Site { what: Deed; name: string; mark: number; of?: Facility; /** the ones it stands in for, which are closed and sold once it opens */ gone?: Facility[]; links?: number[]; /** stops of a new bus line, and its buses, riders and those of them who drive today */ bus?: Plan; level: number; plots: number[]; node: number; size: number; land: number; price: number; monthly: number; gain: number; /** m² of land a bridge or tunnel makes reachable */ opens?: number; /** neighbours disturbed, relative to those served */ harm: number; /** residents within its radius, and its effect on them */ near: number; effect: number }
+export interface Proposal { id: number; kind: number; topic: 'build' | 'renew' | 'replace'; /** condition of the facility, for a renewal */ state: number; month: number; far: number; pop: number; cap: number; sites: Site[]; /** index of the one the executive recommends */ pick: number; /** it would not decide so by itself: costs more than it brings */ doubt?: boolean }
 
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x
 /** effect of living among trees on well-being */
 const WOODS = .04
 /** on the well-being of those next door */
-const effectOf = (kind: number, level: number) => { const e = KINDS[kind].effect, c = CLASSES[level]; return e < 0 ? e * c.harm * (.5 + .5 * Math.min(1, c.size)) : e * (.5 + .5 * c.size) }
+const effectOf = (kind: number, level: number) => { const e = spec(kind).effect, c = CLASSES[level]; return e < 0 ? e * c.harm * (.5 + .5 * Math.min(1, c.size)) : e * (.5 + .5 * c.size) }
 
 /** Public facilities, who they cover, and what the city's executive proposes to build next. */
 export class Services {
   sim: Sim; list: Facility[] = []; proposals: Proposal[] = []
   /** quality per kind and junction at [kind * nodes + node], and effects of streets and facilities on the homes there */
   cover: Float32Array; /** what cover would be with all staff in place and nothing worn: distance and room only */ served: Float32Array; ext: Float32Array
-  residents: Float64Array; without: Uint8Array; running = 0; keep = 0; provision = 0; retry = new Float64Array(CROSSING + 1); nextId = 1; mean = new Float64Array(K).fill(1); uncovered = 0
+  residents: Float64Array; without: Uint8Array; running = 0; keep = 0; provision = 0; retry = new Float64Array(BUS + 1); nextId = 1; mean = new Float64Array(K).fill(1); uncovered = 0
   /** share of the wanted staff the budget pays for */
   funded = 1; nodePlots: number[][]; homes = 0; growth = .02
   log: { month: number; text: string }[] = []
@@ -177,13 +185,15 @@ export class Services {
       // each kind has its turn every two years
       if (sim.o.merge && month >= 60) this.gather(month / 3 % ESSENTIAL)
       this.widen(); this.cross()
+      if (sim.o.buses && month % 6 === 0) this.ride()
     }
+    if (sim.o.buses) this.dispatch()
     this.decide()
   }
 
   staffed(f: Facility) {
-    f.firm = this.sim.newFirm(3, new Rng(this.sim.o.seed, this.nextId++, this.sim.month, 81), -1, 0); this.sim.fNode[f.firm] = f.node; if (this.sim.o.trades) this.sim.fTrade[f.firm] = [0, 0, 3, 2, 1, 1, 0, 1, 0, 0][f.kind]
-    this.sim.fTarget[f.firm] = this.sim.month ? 4 : KINDS[f.kind].staff * KINDS[f.kind].capacity * f.size * .4 / 1000 + 2
+    f.firm = this.sim.newFirm(3, new Rng(this.sim.o.seed, this.nextId++, this.sim.month, 81), -1, 0); this.sim.fNode[f.firm] = f.node; if (this.sim.o.trades) this.sim.fTrade[f.firm] = [0, 0, 3, 2, 1, 1, 0, 1, 0, 0][f.kind] ?? 0
+    this.sim.fTarget[f.firm] = this.sim.month ? 4 : spec(f.kind).staff * spec(f.kind).capacity * f.size * .4 / 1000 + 2
   }
 
   /** Homes nearest to a facility fill it first, the others go to the next one with room. Whoever finds none crowds in where it hurts least. */
@@ -235,8 +245,8 @@ export class Services {
       if (trees[n]) ext[n] += WOODS * trees[n] / ground[n]
       for (const f of this.list) {
         if (f.opens > this.sim.month) continue
-        const d = Math.hypot(m.nx[f.node] - m.nx[n], m.ny[f.node] - m.ny[n]), radius = f.mark < 0 ? KINDS[f.kind].radius : 600
-        if (d < radius) ext[n] += (f.mark < 0 ? effectOf(f.kind, f.level) * (KINDS[f.kind].effect < 0 ? 1 + .2 * f.steps : this.condition(f)) : .06 * this.condition(f)) * (1 - d / radius)
+        const d = Math.hypot(m.nx[f.node] - m.nx[n], m.ny[f.node] - m.ny[n]), radius = f.mark < 0 ? spec(f.kind).radius : 600
+        if (d < radius) ext[n] += (f.mark < 0 ? effectOf(f.kind, f.level) * (spec(f.kind).effect < 0 ? 1 + .2 * f.steps : this.condition(f)) : .06 * this.condition(f)) * (1 - d / radius)
       }
     }
     // energy and material cost what they cost in this city, and old buildings need ever more repairs
@@ -245,6 +255,7 @@ export class Services {
       const v = this.value(f), age = this.sim.o.ageing ? this.age(f) / this.life(f) : 0, good = this.condition(f)
       keep += v * UPKEEP * (1 + 1.5 * Math.min(1.5, age) ** 2); if (this.sim.o.ageing) provision += v * .65 / this.life(f) / 12
       if (f.mark >= 0) { run += LANDMARKS[f.mark].running * f.size * this.sim.level; draw += LANDMARKS[f.mark].draw * f.size * good; fame += good * f.size }
+      else if (f.kind === BUS) run += this.busesAt(f) * BUS_RUNNING * this.sim.level
       else run += KINDS[f.kind].running * CLASSES[f.level].running * Math.min(f.load, this.room(f.kind, f.size)) / 1000 * this.expect * this.sim.level
     }
     for (const [c, x] of m.crossings.entries()) if (t.built[x.links[0]] && this.sim.open[m.ltile[x.links[0]]]) keep += this.spanPrice(c) * UPKEEP
@@ -260,8 +271,8 @@ export class Services {
   /** as good as new for the first 70% of its life, then ever worse; works get in the way too */
   condition(f: Facility) { return !this.sim.o.ageing ? 1 : clamp(1 - (this.age(f) / this.life(f) - .7) * 1.1, .35, 1) * (f.works > this.sim.month ? .8 : 1) }
   /** what it would cost to build today, without land */
-  value(f: Facility) { return (f.mark < 0 ? KINDS[f.kind].cost * CLASSES[f.level].cost * f.size / CLASSES[f.level].size : LANDMARKS[f.mark].cost * f.size) * this.sim.publicPrice }
-  nameOf(f: Facility) { return f.mark < 0 ? KINDS[f.kind].names[f.level] : LANDMARKS[f.mark].name }
+  value(f: Facility) { return (f.mark < 0 ? spec(f.kind).cost * CLASSES[f.level].cost * f.size / CLASSES[f.level].size : LANDMARKS[f.mark].cost * f.size) * this.sim.publicPrice }
+  nameOf(f: Facility) { return f.mark < 0 ? spec(f.kind).names[f.level] : LANDMARKS[f.mark].name }
 
   /** staff every facility needs, scaled down together when the budget falls short */
   staff(pop: number, plan: number, offices: number[]) {
@@ -269,6 +280,7 @@ export class Services {
     for (const f of offices) want.set(f, pop * .008 * P.services / offices.length)
     for (const f of this.list) if (f.firm >= 0) {
       if (f.mark >= 0) { want.set(f.firm, LANDMARKS[f.mark].staff * f.size); continue }
+      if (f.kind === BUS) { want.set(f.firm, CREW * Math.max(2, this.busesAt(f)) + 2); continue }
       const e = KINDS[f.kind], cap = this.room(f.kind, f.size)
       want.set(f.firm, e.staff * CLASSES[f.level].staff * Math.min(cap, Math.max(f.load, cap * (f.opens > sim.month - 6 ? .6 : .15))) / 1000 * this.expect * P[e.id])
     }
@@ -359,7 +371,7 @@ export class Services {
     const { sim } = this
     // while one service fails, everything saved is for that one, or the others would take it bit by bit
     if (sim.policy.wait && this.pressing.until > sim.month) return p.kind === this.pressing.kind && this.dire(p) ? sim.fund : 0
-    return this.dire(p) || !this.goal && p.kind < ESSENTIAL && (p.topic !== 'build' || s.what === 'replace' || s.price > 2 * sim.cityIncome) ? sim.fund : 0
+    return this.dire(p) || !this.goal && (p.kind < ESSENTIAL || p.kind === BUS) && (p.topic !== 'build' || s.what === 'replace' || s.price > 2 * sim.cityIncome) ? sim.fund : 0
   }
   /** starts to save up for a site */
   saveFor(kind: number, site: Site) { this.goal = { kind, site }; this.log.push({ month: this.sim.month, text: `Saving up: ${site.name}` }) }
@@ -370,6 +382,8 @@ export class Services {
     if (s.what === 'replace') return this.larger(kind)
     if (s.what === 'bridge' || s.what === 'tunnel') return sim.traffic.built[s.links![0]] || this.spans.some(x => x.crossing === sim.map.crossing[s.links![0]]) ? undefined : { ...s, price: this.spanPrice(sim.map.crossing[s.links![0]]) }
     if (s.mark >= 0) return this.list.some(f => f.mark === s.mark) ? undefined : this.landmarkSite(s.mark) ?? undefined
+    if (s.what === 'line') return this.lineSite(s.bus!)
+    if (s.what === 'depot') return this.depotSite(s.bus!)
     return this.search(kind, [s.level], sim.month, false)[0]
   }
   /** builds what the city saved up for once the money is there */
@@ -391,7 +405,7 @@ export class Services {
   /** works on a facility that stands already */
   site(f: Facility, what: Deed): Site {
     const { sim } = this, c = CLASSES[f.level], size = what !== 'extend' ? f.size : f.mark < 0 ? c.size * .5 : .5, v = this.value(f)
-    const level = what === 'cleaner' ? f.level + 1 : f.level, e = f.mark < 0 ? KINDS[f.kind] : null, d = CLASSES[level]
+    const level = what === 'cleaner' ? f.level + 1 : f.level, e = f.mark < 0 ? spec(f.kind) : null, d = CLASSES[level]
     const price = what === 'patch' ? v * .22 : what === 'renew' ? v * .65 : what === 'cleaner' ? v * .65 * (CLASSES[level].cost / CLASSES[level].size) / (c.cost / c.size) * 1.25
       : e ? e.cost * c.cost * .5 * sim.publicPrice * EXTEND_RISE ** (f.steps + 1) : this.landmarkPrice(f.mark) * .5
     const name = what === 'extend' ? `Extend the ${this.nameOf(f).toLowerCase()}` : what === 'patch' ? 'Patch it up' : what === 'renew' ? 'Renew it' : `Turn it into a ${e!.names[level].toLowerCase()}`
@@ -403,9 +417,9 @@ export class Services {
     const { month } = this.sim
     for (const f of this.list) {
       if (f.opens > month || f.works > month || f.ask > month || f.closes || this.age(f) < this.life(f) * .72 || this.proposals.some(p => p.sites[0].of === f)) continue
-      const deeds: Deed[] = f.mark < 0 && f.kind !== PARK && f.level < 2 ? ['patch', 'renew', 'cleaner'] : ['patch', 'renew'], sites = deeds.map(d => this.site(f, d))
-      const e = KINDS[f.kind], clean = f.mark < 0 && deeds.length > 2 && sites[2].price < sites[1].price * 1.5 && e.effect < -.2
-      this.proposals.push({ id: this.nextId++, kind: f.kind, topic: 'renew', state: this.condition(f), month, far: 0, pop: Math.round(f.load), cap: Math.round(f.mark < 0 ? this.room(f.kind, f.size) : 0), sites, pick: clean ? 2 : 1 })
+      const deeds: Deed[] = f.mark < 0 && f.kind < PARK && f.level < 2 ? ['patch', 'renew', 'cleaner'] : ['patch', 'renew'], sites = deeds.map(d => this.site(f, d))
+      const e = spec(f.kind), clean = f.mark < 0 && deeds.length > 2 && sites[2].price < sites[1].price * 1.5 && e.effect < -.2
+      this.proposals.push({ id: this.nextId++, kind: f.kind, topic: 'renew', state: this.condition(f), month, far: 0, pop: Math.round(f.load), cap: Math.round(f.mark < 0 && f.kind !== BUS ? this.room(f.kind, f.size) : 0), sites, pick: clean ? 2 : 1 })
     }
   }
   /** a landmark for prestige and visitors, once the basics are paid for */
@@ -546,6 +560,59 @@ export class Services {
     if (worth(sites[0]) < 1) { this.retry[CROSSING] = month + 12; return }
     this.proposals.push({ id: this.nextId++, kind: CROSSING, topic: 'build', state: 1, month, far: Math.round(sites[0].gain), pop: this.homes, cap: 0, sites: sites.filter((x, i) => !i || i < 3 && worth(x) > 1), pick: 0 })
   }
+  // ---------- buses ----------
+  depots() { return this.list.filter(f => f.kind === BUS && f.opens <= this.sim.month && !f.closes) }
+  /** buses a depot has out, a share of all according to its size */
+  busesAt(f: Facility) { const all = this.depots().reduce((s, x) => s + x.size, 0); return f.opens > this.sim.month || !all ? 0 : Math.min(DEPOT_ROOM * f.size, this.sim.buses.running.reduce((s, l) => s + l.wanted, 0) * f.size / all) }
+  /** sends out the buses there are drivers for, and gives up lines hardly anybody uses */
+  dispatch() {
+    const { sim } = this, { buses, month } = sim, depots = this.depots()
+    if (!depots.length) { if (buses.stops.length) buses.step(0, 1, 1); return }
+    const out = depots.reduce((s, f) => s + this.busesAt(f), 0), crew = depots.reduce((s, f) => s + (f.firm < 0 ? 0 : sim.fL[f.firm]), 0)
+    buses.step(depots.reduce((s, f) => s + DEPOT_ROOM * f.size * this.condition(f), 0), sim.policy.bus, Math.max(.1, Math.min(1, crew / Math.max(1, CREW * Math.max(2, out)))))
+    const riders = buses.running.reduce((s, l) => s + l.riders, 0), all = depots.reduce((s, f) => s + f.size, 0)
+    for (const f of depots) { f.load = riders * f.size / all; f.quality += (Math.min(1, crew / Math.max(1, CREW * out)) * this.condition(f) - f.quality) * .2 }
+    if (month % 12) return
+    // half-empty buses run less often
+    for (const l of buses.running) if (month - l.opens > 24 && l.riders < 70 * l.buses) l.plan = Math.min(12, l.plan * 1.3)
+    const idle = buses.lines.filter(l => month - l.opens > 36 && l.riders < 12 * l.buses).sort((a, b) => a.riders - b.riders)[0]
+    if (idle) { buses.lines = buses.lines.filter(l => l !== idle); this.retry[BUS] = Math.max(this.retry[BUS], month + 60); this.log.push({ month, text: 'Bus line closed, hardly anybody used it' }) }
+    if (!buses.lines.length) for (const f of depots) this.close(f)
+  }
+  busPrice(b: Plan) { return (b.buses * BUS_COST + b.stops.length * STOP_COST) * this.sim.publicPrice }
+  busCost() { const { sim } = this; return CREW * sim.meanWageNow + BUS_RUNNING * sim.level }
+  busMonthly(b: Plan) { return b.buses * this.busCost() }
+  lineSite(b: Plan): Site {
+    return { what: 'line', name: `Bus line with ${b.stops.length} stops`, mark: -1, links: this.sim.buses.way(b.stops), bus: b, level: 1, plots: [], node: b.stops[0], size: 1, land: 0, price: this.busPrice(b), gain: b.riders, harm: 0, near: 0, effect: 0, monthly: this.busMonthly(b) }
+  }
+  /** a depot on cheap ground near one end of its first line */
+  depotSite(b: Plan, keep?: number[]): Site | undefined {
+    const { sim } = this, { map: m } = sim, ends = [b.stops[0], b.stops[b.stops.length - 1]]
+    let plots = keep, low = Infinity
+    if (!plots) for (const n of this.town()) {
+      const far = Math.min(...ends.map(e => Math.hypot(m.nx[e] - m.nx[n], m.ny[e] - m.ny[n])))
+      if (far > 700 || !sim.allows(n, 1)) continue
+      for (const p of this.nodePlots[n]) { const lot = this.lot(p, DEPOT.plots); if (!lot) continue; const x = lot.reduce((s, q) => s + sim.worth(q) * 1.1 + sim.bUnits[q] * 40000, 0) + this.dig(lot) + far * 2000; if (x < low) { low = x; plots = lot } }
+    }
+    if (!plots) return
+    const land = plots.reduce((s, q) => s + sim.worth(q) * 1.1, 0), line = this.lineSite(b)
+    return { ...line, what: 'depot', name: `Bus depot and a line with ${b.stops.length} stops`, plots, node: m.pnode[plots[0]], land, price: DEPOT.cost * sim.publicPrice + land + this.dig(plots) + line.price, effect: DEPOT.effect, monthly: line.monthly + DEPOT.cost * sim.publicPrice * UPKEEP, near: 0 }
+  }
+  /** another bus line, if it does enough for its riders, for those stuck behind the cars they leave at home, and for its price */
+  ride() {
+    const { sim } = this, { month, buses } = sim
+    if (this.goal?.kind === BUS || month < Math.max(60, this.retry[BUS]) || this.homes < BUS_PEOPLE || this.proposals.some(p => p.kind === BUS) || this.list.some(f => f.kind === BUS && (f.opens > month || f.works > month)) || buses.lines.some(l => l.opens > month)) return
+    const b = buses.plan(month, this.busCost())
+    if (!b) return
+    const depots = this.depots(), room = depots.reduce((s, f) => s + DEPOT_ROOM * f.size, 0), full = depots.length > 0 && buses.running.reduce((s, l) => s + l.wanted, 0) + b.buses > room, old = depots.find(f => f.steps < 4)
+    const site = !depots.length || full && !old ? this.depotSite(b) : full ? this.site(old!, 'extend') : this.lineSite(b)
+    // over fifteen years; a depot serves several lines
+    const gain = b.net * 12 * 15
+    const doubt = gain < this.busPrice(b) + DEPOT.cost * sim.publicPrice * b.buses / DEPOT_ROOM
+    // buses can be a matter of principle, so a mayor who decides personally hears of those too that do not pay
+    if (!site || doubt && (sim.policy.wait || this.busMonthly(b) - b.riders * sim.policy.fare > SUBSIDY * b.riders)) { this.retry[BUS] = month + 12; return }
+    this.proposals.push({ id: this.nextId++, kind: BUS, topic: 'build', state: 1, month, far: b.riders, pop: this.homes, cap: b.drivers, sites: [site], pick: 0, doubt })
+  }
   /** levelling the ground for a public building */
   dig(plots: number[]) { const { map: m, publicPrice } = this.sim; return plots.reduce((s, p) => s + m.area[p] * .5 * m.slope[p], 0) * GROUNDWORK * publicPrice }
   /** service a junction would get from today's facilities if all were fully staffed */
@@ -607,6 +674,8 @@ export class Services {
     if (!free) { const x = Math.min(fund, sim.fund, Math.max(0, s.price - Math.max(0, sim.cityCash - .3 * sim.cityIncome))); sim.fund -= x; sim.cityCash += x - s.price; sim.pool += s.price - s.land; this.spent += s.price }
     if (s.what === 'bridge' || s.what === 'tunnel') { this.spans.push({ crossing: sim.map.crossing[s.links![0]], opens: month + (s.what === 'tunnel' ? 36 : 24) }); return }
     if (s.what === 'widen') { for (const e of s.links!) { sim.traffic.lanes[e]++; sim.traffic.lanes[e ^ 1]++ } return }
+    if (s.what === 'line') { sim.buses.open(s.bus!.stops, month + 6, s.bus!.every); return }
+    if (s.what === 'depot') sim.buses.open(s.bus!.stops, month + BUILD_MONTHS, s.bus!.every)
     const f = s.of
     if (f) {
       f.works = month + WORKS_MONTHS
@@ -638,7 +707,7 @@ export class Services {
     const p = this.proposals.find(x => x.id === id), { sim } = this
     if (!p) return false
     const drop = () => { this.proposals = this.proposals.filter(x => x !== p) }
-    if (choice === 'later') { const f = p.sites[0].of; if (p.topic === 'replace') { drop(); return true } if (p.topic === 'renew' && f) f.ask = sim.month + 24; else this.retry[p.kind] = sim.month + 24; drop(); return true }
+    if (choice === 'later') { const f = p.sites[0].of; if (p.topic === 'replace') { drop(); return true } if (p.topic === 'renew' && f) f.ask = sim.month + 24; else this.retry[p.kind] = sim.month + (p.kind === BUS ? 60 : 24); drop(); return true }
     let s = p.sites[choice]
     if (!s) return false
     if (save) { this.saveFor(p.kind, s); drop(); if (p.topic === 'build') this.retry[p.kind] = sim.month + 24; else if (s.of) s.of.ask = sim.month + 60; return true }
@@ -647,13 +716,18 @@ export class Services {
       if (s.plots.some(q => sim.bBusy[q] || sim.bPub[q] || !sim.ready[q]) || s.mark < 0 && !this.permitted(s.node, p.kind, s.level) || s.gone?.some(g => g.closes || !this.list.includes(g))) { drop(); return false }
       const land = s.plots.reduce((a, q) => a + sim.worth(q) * 1.1, 0)
       s = { ...s, land, price: (s.mark < 0 ? KINDS[p.kind].cost * CLASSES[s.level].cost * sim.publicPrice : this.landmarkPrice(s.mark)) + land + this.dig(s.plots) }
-    } else if (s.of) s = this.site(s.of, s.what)
+    } else if (s.what === 'depot') {
+      if (s.plots.some(q => sim.bBusy[q] || sim.bPub[q] || !sim.ready[q])) { drop(); return false }
+      s = this.depotSite(s.bus!, s.plots)!
+    } else if (s.what === 'line') s = this.lineSite(s.bus!)
+    else if (s.of) s = this.site(s.of, s.what)
     const fund = this.fundFor(p, s)
     if (s.price > sim.cityCash + this.credit(p.kind) + fund) return false
     this.build(p.kind, s, false, fund)
     if (p.kind === this.pressing.kind) this.pressing.until = 0
     const f = s.of
     this.log.push({ month: sim.month, text: s.what === 'new' || s.what === 'replace' ? `${s.name} approved` : f ? `${this.nameOf(f)}: ${{ extend: 'extension', patch: 'repairs', renew: 'renewal', cleaner: 'renewal' }[s.what as string]} approved` : `${s.what === 'widen' ? 'Wider street' : s.name} approved` }); drop()
+    if (p.kind === BUS && p.topic === 'build') this.retry[BUS] = sim.month + (s.what === 'depot' ? 30 : 18)
     if (s.what === 'widen') this.retry[STREET] = sim.month + (p.far > p.pop * JAM ? 4 : 12)
     return true
   }
@@ -775,15 +849,16 @@ export class Services {
       const urgent = p.topic === 'replace' ? false : p.topic === 'renew' ? p.state < .8 : p.kind < PARK && (p.far > p.pop * (sim.o.fair ? .05 : .15) || p.pop > p.cap)
       // waiting for the money would cost it the residents who pay for it
       // a jam at a bridge keeps the whole city from work within months
-      const jam = p.kind >= STREET && p.far > p.pop * JAM, dire = this.dire(p)
+      const jam = (p.kind === STREET || p.kind === CROSSING) && p.far > p.pop * JAM, dire = this.dire(p)
       const spare = jam ? sim.cityCash + .3 * this.credit(p.kind) : dire ? sim.cityCash - .1 * sim.cityIncome : reserve
       while (i >= 0 && p.sites[i].price > spare + this.fundFor(p, p.sites[i])) i = urgent || p.kind >= PARK ? i - 1 : -1
       if (i >= 0) this.answer(p.id, i)
       // a good investment it cannot pay for yet becomes what it saves for
       else if (p.topic === 'replace') this.answer(p.id, this.goal ? 'later' : 0, !this.goal)
+      else if (p.kind === BUS && p.topic === 'build') { this.answer(p.id, this.goal ? 'later' : 0, !this.goal); this.retry[BUS] = sim.month + 12 }
       else {
         if (dire && (this.pressing.until <= sim.month || p.kind === this.pressing.kind || KINDS[p.kind].weight > KINDS[this.pressing.kind].weight)) this.pressing = { kind: p.kind, price: Math.min(...p.sites.filter(s => s.what !== 'replace').map(s => s.price)), until: sim.month + 12 }
-        this.answer(p.id, 'later'); const f = p.sites[0].of; if (p.topic === 'renew' && f) f.ask = sim.month + 6; else this.retry[p.kind] = sim.month + (urgent || p.kind >= STREET ? 3 : 12)
+        this.answer(p.id, 'later'); const f = p.sites[0].of; if (p.topic === 'renew' && f) f.ask = sim.month + 6; else this.retry[p.kind] = sim.month + (urgent || p.kind === STREET || p.kind === CROSSING ? 3 : 12)
       }
     }
   }

@@ -19,7 +19,7 @@ const figures = (s: Sim) => {
   for (let u = 0; u < s.uTop; u++) if (s.uPlot[u] >= 0 && s.uFirm[u] >= 0 && s.fHeavy[s.uFirm[u]]) factory.add(m.pnode[s.uPlot[u]])
   const works = [...factory], close = (n: number) => works.some(f => Math.hypot(m.nx[f] - m.nx[n], m.ny[f] - m.ny[n]) < 200)
   let all = 0, by = 0, area = 0, empty = 0, homes = 0, city = 0
-  const plants = s.services.list.filter(f => f.mark < 0 && KINDS[f.kind].effect < -.2)
+  const plants = s.services.list.filter(f => f.mark < 0 && KINDS[f.kind]?.effect < -.2)
   const air: [number, number][] = []
   for (let n = 0; n < m.nodes; n++) if (people[n]) { all += people[n]; if (close(n)) by += people[n]; air.push([s.air.smog[n], people[n]]) }
   for (let p = 0; p < m.plots; p++) if (s.ready[p] && !s.bPub[p]) {

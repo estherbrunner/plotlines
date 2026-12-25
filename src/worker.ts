@@ -1,5 +1,6 @@
 import { Sim, type Merger, defaultOptions, CLASS_AREA, NOISE, FUMES, type Options, type Policy, type World, type Stats, TRADES, TASTES, KEEN, COOL } from './sim.ts'
-import { KINDS, LANDMARKS, type Deed, type Site } from './services.ts'
+import { BUS, KINDS, LANDMARKS, type Deed, type Site } from './services.ts'
+import { DEPOT_ROOM, type Plan } from './buses.ts'
 import { hash } from './rng.ts'
 import { BLOCK } from './map.ts'
 import { groundOf } from './ground.ts'
@@ -22,13 +23,14 @@ export interface PublicInfo {
   /** share of the wanted staff the budget pays for */
   funded: number
   facilities: { kind: number; /** which landmark, or -1 */ mark: number; size: number; plots: number[]; ready: boolean; /** 1: as good as new */ state: number }[]
+  /** bus lines: stops, streets, minutes between two buses, commuters who use it */ lines: { stops: number[]; links: number[]; every: number; riders: number; ready: boolean }[]
   /** what the city saves up for */ goal?: { name: string; kind: number; price: number }
-  proposals: { id: number; kind: number; topic: 'build' | 'renew' | 'replace'; state: number; name: string; far: number; pop: number; cap: number; credit: number; sites: SiteInfo[]; pick: number }[]
+  proposals: { id: number; kind: number; topic: 'build' | 'renew' | 'replace'; state: number; name: string; far: number; pop: number; cap: number; credit: number; sites: SiteInfo[]; pick: number; /** costs more than it brings */ doubt: boolean }[]
   /** per taste, the share of adults who care a lot and who care little */
   culture: { keen: number; cool: number }[]
   trades: { name: string; pay: number; open: number }[]; news: { month: number; text: string }[]
 }
-export interface SiteInfo { what: Deed; name: string; links: number[]; gain: number; /** m² it opens up */ opens: number; /** guest nights a month */ draw: number; plots: number[]; price: number; monthly: number; room: number; /** people living close by, and its effect on their well-being */ near: number; effect: number; /** what the savings may add */ fund: number }
+export interface SiteInfo { what: Deed; name: string; links: number[]; /** a new bus line */ bus?: Plan; gain: number; /** m² it opens up */ opens: number; /** guest nights a month */ draw: number; plots: number[]; price: number; monthly: number; room: number; /** people living close by, and its effect on their well-being */ near: number; effect: number; /** what the savings may add */ fund: number }
 /** what the player did, and in which month; together with the options and the land it makes the same city again */
 export type Deeds = { month: number; did: Extract<ToWorker, { type: 'rules' | 'buy' | 'answer' }> }[]
 export type ToWorker =
@@ -99,7 +101,7 @@ const view = (s: Sim): View => {
   return v
 }
 
-const site = (s: Sim, x: Site, kind: number): SiteInfo => ({ what: x.what, name: x.name, links: x.links ?? [], gain: x.gain, opens: x.opens ?? 0, draw: x.mark < 0 ? 0 : LANDMARKS[x.mark].draw * x.size, plots: x.plots, price: x.price, monthly: x.monthly, room: x.mark < 0 && KINDS[kind] ? s.services.room(kind, x.size) : 0, near: x.near, effect: x.effect, fund: 0 })
+const site = (s: Sim, x: Site, kind: number): SiteInfo => ({ what: x.what, name: x.name, links: x.links ?? [], bus: x.bus, gain: x.gain, opens: x.opens ?? 0, draw: x.mark < 0 ? 0 : LANDMARKS[x.mark].draw * x.size, plots: x.plots, price: x.price, monthly: x.monthly, room: x.mark < 0 && KINDS[kind] ? s.services.room(kind, x.size) : 0, near: x.near, effect: x.effect, fund: 0 })
 const culture = (s: Sim) => {
   const T = TASTES.length, keen = new Float64Array(T), cool = new Float64Array(T)
   let n = 0
@@ -110,7 +112,8 @@ const city = (s: Sim): PublicInfo => ({
   culture: culture(s),
   funded: s.services.funded,
   facilities: s.services.list.map(f => ({ kind: f.kind, mark: f.mark, size: f.size, plots: f.plots, ready: f.opens <= s.month && f.works <= s.month, state: s.services.condition(f) })),
-  proposals: s.services.proposals.map(p => ({ id: p.id, kind: p.kind, topic: p.topic, state: p.state, name: p.sites[0].of ? s.services.nameOf(p.sites[0].of) : '', far: p.far, pop: p.pop, cap: p.cap, credit: s.services.credit(p.kind), sites: p.sites.map(x => ({ ...site(s, x, p.kind), fund: s.services.fundFor(p, x) })), pick: p.pick })),
+  proposals: s.services.proposals.map(p => ({ id: p.id, kind: p.kind, topic: p.topic, state: p.state, name: p.sites[0].of ? s.services.nameOf(p.sites[0].of) : '', far: p.far, pop: p.pop, cap: p.cap, credit: s.services.credit(p.kind), sites: p.sites.map(x => ({ ...site(s, x, p.kind), fund: s.services.fundFor(p, x) })), pick: p.pick, doubt: !!p.doubt })),
+  lines: s.buses.lines.map(l => ({ stops: l.stops, links: s.buses.way(l.stops), every: l.every, riders: Math.round(l.riders), ready: l.opens <= s.month })),
   goal: s.services.goal && { name: s.services.goal.site.name, kind: s.services.goal.kind, price: s.services.goal.site.price },
   trades: TRADES.map((name, t) => ({ name, pay: s.tradeWage[t], open: s.tradeOpen[t] })), news: s.services.log.splice(0),
 })
@@ -121,9 +124,10 @@ const describe = (s: Sim, p: number): PlotInfo => {
   if (own) {
     const v = s.services, ready = own.opens <= s.month, name = v.nameOf(own)
     info.title = ready ? own.works > s.month ? `${name}, works for ${own.works - s.month} more months` : name : `${name}, opens in ${own.opens - s.month} months`
-    f.push(own.mark < 0 ? ['Built for', `${money(s.services.room(own.kind, own.size))} people`] : ['Draws', `${money(LANDMARKS[own.mark].draw * own.size * v.condition(own))} hotel nights a month`], ['Building it today', money(v.value(own))])
+    f.push(own.kind === BUS ? ['Room for', `${Math.round(DEPOT_ROOM * own.size)} buses`] : own.mark < 0 ? ['Built for', `${money(s.services.room(own.kind, own.size))} people`] : ['Draws', `${money(LANDMARKS[own.mark].draw * own.size * v.condition(own))} hotel nights a month`], ['Building it today', money(v.value(own))])
     if (ready) f.push(['Last renewed', `${Math.round(v.age(own))} years ago, lasts about ${v.life(own)}`], ['Condition', `${Math.round(v.condition(own) * 100)}%`])
-    if (ready && own.mark < 0) f.push(['Serves', `${money(own.load)} people`], ['Quality', `${Math.round(Math.min(1, own.quality) * 100)}%`])
+    if (ready && own.kind === BUS) f.push(['Out on the streets', `${Math.round(v.busesAt(own))} buses`])
+    if (ready && own.mark < 0) f.push(['Serves', `${money(own.load)} ${own.kind === BUS ? 'commuters' : 'people'}`], ['Quality', `${Math.round(Math.min(1, own.quality) * 100)}%`])
     if (own.firm >= 0) f.push(['Staff', `${s.fHeads[own.firm]}, ${s.fVac[own.firm]} jobs open`], ['Pay', `${money(s.fWage[own.firm])} a month`])
     return info
   }
@@ -149,7 +153,7 @@ const describe = (s: Sim, p: number): PlotInfo => {
       who.push(`${n} (${s.pAge[i] / 12 | 0})`); min += s.pMin[i]
       if (s.pStay[i]) jobs.push(`${n} stays home with a small child`)
       else if (s.pTrain[i]) jobs.push(`${n} is learning to be a ${TRADES[s.pGoal[i]]}`)
-      else if (s.pFirm[i] >= 0) jobs.push(`${n}${s.pTrade[i] ? `, a ${TRADES[s.pTrade[i]]},` : ''} works for ${work[s.fSector[s.pFirm[i]]]}, ${Math.round(s.pMin[i])} min by ${s.pCar[i] ? 'car' : 'foot'}`)
+      else if (s.pFirm[i] >= 0) jobs.push(`${n}${s.pTrade[i] ? `, a ${TRADES[s.pTrade[i]]},` : ''} works for ${work[s.fSector[s.pFirm[i]]]}, ${Math.round(s.pMin[i])} min ${s.pCar[i] ? 'by car' : s.pBus[i] ? 'by bus' : 'on foot'}`)
     }
     let why = `Income ${money(s.income(h))}, rent ${money(s.uRent[u])}. ${jobs.join('. ')}${jobs.length ? '.' : ''}${s.hCar[h] ? ' They own a car.' : ''}`
     if (s.hMoved[h] >= 0) {

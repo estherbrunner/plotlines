@@ -8,16 +8,16 @@ None open.
 
 ## Ready to test
 
-- T39 Savings: 8% of income is set aside each month for large projects (slider under "What else the city pays for"). A project the city cannot afford yet has a button "Save up for"; the city then builds it by itself once the money is there. Without a goal the savings pay for renewals, large facilities and land; when an essential service fails, for that service alone. This is what T22 lacked: left alone, cities now replace small hospitals by large ones within 25 to 50 years. Size of the cities is the same as before.
-- T40 Unused facilities (reports `2026-12-24-191501`, `2026-12-24-200253`): the city closes those that hardly anybody uses and sells the land, one of each kind every three months, if the others have room and are near enough. And it no longer asks for new ones that would help hardly anybody: that is where they came from. The report of year 199 shows room for 385,000 people in a city of 200,000, and a proposal for one more police post for 137 people.
+- T32 Several jams at once: the transport minister proposes to widen the worst jam, the few worst, or all that are worth the money, at most one per 10,000 people. After 40 years 3 to 6% of the streets are jammed instead of 6 to 19%, and drivers lose 10 to 15% of their time instead of 15 to 41% (three lands, three runs each). The cities are about as large as before. The coastal ones have a few more empty homes, 5 to 6% instead of 1 to 4%.
+- T33 Buses: a depot (letter O) and lines with stops where busy streets cross; purple in the Traffic layer, yellow signs in 3D. New rules: "Bus pass" (30 a month, or free) and "Buses" (how many run). Try it in a city of more than 80,000 people, with free passes and "Commuting by car" at 100 or 200. Pictures: `inbox/T33-map.png`, `T33-near.png`, `T33-far.png`.
+  Measured first, with twelve lines added to grown cities: at a fare and without a car charge 1 to 4% ride and as many drive as before, because ways to work take 7 to 9 minutes. With free passes and a car charge of 100, 8 to 30% ride, and where most ride, driving falls from 42% to 19%. So a city left alone with the usual rules builds none within 40 years, and is the same as without buses.
 
 ## Cluster: Traffic (changes the economy, new baseline)
 
 Measured in six cities after 45 years (flat 1 and coast 3, three runs each). Widening works: of 348 jammed streets, 27 were still jammed a year later and 43 after five years. But they then carry about 65% more cars, and jams appear elsewhere: most jammed streets were never widened. Lorries make a quarter of the kilometres of work and freight traffic, but only 1 to 6% of the time lost in jams; the rest are people driving to work. Shopping trips are not counted.
 
-- [ ] T32 The transport minister works on several jams at once. Today there is one proposal at a time for the whole city, and up to 18 months' wait after each. Touches `widen` in `services.ts`.
-- [ ] T33 Buses: a depot, and stops where busy streets cross. Residents choose between walking, bus and car by time and fare; a bus carries many people in the space of a few cars but stands in the same jams. First work out on existing cities how many drivers would change, because ways to work are short (7 to 8 minutes) and about two thirds walk. Trams later.
-- [ ] T34 Railway: a line and a station that carry freight instead of lorries and bring visitors. Good for exports and tourism; little help against jams, see above. After T33.
+- [ ] T34 Railway: a line and a station that carry freight instead of lorries and bring visitors. Good for exports and tourism; little help against jams, see above.
+- [ ] T43 Buses beyond the way to work: shopping, school and visits. Today only commuters ride.
 
 ## Cluster: Growth and industry (changes the economy, new baseline)
 
@@ -35,7 +35,7 @@ Findings of 2026-12-24: too much industry still after T29; larger cities are pol
 
 ## Cluster: Plots and buildings (changes the economy, new baseline)
 
-Report `2026-12-24-140216`: after 119 years 156 facilities, many of them small, and buildings all about the same size.
+- [ ] T42 Small schools close to each other, seen by Esther after T40. Waits for a report of an extreme case.
 
 
 ## Cluster: Street network (changes the economy, new baseline)

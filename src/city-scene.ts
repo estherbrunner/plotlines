@@ -12,12 +12,12 @@ import type { Setup } from './terrain.ts'
 
 export type Mapping = Extract<FromWorker, { type: 'map' }>
 /** what the city looks like now; `colour` gives a building's colour in the map layer chosen, `tag` the text on a tile next to the city */
-export interface Look { map: Mapping; view: View; city?: PublicInfo; /** in the traffic layer: cars a day on a street, and the colour that says how much they are held up */ roads?: { cars: (e: number) => number; jam: (e: number) => string }; colour: (p: number) => string; tag: (t: number) => string; tile: number; plot: number }
+export interface Look { map: Mapping; view: View; city?: PublicInfo; /** in the traffic layer: cars a day on a street, and the colour that says how much they are held up */ roads?: { bus: string; cars: (e: number) => number; jam: (e: number) => string }; colour: (p: number) => string; tag: (t: number) => string; tile: number; plot: number }
 
 const FLOOR = 3.1, DECK = 3.5
 /** height in metres of each kind of public building, and of each landmark */
-const TALL = [10, 9, 11, 22, 8, 32, 14, 6, 0], PRIDE = [18, 8, 28, 110, 20, 34, 36, 24]
-const LETTERS = 'PFSHWEGDK★↔B'
+const TALL = [10, 9, 11, 22, 8, 32, 14, 6, 0, 0, 0, 0, 7], PRIDE = [18, 8, 28, 110, 20, 34, 36, 24]
+const LETTERS = 'PFSHWEGDK★↔BO'
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x
 
 /** everything drawn for one land tile */
@@ -153,7 +153,7 @@ export class CityScene {
       const tint = part.ids.map(p => look.colour(p)).join()
       if (part.blocks && tint !== part.tint) { part.ids.forEach((p, i) => part.blocks!.setColorAt(i, this.hue(look.colour(p)))); part.blocks.instanceColor!.needsUpdate = true; part.tint = tint }
     }
-    this.takeIn(m); this.fell(look, role); this.label(look); this.drive(look)
+    this.takeIn(m); this.fell(look, role); this.label(look); this.drive(look); this.stops(look)
     if (performance.now() - this.painted > 4000) { this.painted = performance.now(); this.wither(look) }
   }
 
@@ -271,7 +271,7 @@ export class CityScene {
 
   jams = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicNodeMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -4 }))
   /** the traffic layer: a band on every street, as wide as it is busy */
-  drive({ map: m, roads }: Look) {
+  drive({ map: m, roads, city }: Look) {
     this.jams.visible = !!roads
     if (!roads) return
     const pos: number[] = [], idx: number[] = [], col: number[] = []
@@ -280,9 +280,30 @@ export class CityScene {
       const { r, g, b } = this.hue(roads.jam(e))
       while (col.length < pos.length) col.push(r, g, b)
     }
+    const { r, g: green, b } = this.hue(roads.bus)
+    for (const e of new Set(city?.lines.flatMap(l => l.ready ? l.links : []))) if (this.shown[e] === 1 && m.over[e] !== 2) this.ribbon(this.way(m, e).map(([x, y, z]) => [x, y + 2, z]), 2.5, pos, idx)
+    while (col.length < pos.length) col.push(r, green, b)
     this.jams.geometry.dispose()
     const g = this.jams.geometry = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeBoundingSphere()
+  }
+  /** a yellow sign on a post at every bus stop */
+  signs = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardNodeMaterial({ roughness: .6 }), 0)
+  posted = ''
+  stops({ map: m, city }: Look) {
+    const list = [...new Set(city?.lines.flatMap(l => l.ready ? l.stops : []))], key = list.join()
+    if (!this.signs.parent) this.land.scene.add(this.signs)
+    if (key === this.posted) return
+    this.posted = key
+    const { geometry, material } = this.signs, s = this.shift, at = new THREE.Matrix4()
+    this.land.scene.remove(this.signs); this.signs.dispose()
+    this.signs = new THREE.InstancedMesh(geometry, material, list.length * 2)
+    list.forEach((n, i) => {
+      const x = m.nx[n] - s + 9, z = m.ny[n] - s + 9, y = this.land.heightAt(x, z)
+      this.signs.setMatrixAt(i * 2, at.makeScale(.5, 7, .5).setPosition(x, y + 3.5, z)); this.signs.setColorAt(i * 2, this.hue('#555b66'))
+      this.signs.setMatrixAt(i * 2 + 1, at.makeScale(3, 3, .6).setPosition(x, y + 7.5, z)); this.signs.setColorAt(i * 2 + 1, this.hue('#ffc814'))
+    })
+    this.signs.computeBoundingSphere(); this.land.scene.add(this.signs)
   }
   /** street e as it runs: a bridge rises from both banks to clear the water */
   way(m: Mapping, e: number) {
