@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Plotlines market test</title>
+<title>Plotlines</title>
 <meta name="claude:search" content="A 2D city economy simulation for Plotlines, a city planning game. Simulated people choose homes, jobs and shops while owners build on their plots. Set taxes, building rules, unemployment support, pensions, childcare, retraining and public services, approve new schools or hospitals the city proposes, buy land tiles so the city can grow, compare with a twin city, click a building to meet its residents, and measure the pace at 100,000 people. Looks like a planning map with yellow, red and blue plots in green fields beside line charts.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
@@ -10,59 +10,86 @@
 :root{color-scheme:light dark;--bg:light-dark(#fff,#1b1d24);--ink:light-dark(#16181d,#f1f2f5);--soft:light-dark(#565b66,#aeb4c0);--rule:light-dark(#d9d6cc,#3a3e49);--panel:light-dark(#ffd84d,#3a3212);--accent:light-dark(#b3124f,#ff5c93);--shop:light-dark(#00708f,#4cc9f0);--home:light-dark(#e9ab16,#ffd23f)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,system-ui,sans-serif;overflow-x:clip}
-header{background:var(--panel);padding:14px 20px;display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center}
-h1{font-size:32px;line-height:1.05;font-weight:800;margin:0 auto 0 0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,system-ui,sans-serif;height:100dvh;overflow:hidden;display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr)}
+header{background:var(--panel);padding:6px 12px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;position:relative;z-index:3}
+h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 h2{font-size:19px;line-height:1.2;margin:0 0 8px}
-#ask{color:var(--ink);font-weight:600;padding:10px 0}#status{font-weight:600;font-variant-numeric:tabular-nums}
 button,select,input[type=number]{font:inherit;font-weight:600;color:var(--ink);background:var(--bg);border:1.5px solid var(--ink);border-radius:6px;min-height:44px;padding:4px 14px}
 button{cursor:pointer}button:disabled{opacity:.5}input[type=number]{width:88px}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);max-width:1500px;margin:auto}
-#stage{position:relative;height:min(76vh,860px);min-height:340px}
+.fact{background:none;border-color:transparent;display:flex;gap:8px;align-items:baseline;font-variant-numeric:tabular-nums;text-align:left}.fact:hover,.fact[aria-expanded=true]{border-color:var(--ink)}.fact b{font-size:19px;font-weight:800}.fact small{font-size:14px;font-weight:400}.gap{flex:1}
+#ask{background:var(--accent);color:var(--bg);border-color:var(--accent)}#ask.calm{background:var(--bg);color:var(--ink);border-color:var(--ink)}
+main{position:relative;overflow:hidden}#stage,#flat{position:absolute;inset:0}
 #map{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
 [hidden]{display:none!important}#view{width:100%;height:100%;display:block;touch-action:none;background:#c9dbe9}
-#making,#help{position:absolute;margin:0;padding:6px 10px;border-radius:6px;font-size:14px;pointer-events:none}#making{left:12px;top:12px;font-weight:600;background:var(--bg)}#making:empty{display:none}#help{left:12px;bottom:12px;color:#16181d;background:#ffffffcc;font-size:13px}#views{padding-bottom:0}
+#making,#help{position:absolute;margin:0;padding:6px 10px;border-radius:6px;font-size:14px;pointer-events:none}#making{left:12px;top:12px;font-weight:600;background:var(--bg)}#making:empty{display:none}#help{left:12px;bottom:12px;color:#16181d;background:#ffffffcc;font-size:13px}
 #zoom{position:absolute;right:12px;top:12px;display:grid;gap:6px}#zoom button{width:44px;padding:0;font-size:22px}
 .row{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:10px 20px}
 .pair{display:flex;gap:10px;align-items:center}.row label{display:flex;gap:8px;align-items:center;min-height:44px}
 input[type=radio],input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent);flex:none;margin:0}
 #legend,#log,.note{color:var(--soft);font-size:14px;padding:0 20px;margin:0 0 12px}
 #legend i{display:inline-block;width:14px;height:14px;border-radius:3px;margin:0 3px 0 10px;vertical-align:-2px}
-.home{background:var(--home)}.firm{background:var(--accent)}.shop{background:var(--shop)}.site{background:#4cc38a}.civic{background:light-dark(#2b303b,#e8eaf0)}.lab{background:light-dark(#5b1fa8,#c9a2ff)}.park{background:light-dark(#8fcf7a,#2f7d46)}#books td:last-child{width:34%}#books td:last-child{padding-left:12px}#books i{display:block;height:10px;background:var(--accent)}#books .in{background:var(--shop)}.good{background:var(--shop)}.bad{background:light-dark(#c2410c,#ff8a4c)}
-aside{padding:16px 20px;border-left:1px solid var(--rule);display:grid;gap:22px;align-content:start}
-#rules label,#land label:not(.check),#spending label,#public label,#world label{display:grid;grid-template-columns:1fr auto;gap:0 10px;margin-bottom:6px}
+.home{background:var(--home)}.firm{background:var(--accent)}.shop{background:var(--shop)}.site{background:#4cc38a}.civic{background:light-dark(#2b303b,#e8eaf0)}.lab{background:light-dark(#5b1fa8,#c9a2ff)}.park{background:light-dark(#8fcf7a,#2f7d46)}#books td{white-space:nowrap}#books td:last-child{width:34%}#books td:last-child{padding-left:12px}#books i{display:block;height:10px;background:var(--accent)}#books .in{background:var(--shop)}.good{background:var(--shop)}.bad{background:light-dark(#c2410c,#ff8a4c)}
+#side{position:absolute;right:12px;top:12px;width:min(360px,calc(100% - 24px));max-height:calc(100% - 24px);overflow-y:auto;overscroll-behavior:contain;display:grid;gap:12px;align-content:start}#side:not(:has(>:not([hidden]):not(:empty))){display:none}
+.card{background:var(--bg);border-radius:8px;padding:12px 16px;box-shadow:0 2px 12px #0004}#board .card{box-shadow:none;border:1px solid var(--rule)}.card header,.top{all:unset;display:flex;gap:10px;justify-content:space-between;align-items:start}.close{min-height:32px;min-width:32px;padding:0;border-color:transparent;font-size:22px;line-height:1;flex:none}
+#chip{position:absolute;left:12px;top:12px}#making:not(:empty)~#chip{top:52px}
+#shade{position:absolute;inset:0;background:#0007;z-index:1}
+#board{position:absolute;z-index:2;inset:50% auto auto 50%;translate:-50% -50%;width:80%;height:86%;background:var(--bg);border-radius:10px;box-shadow:0 8px 40px #0008;display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr);overflow:hidden}
+#tabs{display:flex;gap:4px;padding:8px 12px 0;border-bottom:1px solid var(--rule)}#tabs [role=tab]{border:0;border-bottom:4px solid transparent;border-radius:0}#tabs [aria-selected=true]{border-color:var(--accent)}
+[role=tabpanel]{overflow-y:auto;overscroll-behavior:contain}
+#t-map:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) 320px;grid-template-rows:auto minmax(260px,1fr) auto}#t-map>#layers{grid-column:1/-1}#slot{position:relative;min-height:260px}#facts{grid-row:2/4;grid-column:2;overflow-y:auto;padding:0 16px 16px;display:grid;gap:18px;align-content:start}#t-map #legend{padding-top:10px}
+#t-money{padding:20px}#t-money>div{columns:3 300px;column-gap:40px}#t-money section{break-inside:avoid;margin:0 0 26px}
+#new{width:min(620px,94vw)}#new .row{padding:10px 0}
+#rules label,#land label:not(.check),#wishes label:not(.check),#spending label,#public label,#world label{display:grid;grid-template-columns:1fr auto;gap:0 10px;margin-bottom:6px}
 #rules .check,#land .check,#wishes .check{gap:8px;display:flex;align-items:center;min-height:44px}
 output{font-weight:600}input[type=range]{grid-column:1/-1;width:100%;height:28px;accent-color:var(--accent);margin:0}
-#charts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 28px;padding:20px;border-top:1px solid var(--rule)}
-#more{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 40px;padding:20px;border-top:1px solid var(--rule)}
+#charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:18px 28px;padding:20px}#t-years #log{padding-top:16px;margin:0}
 figure{margin:0}figcaption{display:flex;gap:8px;justify-content:space-between;font-size:15px}figcaption b{font-variant-numeric:tabular-nums}
 svg{width:100%;height:84px;display:block}path{fill:none;vector-effect:non-scaling-stroke}
 .mine{stroke:var(--accent);stroke-width:2.25}.twin{stroke:var(--soft);stroke-width:1.25}.mark{stroke:var(--home);stroke-width:2}
-#wishes select{width:100%}#proposals{margin-top:10px}#proposals p{margin:0 0 8px;font-size:15px}#proposals button{width:100%;margin-bottom:4px}h3{font-size:16px;margin:0}article{border-top:1px solid var(--rule);padding:10px 0}
+#wishes select{width:100%;grid-column:1/-1}#proposals p{margin:0 0 8px;font-size:15px}#proposals button{width:100%;margin-bottom:4px}h3{font-size:16px;margin:0}article{border-top:1px solid var(--rule);padding:10px 0}#goal[hidden]{display:none}
 table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}th{text-align:left;font-weight:400}td,th+th{text-align:right}thead th{color:var(--soft)}td,th{padding:3px 0}
-#funded{margin:0 0 8px;font-weight:600}#funded:empty{display:none}#offer{margin:0 0 10px}#land button{width:100%}#plot{max-height:420px;overflow-y:auto}#plot p{margin:0 0 10px;font-size:15px}dl{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;margin:0 0 12px;font-size:15px}dt{color:var(--soft)}dd{margin:0}
-#test{background:var(--panel);padding:24px 20px}#test>div{max-width:1460px;margin:auto;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center}#test p{margin:0;flex:1 1 320px}
-#report{width:min(640px,94vw);border:1.5px solid var(--ink);border-radius:6px;padding:20px;background:var(--bg);color:var(--ink)}#report::backdrop{background:#0008}#report img{display:block;max-width:100%;max-height:40vh;margin:0 auto 12px}#report label{font-weight:600}#report textarea{display:block;width:100%;font:inherit;color:inherit;background:var(--bg);border:1.5px solid var(--ink);border-radius:6px;padding:8px;margin-top:4px}#report p{min-height:24px;margin:4px 0}
+#funded{margin:0 0 8px;font-weight:600}#funded:empty{display:none}#offer{margin:0 0 10px}#buy{width:100%}#plot p{margin:0 0 10px;font-size:15px}dl{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;margin:0 0 12px;font-size:15px}dt{color:var(--soft)}dd{margin:0}
+#report{width:min(640px,94vw)}dialog{border:1.5px solid var(--ink);border-radius:6px;padding:20px;background:var(--bg);color:var(--ink)}dialog::backdrop{background:#0008}#report img{display:block;max-width:100%;max-height:40vh;margin:0 auto 12px}#report label{font-weight:600}#report textarea{display:block;width:100%;font:inherit;color:inherit;background:var(--bg);border:1.5px solid var(--ink);border-radius:6px;padding:8px;margin-top:4px}#report p{min-height:24px;margin:4px 0}
 @media(pointer:coarse),(max-width:600px){#help{display:none}}
-@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}aside{border-left:0}#stage{height:min(100vw,60vh)}#charts{grid-template-columns:repeat(2,minmax(0,1fr))}#more{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){#board{width:96%;height:96%}#t-map:not([hidden]){display:block}#slot{height:50vh}#tabs [role=tab]{padding:4px 8px}.fact{padding:4px 8px}#side{top:auto;bottom:12px;max-height:45%}}
 </style>
 </head>
 <body>
 <header>
-  <h1>Plotlines market test</h1>
-  <span id="status">Loading…</span><span id="live"></span><a id="ask" href="#wishes" hidden></a>
+  <h1>Plotlines</h1>
+  <button class="fact" id="b-years" aria-controls="board" aria-expanded="false" title="Statistics over time"><b id="status">Loading…</b></button>
+  <button class="fact" id="b-map" aria-controls="board" aria-expanded="false" title="Analysis with the map"><b id="pop">–</b> <small>people</small></button>
+  <button class="fact" id="b-money" aria-controls="board" aria-expanded="false" title="Finance and budget"><b id="cash">–</b> <small id="net">in reserve</small></button>
+  <span class="gap"></span>
+  <button id="ask" aria-controls="wanted" aria-expanded="false" hidden></button>
   <button id="play">Pause</button>
-  <button id="report-open" hidden>Report</button>
   <select id="speed" aria-label="Speed"><option value="1">1 month a second</option><option value="4" selected>4 months a second</option><option value="1000">As fast as it can</option></select>
+  <button id="report-open" hidden>Report</button>
+  <button id="new-open">New city</button>
 </header>
 <main>
-  <section>
-    <div id="stage"><canvas id="map" aria-label="Map of the city's plots"></canvas><canvas id="view" tabindex="0" hidden aria-label="The city in 3D. Drag or arrow keys to move, Shift-drag or Shift and arrow keys to turn and tilt, scroll to zoom."></canvas><p id="making" role="status"></p><p id="help" hidden>Drag to move · Shift-drag, a sideways swipe or a twist to turn · Option+swipe to tilt · scroll or pinch to zoom</p><div id="zoom"><button id="in" aria-label="Zoom in">+</button><button id="out" aria-label="Zoom out">−</button></div></div>
-    <div class="row" id="views">
-      <label for="v-map"><input type="radio" name="look" id="v-map" checked>Map</label>
-      <label for="v-3d"><input type="radio" name="look" id="v-3d">3D</label>
+  <div id="stage">
+    <canvas id="view" tabindex="0" hidden aria-label="The city in 3D. Drag or arrow keys to move, Shift-drag or Shift and arrow keys to turn and tilt, scroll to zoom."></canvas>
+    <div id="flat"><canvas id="map" aria-label="Map of the city's plots"></canvas><div id="zoom"><button id="in" aria-label="Zoom in">+</button><button id="out" aria-label="Zoom out">−</button></div></div>
+    <p id="making" role="status"></p><button id="chip" hidden></button>
+    <p id="help" hidden>Drag to move · Shift-drag, a sideways swipe or a twist to turn · Option+swipe to tilt · scroll or pinch to zoom</p>
+  </div>
+  <div id="side">
+    <section class="card" id="wanted" hidden><div class="top"><h2>The city proposes</h2><button class="close" id="wanted-close" aria-label="Close the proposals">×</button></div><div id="proposals"></div></section>
+    <div id="pick" hidden>
+      <section class="card" id="lot"><div class="top"><h2>Land for sale</h2><button class="close" aria-label="Close">×</button></div><p id="offer"></p><button id="buy" disabled></button></section>
+      <section class="card" id="house"><div class="top"><h2 id="plot-name"></h2><button class="close" aria-label="Close">×</button></div><div id="plot"></div></section>
     </div>
+  </div>
+  <div id="shade" hidden></div>
+  <section id="board" role="dialog" aria-label="The city in figures" hidden>
+    <div id="tabs" role="tablist">
+      <button role="tab" id="tab-years" aria-controls="t-years">Statistics</button><button role="tab" id="tab-map" aria-controls="t-map">Analysis</button><button role="tab" id="tab-money" aria-controls="t-money">Finance and budget</button>
+      <span class="gap"></span><button class="close" id="board-close" aria-label="Close">×</button>
+    </div>
+    <div role="tabpanel" id="t-years" aria-labelledby="tab-years" hidden><p id="log"></p><div id="charts"></div></div>
+    <div role="tabpanel" id="t-map" aria-labelledby="tab-map" hidden>
     <div class="row" id="layers">
       <label for="l-use"><input type="radio" name="layer" id="l-use" value="use" checked>Use</label>
       <label for="l-rent"><input type="radio" name="layer" id="l-rent" value="rent">Rent</label>
@@ -75,34 +102,34 @@ table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:ta
       <span class="pair"><label for="l-services"><input type="radio" name="layer" id="l-services" value="services">Services</label> <select id="kind" aria-label="Which service"></select></span>
       <span class="pair"><label for="l-taste"><input type="radio" name="layer" id="l-taste" value="taste">Tastes</label> <select id="taste" aria-label="Which taste"></select></span>
     </div>
-    <p id="legend"></p>
-    <p class="note">Grey lines are car traffic. Letters mark public buildings: police, fire, hospital, water, electricity, garbage and drains, 1 and 2 for primary and secondary schools, V and U for vocational school and university, K for parks, O for bus depots and a star for landmarks. Orange letters mark worn buildings. Land around the city is for sale: click a framed tile to buy it. The years say how soon it should pay for itself. Drag to move the map.</p>
-    <div id="charts"></div>
-    <p id="log"></p>
-    <div id="more">
-    <section><h2>Public services</h2><p id="funded"></p><div id="public"></div></section>
+    <div id="slot"></div>
+    <div id="facts">
     <section><h2>What people care about</h2><table><thead><tr><th scope="col">Adults who care</th><th scope="col">A lot</th><th scope="col">Little</th><th scope="col">A lot in year 1</th></tr></thead><tbody id="culture"></tbody></table></section>
     <section><h2>Jobs by trade</h2><table><thead><tr><th scope="col">Trade</th><th scope="col">Pay</th><th scope="col">Open jobs</th></tr></thead><tbody id="trades"></tbody></table></section>
     </div>
-  </section>
-  <aside>
-    <section id="wishes"><h2>The city proposes</h2>
-      <label for="r-wait">When there is a proposal <select id="r-wait"><option value="ask">pause and ask me</option><option value="year">decide after a year without my answer</option><option value="self">let the city decide</option></select></label>
+    <div><p id="legend"></p>
+    <p class="note">Grey lines are car traffic. Letters mark public buildings: police, fire, hospital, water, electricity, garbage and drains, 1 and 2 for primary and secondary schools, V and U for vocational school and university, K for parks, O for bus depots and a star for landmarks. Orange letters mark worn buildings. Land around the city is for sale: click a framed tile to buy it. The years say how soon it should pay for itself. Drag to move the map.</p></div>
+    </div>
+    <div role="tabpanel" id="t-money" aria-labelledby="tab-money" hidden><div>
+    <section id="land"><h2>City purse</h2><dl id="purse"></dl><h3>In and out a month, average of a year</h3><table><tbody id="books"></tbody></table></section>
+    <section id="wishes"><h2>Proposals and land</h2>
+      <label for="r-wait"><span>When there is a proposal</span><select id="r-wait"><option value="ask">pause and ask me</option><option value="year">decide after a year without my answer</option><option value="self">let the city decide</option></select></label>
       <label class="check" for="r-renew"><input id="r-renew" type="checkbox" checked><span>Renew worn buildings without asking while the reserve allows it</span></label>
       <article id="goal" hidden><h3 id="goal-name"></h3><p id="goal-text"></p><button id="goal-stop">Stop saving for this</button></article>
-      <div id="proposals"></div></section>
-    <section id="plot"></section>
-    <section id="land"><h2>City purse and land</h2><dl id="purse"></dl><h3>In and out a month, average of a year</h3><table><tbody id="books"></tbody></table><p id="offer"></p><button id="buy" disabled>Pick a green tile on the map</button>
+      <p id="best"></p>
       <label class="check" for="r-expand"><input id="r-expand" type="checkbox"><span>Buy land by itself while it pays off in time</span></label>
       <label for="r-horizon"><span>Pays off within</span><output id="o-horizon"></output><input id="r-horizon" type="range" min="10" max="100" step="5" value="50"></label></section>
     <section><h2>Taxes and rules</h2><div id="rules"></div></section>
+    <section><h2>Public services</h2><p id="funded"></p><div id="public"></div></section>
     <section><h2>What else the city pays for</h2><div id="spending"></div></section>
     <section id="world"><h2>The outside world</h2>
       <label for="w-export"><span>Export prices</span><output id="o-export"></output><input id="w-export" type="range" min="70" max="130" step="5" value="100"></label>
       <label for="w-interest"><span>Interest rate</span><output id="o-interest"></output><input id="w-interest" type="range" min="0" max="10" step="0.5" value="3"></label>
     </section>
-  </aside>
+    </div></div>
+  </section>
 </main>
+<dialog id="new" aria-labelledby="new-title"><h2 id="new-title">New city</h2>
 <div class="row">
   <label for="size">Starting size <select id="size"><option value="5000">5,000</option><option value="10000" selected>10,000</option><option value="25000">25,000</option><option value="50000">50,000</option><option value="100000">100,000</option></select></label>
   <label for="seed">City number <input id="seed" type="number" min="1" max="99999" value="1"></label>
@@ -110,12 +137,13 @@ table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:ta
   <label for="climate">Climate <select id="climate"></select></label>
   <label for="coast">Coast <select id="coast"><option value="none">None</option><option value="north">Sea to the north</option><option value="east">Sea to the east</option><option value="south">Sea to the south</option><option value="west">Sea to the west</option></select></label>
   <label for="twin"><input id="twin" type="checkbox" checked>Run a twin city without your changes</label>
-  <button id="restart">Start again</button>
 </div>
-<section id="test"><div>
-  <button id="bench">Measure 100,000 people on this computer</button>
-  <p id="pace">Runs three simulated years, every person and building on its own, and reports how long a year takes. The city above pauses meanwhile.</p>
-</div></section>
+  <p>The city you have now ends when a new one starts.</p>
+  <button id="restart">Start</button> <button id="new-close">Cancel</button>
+  <hr><button id="bench">Measure 100,000 people on this computer</button>
+  <p id="pace">Runs three simulated years, every person and building on its own, and reports how long a year takes. The city pauses meanwhile.</p>
+  <p id="live"></p>
+</dialog>
 <dialog id="report" aria-labelledby="report-title"><form id="report-form">
   <h2 id="report-title">Report a finding</h2>
   <img id="report-image" alt="The city as you see it now">

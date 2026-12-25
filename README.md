@@ -58,11 +58,11 @@ npm run compare 40 3 save  # accepts the outcome as the new baseline
 
 ## Report a finding
 
-Report in the page's header pauses the city, takes a picture of the map or the 3D view, and saves it to `inbox/` with your words. The `.json` file next to it holds the city's settings, everything you decided and when, and the camera, which is all it takes to make the same city again. The button exists only with `npm start`.
+Report in the top bar pauses the city, takes a picture of the map or the 3D view, and saves it to `inbox/` with your words. The `.json` file next to it holds the city's settings, everything you decided and when, and the camera, which is all it takes to make the same city again. The button exists only with `npm start`.
 
 ## The city in 3D
 
-Switch from Map to 3D above the map layers. Buildings are plain blocks: footprint and floors come from the simulation, colours from the chosen map layer. The Traffic layer colours the streets instead: the wider the band, the more cars, from blue (flowing) to red (over 2.5 times as long as on an empty street). Streets cut into the slope or lie on banks, and widen as the city widens them, decks carry them over water, public buildings and landmarks have their letters, parks their trees. The land's own trees disappear where something is built and turn brown where pollution kills them. Click a building to meet its residents, a framed tile to buy it. The land is made once more for this view, in its own worker, from the same settings.
+3D is the main view and fills the window below the top bar; only flat land without water still shows the map there. A click on the year, the population or the money in the bar opens an overlay with statistics, the map with its layers, or finance and budget; the 3D view rests meanwhile. Buildings are plain blocks: footprint and floors come from the simulation, colours from the layer chosen on the map. While that is another one than Use, a button in the 3D view names it and switches back. The Traffic layer colours the streets instead: the wider the band, the more cars, from blue (flowing) to red (over 2.5 times as long as on an empty street). Streets cut into the slope or lie on banks, and widen as the city widens them, decks carry them over water, public buildings and landmarks have their letters, parks their trees. The land's own trees disappear where something is built and turn brown where pollution kills them. Click a building to meet its residents, a framed tile to buy it. The land is made once more for this view, in its own worker, from the same settings.
 
 ## The land (3D)
 

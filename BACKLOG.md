@@ -13,6 +13,11 @@ None open.
   - City 1, hilly, oceanic, coast in the north: a bay with a delta. Small rivers keep a single mouth.
   - City 1, hilly, oceanic, no coast: two rivers meet in the city.
   - Are there still enough steep places? In mountains about twice as much land can be built on as before.
+- [ ] T60 New layout, asked for by Esther. Pictures `T60-*.png`. Look at:
+  - 3D fills the window. Year, population and money in the top bar open statistics, analysis with the map, or finance and budget. Time goes on behind the overlay.
+  - Proposals, buildings and land for sale appear in cards on the right. Pointing at an option of a proposal moves its mark in 3D to that site.
+  - A layer chosen on the map also colours the 3D city, with a button there to switch it off. Useful, or should 3D always look the same?
+  - Settings for a new city moved to New city, and nothing restarts before you press Start.
 - [ ] T20 No more broken plots. Nothing to look at.
 
 ## Cluster: Traffic (changes the economy, new baseline)
@@ -58,7 +63,6 @@ Decided on 2026-12-24:
 
 ### 1. First budget
 
-- [ ] T60 The layout the budget will live in, asked for by Esther. 3D almost fills the window. A top bar shows year, population and money; a click on one opens a centred overlay of about 80% with three tabs: statistics over time (year), analysis with the map (population), finance and budget (money). The flat map becomes a tool in there, the first half of T8. (taken)
 - [ ] T5 Accounts per department: income, running costs, renewals and investments, instead of one share (`funded`) for all. Savings (T39) become the reserve of the finance department.
 - [ ] T11a Budget day: choose investments, set each department's amount in money, next to what keeps today's service. An automatic mayor for `verify` goes through the same budget. Budgets go into the journal, so that reports can be replayed. The many kinds of facility and their proposals, with T45 also four kinds of school, have to become a manageable number of decisions, for example as programmes. Needs T5.
 - [ ] T11b Ministers spend their amount by themselves, renewals included, and cut service when it runs out. Needs T11a.
@@ -86,7 +90,7 @@ Decided on 2026-12-24:
 
 ### Alongside: 3D
 
-- [ ] T8 3D as the main view, on flat land too, with the data layers on the flat map as a tool. Pointing at an option of a proposal shows its site. Can start any time, but not together with T3 or T4.
+- [ ] T8 3D on flat land without water too. The rest of this task came with T60. Not together with T3 or T4.
 - [ ] T9 Visual clues on the stylised city: decay, vacancy, wealth, jams, missing services. Start with two or three pictures to choose from. Needs T4, T8.
 
 ## Later

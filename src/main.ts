@@ -84,7 +84,7 @@ const landSetup = (seed: number): Setup | undefined => {
   const relief = $<HTMLSelectElement>('relief').value
   return relief === '' ? undefined : { ...defaultSetup(), seed, relief: +relief, climate: $<HTMLSelectElement>('climate').value, coast: $<HTMLSelectElement>('coast').value as Coast }
 }
-/** the land of the running city; the fields below the map may already say something else */
+/** the land of the running city; the fields for a new city may already say something else */
 let home: Setup | undefined
 const start = () => {
   const id = ++run, people = +$<HTMLSelectElement>('size').value, seed = +$<HTMLInputElement>('seed').value || 1
@@ -100,7 +100,7 @@ const start = () => {
       if (data.type === 'progress') { if (main) $('status').textContent = `${data.text}…`; return }
       if (data.type === 'map') { if (main) { map = data; outline(); startPolicy = policy() } c.busy = false; post(c.w, { type: 'rules', policy: main ? startPolicy : { ...startPolicy, wait: 6 }, world: world() }); tick() }
       else if (data.type === 'state') { c.busy = false; c.ms = c.ms ? c.ms * .8 + data.ms * .2 : data.ms; c.rows.push(...data.stats); if (data.view && main) { see(data.view); news(data.city!); budget() } if (main && picked >= 0) post(c.w, { type: 'plot', plot: picked }); dirty = true; tick() }
-      else if (data.type === 'bought') { Object.assign(mine!.rows.at(-1) ?? {}, data.purse); if (data.ok) { marks.push({ month: month(), mine: true, text: 'Bought land' }); tile = -1 } see(data.view); budget(); dirty = true }
+      else if (data.type === 'bought') { Object.assign(mine!.rows.at(-1) ?? {}, data.purse); if (data.ok) { marks.push({ month: month(), mine: true, text: 'Bought land' }); tile = -1; showPlot(null) } see(data.view); budget(); dirty = true }
       else if (data.type === 'answered') { Object.assign(mine!.rows.at(-1) ?? {}, data.purse); see(data.view); news(data.city); budget(); dirty = true; tick() }
       else if (data.type === 'plot') { if (data.plot === picked) showPlot(data.lines) }
       else if (data.type === 'journal') { if (main) journal?.(data) }
@@ -110,7 +110,7 @@ const start = () => {
     post(c.w, { type: 'new', options, land: home, picture: main })
     return c
   }
-  if (solid || $<HTMLInputElement>('v-3d').checked) void show(true)
+  void show()
   mine = make(true); twin = $<HTMLInputElement>('twin').checked ? make(false) : undefined
 }
 let last = 0, waiting = 0
@@ -126,11 +126,11 @@ const tick = () => {
 }
 const buttons = () => { $('play').textContent = playing ? 'Pause' : 'Play' }
 $('play').onclick = () => { playing = !playing; buttons(); tick() }
-$('restart').onclick = () => { playing = true; buttons(); start() }
-for (const el of ['relief', 'climate', 'coast']) $(el).onchange = () => { playing = true; buttons(); start() }
-$('size').onchange = $('twin').onchange = () => { playing = true; buttons(); start() }
+$('restart').onclick = () => { $<HTMLDialogElement>('new').close(); open(''); playing = true; buttons(); start() }
+$('new-open').onclick = () => $<HTMLDialogElement>('new').showModal()
+$('new-close').onclick = () => $<HTMLDialogElement>('new').close()
 $('speed').onchange = () => tick()
-$('layers').addEventListener('change', e => { if (!(e.target instanceof HTMLInputElement)) return; layer = e.target.value; dirty = true })
+$('layers').addEventListener('change', e => { if (!(e.target instanceof HTMLInputElement)) return; setLayer(e.target.value) })
 
 // ---------- pace ----------
 let bench: Worker | undefined
@@ -275,11 +275,12 @@ const draw = () => {
   requestAnimationFrame(draw)
   if (!dirty) return
   dirty = false
-  chart()
+  facts(); if (board === 'years') chart()
   if (!map) return
+  if (!flat()) { if (view && !board) scene?.update({ map, view, city: city && { ...city, proposals: city.proposals.map(q => shown && q.sites.includes(shown) ? { ...q, pick: q.sites.indexOf(shown) } : q) }, roads: layer === 'traffic' ? { cars, jam, bus: LINE } : undefined, colour: painter(false, '#ffffff', '#ece9e1', '#f4f5f8'), tag: t => tag(t).join('\n'), tile, plot: picked }); return }
   $('legend').innerHTML = about()
-  if (solid) { if (view) scene?.update({ map, view, city, roads: layer === 'traffic' ? { cars, jam, bus: LINE } : undefined, colour: painter(false, '#ffffff', '#ece9e1', '#f4f5f8'), tag: t => tag(t).join('\n'), tile, plot: picked }); return }
   const w = canvas.clientWidth, h = canvas.clientHeight, d = devicePixelRatio
+  if (!w || !h) return
   if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d) }
   frame(w, h)
   const dark = isDark(), ground = dark ? '#1b1d24' : '#ffffff', civic = dark ? '#e8eaf0' : '#2b303b', empty = dark ? '#272a33' : '#ece9e1', field = dark ? '#1f2c22' : '#e3edd6', sale = land ? '#ffffff' : dark ? '#7fc08c' : '#3d7a4a'
@@ -372,17 +373,19 @@ const hit = (u: number, v: number) => {
 const choose = (x: number, y: number, p = hit(x, y)) => {
   const t = p >= 0 && view?.ready[p] ? map!.ptile[p] : hitTile(x, y)
   picked = tile = -1
-  if (t >= 0 && view && !view.open[t]) { if (view.price[t] < Infinity) tile = t; showPlot(null); if (tile >= 0) $('land').scrollIntoView({ block: 'nearest' }) }
+  if (t >= 0 && view && !view.open[t]) { if (view.price[t] < Infinity) tile = t; showPlot(null) }
   else if (p >= 0 && mine) { picked = p; post(mine.w, { type: 'plot', plot: p }) } else showPlot(null)
   budget(); dirty = true
 }
 
 // ---------- the city in 3D ----------
 let scene: CityScene | undefined, solid = false, sceneFor = -1
-const show = async (on: boolean) => {
-  solid = on && !!home
-  $('making').textContent = on && !home ? 'The 3D view needs a land with hills or water: choose one below the map.' : ''
-  canvas.hidden = solid; $('zoom').hidden = solid; $('view').hidden = !solid; $('help').hidden = !solid
+/** the flat map is on show: in the analysis tab, or as the main view where there is no 3D */
+const flat = () => board === 'map' || !solid
+/** shows the city, in 3D if its land and this browser allow it */
+const show = async () => {
+  solid = !!home && !broken
+  arrange()
   if (solid) try {
     if (!scene) {
       $('making').textContent = 'Loading the 3D view…'
@@ -394,10 +397,47 @@ const show = async (on: boolean) => {
       ;(window as unknown as { cityScene: CityScene }).cityScene = scene
     }
     if (home && sceneFor !== run) { sceneFor = run; scene.start(home) }
-  } catch (e) { console.error(e); $<HTMLInputElement>('v-map').checked = true; void show(false); $('making').textContent = 'This browser cannot show 3D graphics.'; return }
-  scene?.run(solid); dirty = true
+  } catch (e) { console.error(e); broken = true; solid = false }
+  $('making').textContent = broken ? 'This browser cannot show 3D graphics, so here is the map.' : solid ? $('making').textContent : ''
+  arrange()
 }
-$('views').addEventListener('change', () => void show($<HTMLInputElement>('v-3d').checked))
+let broken = false
+
+// ---------- the overlay ----------
+const TABS = ['years', 'map', 'money'] as const
+type Tab = typeof TABS[number]
+/** the open tab, or none */
+let board: Tab | '' = ''
+/** The map and what was picked belong to the analysis tab while that is open, to the main view otherwise. The 3D view rests behind the overlay. */
+const arrange = () => {
+  const inside = board === 'map'
+  if ($('flat').parentElement !== $(inside ? 'slot' : 'stage')) { if (inside) $('slot').append($('flat')); else $('stage').prepend($('flat')) }
+  if ($('pick').parentElement !== $(inside ? 'facts' : 'side')) { if (inside) $('facts').prepend($('pick')); else $('side').append($('pick')) }
+  $('flat').hidden = !flat(); $('view').hidden = !solid; $('help').hidden = !solid || !!board
+  $('chip').hidden = layer === 'use' || !!board; $('chip').textContent = `Showing ${LAYER[layer] ?? ''} ×`
+  scene?.run(solid && !board); dirty = true
+}
+const LAYER: Record<string, string> = Object.fromEntries([...$('layers').querySelectorAll('input')].map(i => [i.value, i.labels![0].innerText.trim() || i.labels![0].textContent!.trim()]))
+const setLayer = (l: string) => { layer = l; $<HTMLInputElement>(`l-${l}`).checked = true; arrange() }
+$('chip').onclick = () => setLayer('use')
+const open = (t: Tab | '') => {
+  const before = board
+  board = t
+  $('board').hidden = $('shade').hidden = !t
+  for (const x of TABS) {
+    $(`t-${x}`).hidden = x !== t; $(`b-${x}`).setAttribute('aria-expanded', `${x === t}`)
+    $(`tab-${x}`).setAttribute('aria-selected', `${x === t}`); $(`tab-${x}`).tabIndex = x === t ? 0 : -1
+  }
+  arrange()
+  if (t) $(`tab-${t}`).focus(); else if (before) $(`b-${before}`).focus()
+}
+for (const t of TABS) { $(`b-${t}`).onclick = () => open(board === t ? '' : t); $(`tab-${t}`).onclick = () => open(t) }
+$('tabs').addEventListener('keydown', e => {
+  const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? 2 : 0
+  if (step && board && (e.target as HTMLElement).role === 'tab') open(TABS[(TABS.indexOf(board) + step) % 3])
+})
+$('shade').onclick = $('board-close').onclick = () => open('')
+addEventListener('keydown', e => { if (e.key === 'Escape' && board && !document.querySelector('dialog[open]')) open('') })
 
 let drag: { x: number; y: number; moved: boolean } | undefined
 canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, moved: false }; canvas.setPointerCapture(e.pointerId) })
@@ -417,10 +457,13 @@ $('in').onclick = () => zoomBy(1.6); $('out').onclick = () => zoomBy(1 / 1.6)
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)
 const showPlot = (i: PlotInfo | null) => {
-  $('plot').innerHTML = i ? `<h2>${esc(i.title)}</h2><dl>${i.facts.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>`
+  $('house').hidden = !i; $('lot').hidden = tile < 0; $('pick').hidden = !i && tile < 0
+  if (!i) return
+  $('plot-name').textContent = i.title
+  $('plot').innerHTML = `<dl>${i.facts.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>`
     + i.people.map(p => `<p><b>${esc(p.who)}</b><br>${esc(p.why)}</p>`).join('') + (i.more ? `<p>${i.more} standing empty</p>` : '')
-    : '<h2>Who lives here?</h2><p>Click a building to meet its residents or firms and see why they moved there.</p>'
 }
+for (const b of $('pick').querySelectorAll<HTMLButtonElement>('.close')) b.onclick = () => { picked = tile = -1; showPlot(null); dirty = true }
 
 // ---------- proposals ----------
 const LETTER = ['P', 'F', '1', 'H', 'W', 'E', 'G', 'D', '2', 'K', 'V', 'U', '★', '↔', 'B', 'O']
@@ -436,13 +479,22 @@ const saving = () => {
   $('goal-name').textContent = `${LETTER[g.kind]} · Saving up`
   $('goal-text').textContent = `${g.name}: ${million(x.fund)} of ${million(g.price)}${left <= 0 || !pace ? '' : years < 1.5 ? ', about a year to go' : `, about ${num(years)} years to go`}. Building starts by itself once the money is there. How much the city sets aside is up to you, under “What else the city pays for”.`
 }
+let known = new Set<number>(), asked = false
+const wanted = (on: boolean) => { $('wanted').hidden = !on; $('ask').setAttribute('aria-expanded', `${on}`); if (!on && shown) { shown = undefined; dirty = true } }
+$('ask').onclick = () => { const on = !!$('wanted').hidden || !!board; if (board) open(''); wanted(on) }
+$('wanted-close').onclick = () => { wanted(false); $('ask').focus() }
 const wishes = () => {
   saving()
   const cash = mine?.rows.at(-1)?.cityCash ?? 0, list = city?.proposals ?? []
   const key = list.map(p => p.id + p.sites.map(s => +(cash >= s.price) + +(cash + p.credit + s.fund >= s.price)).join('')).join() + asking() + (city?.goal?.name ?? '')
+  // a new question opens the card, a closed card stays closed until then
+  const fresh = list.some(p => !known.has(p.id))
+  known = new Set(list.map(p => p.id))
+  if (!list.length || asking() && (fresh || !asked)) wanted(!!list.length)
+  asked = asking()
   // leave the buttons alone while nothing changed, or a click could miss them
   if (key === listed) return
-  $('ask').hidden = !asking(); $('ask').textContent = list.length > 1 ? `Answer ${list.length} proposals` : 'Answer the proposal'
+  $('ask').hidden = !list.length; $('ask').classList.toggle('calm', !asking()); $('ask').textContent = `${asking() ? 'Answer ' : ''}${list.length} proposal${list.length > 1 ? 's' : ''}`
   listed = key
   const per = (k: number) => KINDS[k]?.users ?? 'people'
   const about = (s: SiteInfo, k: number) => s.bus ? `A bus every ${s.bus.every} minutes for about ${num(s.bus.riders)} commuters, ${s.bus.drivers ? `${num(s.bus.drivers)} of whom drive today` : 'none of whom drive today'}. Costs ${num(s.monthly)} a month, and passes bring in ${num(s.bus.riders * val('fare'))}.` : s.what === 'extend' && s.name.includes('depot') ? 'Room for more buses, so that another line can follow.' : s.what === 'bridge' || s.what === 'tunnel' ? `${s.opens > 5000 ? `Opens up ${num(s.opens / 10000)} hectares to build on` : `Saves about ${num(s.gain)} hours of travel a month`} and opens in ${s.what === 'tunnel' ? 'three' : 'two'} years. Upkeep ${num(s.monthly)} a month.` : s.what === 'widen' ? `Saves drivers about ${num(s.gain * .5)} hours a month. Upkeep ${num(s.monthly)} a month.`
@@ -463,7 +515,7 @@ const wishes = () => {
   /** a loan leaves a third of a month's income in the purse */
   const loan = (p: PublicInfo['proposals'][number], s: SiteInfo) => Math.max(0, Math.min(p.credit, s.price + .3 * (mine?.rows.at(-1)?.cityIncome ?? 0) - cash - s.fund))
   const option = (p: PublicInfo['proposals'][number], s: SiteInfo, i: number) => `<button data-id="${p.id}" data-choice="${i}"${s.price <= cash + p.credit + s.fund ? `>${s.name}` : s.what === 'widen' ? ` disabled>${s.name}` : ` data-save="1">Save up for: ${s.name}`}: ${million(s.price)}</button><p>${i === p.pick ? p.doubt ? '<b>Not recommended.</b> ' : '<b>Recommended.</b> ' : ''}${about(s, p.kind)} ${s.what === 'depot' ? 'The depot is a small nuisance for those next door.' : s.what !== 'new' && s.what !== 'replace' ? '' : s.effect > 0 ? `A good neighbour for the ${num(s.near)} people around it.` : `${s.effect < -.2 ? 'Strong' : s.effect < -.06 ? 'Some' : 'Little'} nuisance for the ${num(s.near)} people around it.`}${s.price > cash + p.credit + s.fund ? ` Not enough in reserve.${city?.goal && s.what !== 'widen' ? ` Would take the place of what you save for now.` : ''}` : loan(p, s) > .01 * s.price ? ` Needs a loan of ${million(loan(p, s))}: ${million(loan(p, s) * annuity(p.rate, TERM))} a month for ${TERM} years, at ${(p.rate * 100).toFixed(1)}% interest.` : s.price > cash ? ` Takes ${million(s.price - Math.max(0, cash))} from the savings.` : ''}</p>`
-  $('proposals').innerHTML = list.length ? `<p>${asking() ? 'The city waits for your answer.' : 'Life goes on meanwhile.'}</p>` + list.map(p => `<article><h3>${LETTER[p.kind]} · ${TOPIC[p.kind]}</h3><p>${why(p)}</p>${p.sites.map((s, i) => option(p, s, i)).join('')}<button data-id="${p.id}" data-choice="later">${p.kind === BUS ? 'Not for five years' : 'Not for two years'}</button></article>`).join('') : '<p>No proposal at the moment.</p>'
+  $('proposals').innerHTML = list.length ? `<p>${asking() ? 'The city waits for your answer.' : 'Life goes on meanwhile.'}</p>` + list.map(p => `<article><h3>${LETTER[p.kind]} · ${TOPIC[p.kind]}</h3><p>${why(p)}</p>${p.sites.map((s, i) => option(p, s, i)).join('')}<button data-id="${p.id}" data-choice="later">${p.kind === BUS ? 'Not for five years' : 'Not for two years'}</button></article>`).join('') : ''
 }
 const news = (c: PublicInfo) => {
   city = c; shown = undefined
@@ -488,9 +540,9 @@ for (const type of ['pointerover', 'focusin']) $('proposals').addEventListener(t
 })
 $('r-wait').addEventListener('change', () => { listed = ''; wishes(); tick() })
 $('taste').innerHTML = LIKES.map((x, i) => `<option value="${i}">${x}</option>`).join('')
-$('taste').onchange = () => { $<HTMLInputElement>('l-taste').checked = true; layer = 'taste'; dirty = true }
+$('taste').onchange = () => { setLayer('taste') }
 $('kind').innerHTML = '<option value="-1">Weakest of all nine</option>' + KINDS.map((k, i) => `<option value="${i}">${SERVICE[k.id]}</option>`).join('')
-$('kind').onchange = () => { $<HTMLInputElement>('l-services').checked = true; layer = 'services'; dirty = true }
+$('kind').onchange = () => { setLayer('services') }
 
 // ---------- city purse and land ----------
 const BOOKS: [keyof Stats, string][] = [['bTax', 'Taxes'], ['bGuests', 'Tourist tax'], ['bFares', 'Bus passes'], ['bStaff', 'Service staff'], ['bRunning', 'Energy and material'], ['bRepairs', 'Repairs'], ['bStreets', 'Streets'], ['bAdmin', 'Administration'], ['bSupport', 'Support'], ['bLoans', 'Loans: interest and repayment'], ['bBuild', 'Building, renewal, land']]
@@ -502,8 +554,9 @@ const budget = () => {
   // a year's average, or single building bills would hide the rest
   const year = mine!.rows.slice(-12), mean = (k: keyof Stats) => year.reduce((s, r) => s + r[k], 0) / year.length, all = BOOKS.map(([k]) => mean(k)), top1 = Math.max(...all)
   $('books').innerHTML = BOOKS.map(([k, name], i) => `<tr><th scope="row">${name}</th><td>${million(all[i])}</td><td><i style="width:${Math.round(all[i] / top1 * 100)}%"${i < 3 ? ' class="in"' : ''}></i></td></tr>`).join('')
-  $('offer').textContent = price === Infinity ? 'There is no more land to buy.'
-    : `${tile >= 0 ? 'This tile' : 'The most promising tile'} costs ${million(price)}. ${years < Infinity ? `Judging by land values and building next to it, it pays for itself in about ${num(Math.max(1, years))} years.` : 'The city spends more than it takes in, so new land would not pay for itself.'}`
+  const says = `${price === Infinity ? '' : `costs ${million(price)}. ${years < Infinity ? `Judging by land values and building next to it, it pays for itself in about ${num(Math.max(1, years))} years.` : 'The city spends more than it takes in, so new land would not pay for itself.'}`}`
+  $('offer').textContent = `This tile ${says}`
+  $('best').textContent = top < 0 ? 'There is no more land to buy.' : tile >= 0 ? '' : `The most promising tile ${says} Pick a framed tile next to the city to buy it.`
   const b = $<HTMLButtonElement>('buy'), savings = city?.goal ? 0 : x.fund
   b.disabled = tile < 0 || price > x.cityCash + savings
   b.textContent = tile < 0 ? 'Pick a tile next to the city' : price > x.cityCash + savings ? 'Not enough in reserve' : `Buy for ${million(price)}`
@@ -542,11 +595,18 @@ const series: { key: keyof Stats; label: string; show: (v: number) => string }[]
   { key: 'exports', label: 'Exports per import', show: v => v.toFixed(2) },
 ]
 $('charts').innerHTML = series.map(s => `<figure><figcaption>${s.label}<b id="v-${s.key}"></b></figcaption><svg id="c-${s.key}" preserveAspectRatio="none" viewBox="0 0 300 70" role="img" aria-label="${s.label} over time"></svg></figure>`).join('')
+/** the top bar */
+const facts = () => {
+  const x = mine?.rows.at(-1)
+  if (!x) return
+  $('status').textContent = `Year ${1 + (x.month / 12 | 0)}, month ${1 + x.month % 12}`
+  $('pop').textContent = num(x.pop); $('cash').textContent = million(x.cityCash)
+  $('net').textContent = x.debt > 5e4 ? `in reserve, owes ${million(x.debt)}` : 'in reserve'
+  $('live').textContent = `The city you have now needs ${(mine!.ms * 12 / 1000).toFixed(1)} s per year.`
+}
 const chart = () => {
   if (!mine?.rows.length) return
-  const a = mine.rows, b = twin?.rows ?? [], from = Math.min(12, a.length - 1), n = a.length, x = a[n - 1]
-  $('status').textContent = `Year ${1 + (x.month / 12 | 0)}, month ${1 + x.month % 12}`
-  $('live').textContent = `${(mine.ms * 12 / 1000).toFixed(1)} s per year`
+  const a = mine.rows, b = twin?.rows ?? [], from = Math.min(12, a.length - 1), n = a.length
   const every = Math.max(1, Math.ceil((n - from) / 300))
   for (const s of series) {
     const smooth = s.key === 'exports' ? 12 : 1
@@ -580,12 +640,12 @@ if (import.meta.env.DEV) {
     const j = await new Promise<Extract<FromWorker, { type: 'journal' }>>(done => { journal = done; post(mine!.w, { type: 'journal' }) })
     dirty = true; await after(); await after()
     // a 3D picture can only be read right after it was drawn
-    const three = solid && !!scene?.look
+    const three = !flat() && !!scene?.look
     if (three) scene!.land.frame()
     const box = three ? $<HTMLCanvasElement>('view') : canvas, land = three ? scene!.land : undefined
     return { picture: box.toDataURL('image/png'), state: {
       month: j.month, fingerprint: j.fingerprint, options: j.options, land: j.land, deeds: j.deeds,
-      view: { look: three ? '3d' : 'map', layer, kind: value('kind'), taste: value('taste'), plot: picked, tile, zoom, panX, panY, camera: land?.camera.position.toArray(), target: land?.controls.target.toArray(), width: box.clientWidth, height: box.clientHeight, dark: isDark() },
+      view: { board, look: three ? '3d' : 'map', layer, kind: value('kind'), taste: value('taste'), plot: picked, tile, zoom, panX, panY, camera: land?.camera.position.toArray(), target: land?.controls.target.toArray(), width: box.clientWidth, height: box.clientHeight, dark: isDark() },
       proposals: city?.proposals, stats: mine!.rows.at(-1), browser: navigator.userAgent,
     } }
   }
@@ -615,4 +675,4 @@ if (import.meta.env.DEV) {
 }
 addEventListener('resize', () => { dirty = true })
 new MutationObserver(() => { dirty = true }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
-showRules(); showPlot(null); buttons(); start(); requestAnimationFrame(draw)
+showRules(); showPlot(null); buttons(); open(''); start(); requestAnimationFrame(draw)
