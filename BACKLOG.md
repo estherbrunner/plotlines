@@ -4,7 +4,7 @@ Milestone 1, Trustworthy. Clusters and tasks are in priority order.
 
 ## Decisions
 
-None open.
+- T45 School levels. Today one kind of school serves everybody from 6 to 18; small children go to private childcare, and adults learn a trade without any building. Recommended: primary schools (6 to 12, small, on foot), secondary schools (12 to 18, large, a longer way, also by bus) and one or two universities per city for the trades and research. It makes education richer, but adds two kinds of facility and their proposals. After T42 and T44, which are needed either way.
 
 ## Ready to test
 
@@ -35,7 +35,8 @@ Findings of 2026-12-24: too much industry still after T29; larger cities are pol
 
 ## Cluster: Plots and buildings (changes the economy, new baseline)
 
-- [ ] T42 Small schools close to each other, seen by Esther after T40. Waits for a report of an extreme case.
+- [ ] T42 Schools that fit dense neighbourhoods (report `2026-12-25-064207`, year 174, 194,000 people). The schools there are needed: 78,600 people live within about 500 m, and a small school has room for 1,420, because people expect 40% more than at the start. The city keeps adding small ones because each proposal only looks at what is missing in the next years, although it had 1,300 m in hand and savings. So: choose the size by how many live within reach, build schools higher in dense areas, and let one large school replace several (T22 takes five at most, once in two years).
+- [ ] T44 Schools count pupils instead of residents. Today every resident counts alike; only the well-being of families and the skills of children depend on schools. Measured in three cities over 60 years: children of 6 to 18 are 11 to 16% of the people, most around year 20, fewer later. Within a city they are spread evenly, 10 to 13% in nine out of ten places in year 60. So it changes when schools are needed, hardly where. Together with T42.
 
 
 ## Cluster: Street network (changes the economy, new baseline)
