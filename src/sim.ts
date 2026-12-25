@@ -147,6 +147,8 @@ const OPEX = 3.2, BUILD_COST = 2300, RISK = .03, HEAD_AREA = 18, EQUIP = 400
 /** months of pay lost with every dismissal and every new hire */
 const SEVERANCE = 2, HIRING = 1.5
 /** price of a new tile: farmland per m2, share of the land value next door and, less so, in the whole city, and the rise with every tile sold */
+/** what a metre of street that completes the network is worth to the city, apart from the land it opens */
+const LINKED = 2000
 const FARMLAND = 15, LAND_SHARE = .25, TILE_RISE = 1.04
 const FIXED = [11000, 9000, 9000, 0, 4000, 1500, 10000, 4500], START_SIZE = [14, 8, 10, 10, 6, 4, 6, 6]
 /** the average city elsewhere: rent per m2 and minutes to work */
@@ -419,6 +421,8 @@ export class Sim {
       all[n] += a; used[n] += u; if (!this.bPub[p]) value[n] += this.bLand[p]; taken += u; ready += a
     }
     const around = (n: number, f: Float64Array) => { let s = f[n]; for (let j = m.inStart[n]; j < m.inStart[n + 1]; j++) if (t.built[m.inLink[j]]) s += f[m.from[m.inLink[j]]]; return s }
+    /** streets there are at a junction, or only the main ones */
+    const ways = (n: number, major = 0) => { let k = 0; for (let j = m.inStart[n]; j < m.inStart[n + 1]; j++) k += +(t.built[m.inLink[j]] && m.major[m.inLink[j]] >= major); return k }
     const wish: { e: number; worth: number; price: number; land: number }[] = [], inside = this.reachable()
     for (let e = 0; e < m.links; e += 2) if (this.buildable(e)) {
       const a = m.from[e], b = m.to[e]
@@ -429,9 +433,9 @@ export class Sim {
       const ends = [a, b].filter(n => this.nodeOpen[n])
       if (!ends.length) continue
       const A = ends.reduce((s, n) => s + around(n, all), 0), full = A ? ends.reduce((s, n) => s + around(n, used), 0) / A : 0, land = A ? ends.reduce((s, n) => s + around(n, value), 0) / A : 0, price = this.streetPrice(e)
-      // a street that joins two others spares detours
-      const detour = ends.length > 1 ? 1 + .08 * Math.min(6, t.time[a * N + b] * 6.5 / m.len[e]) : 1
-      if (full > .55) wish.push({ e, price, land: land * area, worth: (land * area * .5 * full ** 2 + 2000 * m.len[e] * (m.major[e] ? .4 : 0)) * detour / price })
+      // a street that joins two others spares detours; one that goes on from a dead end comes before one that opens a new side
+      const joins = ends.length > 1, detour = joins ? 1 + .08 * Math.min(6, t.time[a * N + b] * 6.5 / m.len[e]) : 1, goesOn = ends.some(n => ways(n) === 1), main = m.major[e] && ends.some(n => ways(n, 1))
+      if (full > (joins || goesOn ? .4 : .55)) wish.push({ e, price, land: land * area, worth: (land * area * .5 * full ** 2 + LINKED * m.len[e] * ((joins ? .4 : 0) + (main ? .8 : m.major[e] ? .4 : 0))) * detour * (goesOn ? 1.6 : 1) / price })
     }
     this.filled = taken / Math.max(1, ready + later)
     // land ready to build on for the next year or two

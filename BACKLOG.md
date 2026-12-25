@@ -13,6 +13,10 @@ None open.
   - Worn out and in debt together was a trap: a city lost 98% of its people within three years. With T49 it recovers: two test cities had 53,500 and 72,500 people 45 years after the same blow. Exports at 60% of the price for ten years cost them people too, but they came back.
   - The game stopped for good when a street opened in a very jammed city. Fixed. It hit two of six cities, in years 130 and 150.
   - What first pushed the city of report `2026-12-24-191501` into debt is still unknown. Please report any city that slides into debt by itself.
+- [ ] T15, T16 Streets. Report `2026-12-24-121711`. Needs a new city: running ones keep their plan only until the page reloads. Look at:
+  - Main streets lead around the centre, about 950 and 2,000 m out, and stay open where the sea or a mountain is in the way. Do they look natural on your lands, or too round on flat ones?
+  - Dead ends: 3 to 5% of the junctions after 40 years, before 9 to 15%. Streets go on to the next one where the land allows it, and the city closes gaps before it opens new sides.
+- [ ] T20 No more broken plots. Nothing to look at.
 
 ## Cluster: Traffic (changes the economy, new baseline)
 
@@ -37,13 +41,8 @@ Findings of 2026-12-24: too much industry still after T29; larger cities are pol
 
 ## Cluster: Street network (changes the economy, new baseline)
 
-Report `2026-12-24-121711`. Figures from a rerun in Node, which gives a similar city, not the same.
-
-- [ ] T15 A plan with fewer dead ends, and a ring of main streets that links the roads to the neighbouring cities. 14% of the junctions planned on the city's land are dead ends, and half of those built after 80 years were planned that way. Touches `streets.ts`.
-- [ ] T20 Broken plots: 2 of 5,104 in mountains 2 have sides that cross. Touches `map.ts`. Together with T15.
-- [ ] T16 Build order: close gaps and finish main streets before opening more side streets. The other half of the dead ends are streets whose next piece was never built: 301 planned streets on city land are missing, although the city keeps buying land. Touches `streetworks` in `sim.ts`. Needs T15.
-- [ ] T17 Ring road as a proposal of the transport minister, in parts: a tangential stretch where traffic that only passes through jams the centre. Counts through traffic apart from traffic that starts or ends there. 82% of all traffic runs on the roads to the neighbouring cities, which meet in the centre. Needs T15.
-- [ ] T55 The transport minister removes streets nobody needs, and the land becomes free again. Report `2026-12-25-110519`: carless dead ends at the outskirts of a city of 444,000 people. Today that would save next to nothing: the street budget is a share of the income, and the need for it counts people and lanes. So upkeep has to depend on the length of the streets first. A street may go only if no plot, bus line or planned street needs it. Needs T15 and T16, which leave fewer such streets, and T5 for the upkeep.
+- [ ] T17 Through traffic: the plan now has main streets around the centre (T15), but the city builds them piece by piece like any other street. The transport minister should propose a missing stretch where traffic that only passes through jams the centre. Counts through traffic apart from traffic that starts or ends there. 82% of all traffic ran on the roads to the neighbouring cities, which meet in the centre; to be measured again with the ring.
+- [ ] T55 The transport minister removes streets nobody needs, and the land becomes free again. Report `2026-12-25-110519`: carless dead ends at the outskirts of a city of 444,000 people. Today that would save next to nothing: the street budget is a share of the income, and the need for it counts people and lanes. So upkeep has to depend on the length of the streets first. A street may go only if no plot, bus line or planned street needs it. T15 and T16 leave fewer such streets. Needs T5 for the upkeep.
 
 ## Milestone 2, Playable
 

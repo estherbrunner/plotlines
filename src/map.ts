@@ -167,6 +167,10 @@ const parcels = (seed: number, size: number, streets: Street[], surface: number,
           if (Math.hypot(q[4] - q[6], q[5] - q[7]) < 6 || Math.hypot(q[4] - q[6], q[5] - q[7]) > w * 2.2) return
           for (const k of ways.around(x, y)) if (Math.hypot((strips[k][0] + strips[k][4]) / 2 - x, (strips[k][1] + strips[k][5]) / 2 - y) < 46 && overlap(q, strips[k])) return
           for (const k of taken.around(x, y)) if (Math.hypot(done[k].x - x, done[k].y - y) < 54 && overlap(q, done[k].q)) return
+          // the four sides turn the same way all around: no dents, and none cross
+          let left = 0
+          for (let k = 0; k < 8; k += 2) left += +((q[(k + 2) % 8] - q[k]) * (q[(k + 5) % 8] - q[(k + 3) % 8]) > (q[(k + 3) % 8] - q[k + 1]) * (q[(k + 4) % 8] - q[(k + 2) % 8]))
+          if (left % 4) return
           let a = 0
           for (let k = 0; k < 8; k += 2) a += q[k] * q[(k + 3) % 8] - q[(k + 2) % 8] * q[k + 1]
           return { q, x, y, area: Math.abs(a) / 2, s, near: (d + w / 2) / len }

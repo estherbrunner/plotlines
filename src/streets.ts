@@ -12,6 +12,10 @@ export const VERGE = 1.5
 export const WIDENINGS = 3, LANE = 1.5
 /** usual distance between two junctions, and from one main street to the next */
 const STEP = 104, MAIN_EVERY = 5
+/** main streets lead around the centre at these distances, in metres */
+const RINGS = [950, 2000]
+/** how far a dead end may be from the street it is linked to, in metres */
+const LINK = 220
 /** how far a street may cut into the ground or stand above it, in metres */
 const CUT = 4
 /** longest bridge of a main street, in metres */
@@ -29,6 +33,7 @@ export interface Street {
   /** metres over water, 0 for an ordinary street */
   span: number
 }
+interface Hit { s: number; k: number; x: number; y: number }
 export interface Network {
   x: number[]; y: number[]; z: number[]; streets: Street[]
   /** where the city was founded, and the junctions where the roads to its neighbours leave its region: north, east, south, west */
@@ -97,6 +102,39 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
       if (e < d) { d = e; k = i / 2; qx = ax; qy = ay }
     }
     return { d, k, x: qx, y: qy }
+  }
+
+  /** a main road along a line, with junctions, up to `goal`; from junction `start`, or from the edge of the region. Returns the heights of its junctions, or null if it would be too steep. */
+  const road = (inner: [number, number][], start: number, goal: number, trunk: boolean): number[] | null => {
+    // junctions about every STEP metres, and on both banks of any water
+    const stops = [0], bridge = new Set<number>()
+    let since = 0, shore = -1
+    for (let k = 1; k < inner.length; k++) {
+      since += Math.hypot(inner[k][0] - inner[k - 1][0], inner[k][1] - inner[k - 1][1])
+      const w = wet(...inner[k]), was = wet(...inner[k - 1])
+      if (w && !was && shore < 0 && k > 1) { shore = k - 1; if (stops[stops.length - 1] !== shore) { if (since < 45 && stops.length > 1 && !bridge.has(stops.length - 1)) stops.pop(); stops.push(shore) } }
+      if (shore >= 0) { if (!w && !wet(...inner[Math.min(inner.length - 1, k + 2)])) { bridge.add(stops.length); stops.push(k); shore = -1; since = 0 } continue }
+      if (since >= STEP && inner.length - k > 5) { stops.push(k); since = 0 }
+    }
+    if (stops[stops.length - 1] !== inner.length - 1) stops.push(inner.length - 1)
+    const s = [0]; for (let k = 1; k < inner.length; k++) s.push(s[k - 1] + Math.hypot(inner[k][0] - inner[k - 1][0], inner[k][1] - inner[k - 1][1]))
+    const total = s[s.length - 1], G = INCLINE * .97
+    if (start >= 0 && Math.abs(z[start] - z[goal]) > G * total) return null
+    const hs = stops.map(k => { const g = z[goal], c = G * (total - s[k]), h = clamp(mix(bed, ...inner[k]), g - c, g + c); return start < 0 ? h : clamp(h, z[start] - G * s[k], z[start] + G * s[k]) }); hs[hs.length - 1] = z[goal]
+    const level = steady(stops.map(k => s[k]), hs)
+    if (start >= 0 && stops.some((k, q) => !bridge.has(q) && !bridge.has(q + 1) && Math.abs(level[q] - mix(bed, ...inner[k])) > CUT)) return null
+    let prev = start
+    stops.forEach((k, q) => {
+      const n = q === stops.length - 1 ? goal : !q && start >= 0 ? start : junction(inner[k][0], inner[k][1], level[q])
+      if (q) {
+        const path = inner.slice(stops[q - 1], k + 1)
+        let span = 0
+        if (bridge.has(q)) for (let i = 1; i < path.length; i++) if (wet(...path[i]) || wet(...path[i - 1])) span += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1])
+        lay(prev, n, path.flat(), true, trunk, bridge.has(q) ? Math.max(20, span) : 0)
+      } else if (trunk) exits.push(n)
+      prev = n
+    })
+    return level
   }
 
   // ---------- where the city starts, and the roads to its neighbours ----------
@@ -171,39 +209,83 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
       }
       while (inner.length > 2 && Math.hypot(inner[inner.length - 1][0] - x[goal], inner[inner.length - 1][1] - y[goal]) < 20) inner.pop()
       inner.push([x[goal], y[goal]])
-      // junctions about every STEP metres, and on both banks of any water
-      const stops = [0], bridge = new Set<number>()
-      let since = 0, shore = -1
-      for (let k = 1; k < inner.length; k++) {
-        since += Math.hypot(inner[k][0] - inner[k - 1][0], inner[k][1] - inner[k - 1][1])
-        const w = wet(...inner[k]), was = wet(...inner[k - 1])
-        if (w && !was && shore < 0 && k > 1) { shore = k - 1; if (stops[stops.length - 1] !== shore) { if (since < 45 && stops.length > 1 && !bridge.has(stops.length - 1)) stops.pop(); stops.push(shore) } }
-        if (shore >= 0) { if (!w && !wet(...inner[Math.min(inner.length - 1, k + 2)])) { bridge.add(stops.length); stops.push(k); shore = -1; since = 0 } continue }
-        if (since >= STEP && inner.length - k > 5) { stops.push(k); since = 0 }
-      }
-      if (stops[stops.length - 1] !== inner.length - 1) stops.push(inner.length - 1)
-      const s = [0]; for (let k = 1; k < inner.length; k++) s.push(s[k - 1] + Math.hypot(inner[k][0] - inner[k - 1][0], inner[k][1] - inner[k - 1][1]))
-      const total = s[s.length - 1], hs = stops.map(k => { const g = z[goal], c = INCLINE * .97 * (total - s[k]); return clamp(mix(bed, ...inner[k]), g - c, g + c) }); hs[hs.length - 1] = z[goal]
-      const level = steady(stops.map(k => s[k]), hs)
-      let prev = -1
-      stops.forEach((k, q) => {
-        const n = q === stops.length - 1 ? goal : junction(inner[k][0], inner[k][1], level[q])
-        if (q) {
-          const path = inner.slice(stops[q - 1], k + 1)
-          let span = 0
-          if (bridge.has(q)) for (let i = 1; i < path.length; i++) if (wet(...path[i]) || wet(...path[i - 1])) span += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1])
-          lay(prev, n, path.flat(), true, true, bridge.has(q) ? Math.max(20, span) : 0)
-        } else exits.push(n)
-        prev = n
-      })
+      const level = road(inner, -1, goal, true)
       // on beyond the region, at the same easy incline
       if (outer.length > 1) {
         const far = outer.filter((_, k) => k % 4 === (outer.length - 1) % 4), d = [0]
         for (let k = 1; k < far.length; k++) d.push(d[k - 1] + Math.hypot(far[k][0] - far[k - 1][0], far[k][1] - far[k - 1][1]))
-        const end = d[d.length - 1], e = level[0], lv = steady(d, far.map((p, k) => clamp(raw(...p), e - INCLINE * (end - d[k]), e + INCLINE * (end - d[k]))))
+        const end = d[d.length - 1], e = level![0], lv = steady(d, far.map((p, k) => clamp(raw(...p), e - INCLINE * (end - d[k]), e + INCLINE * (end - d[k]))))
         roads.push(far.flatMap((p, k) => [p[0], p[1], lv[k]]))
       }
     }
+  }
+
+  // ---------- main streets around the centre, from one of those roads to the next ----------
+  for (const R of RINGS) {
+    const Q = 30, half = Math.ceil(R * 1.5 / Q), n = half * 2 + 1, px = (c: number) => cx + (c % n - half) * Q, py = (c: number) => cy + ((c / n | 0) - half) * Q
+    // where it meets the roads out of town: the junction nearest to that distance
+    const reach = new Map<number, number>()
+    for (const first of exits) {
+      let c = first, best = -1, off = R * .25
+      const seen = new Set<number>()
+      while (c !== centre && !seen.has(c)) {
+        seen.add(c)
+        const d = Math.abs(Math.hypot(x[c] - cx, y[c] - cy) - R)
+        if (d < off && at[c].length < 4 && !at[c].some(s => streets[s].span)) { off = d; best = c }
+        const next = at[c].map(s => streets[s]).find(s => s.a === c)
+        if (!next) break
+        c = next.b
+      }
+      if (best >= 0) reach.set(best, Math.atan2(y[best] - cy, x[best] - cx))
+    }
+    const stops = [...reach].sort((a, b) => a[1] - b[1])
+    if (stops.length < 2) continue
+    const h = new Float32Array(n * n), slow = new Float32Array(n * n), water = new Uint8Array(n * n)
+    for (let c = 0; c < n * n; c++) {
+      const a = px(c), b = py(c), d = Math.hypot(a - cx, b - cy) / R - 1
+      h[c] = mix(bed, a, b); water[c] = +wet(a, b)
+      const [gx, gy] = rise(a, b)
+      slow[c] = a < 60 || b < 60 || a > size - 60 || b > size - 60 || tidal(a, b) ? 1e6 : 1 + 25 * d * d + 6 * Math.hypot(gx, gy) + (water[c] ? 9 : 0)
+      for (const s of around(a, b, cells)) if (nearest(s, a, b).d < 90) { slow[c] += 6; break }
+    }
+    const ways = [[1, 0], [0, 1], [1, 1], [1, -1], [2, 1], [1, 2], [2, -1], [1, -2]].flatMap(([i, j]) => [[i, j], [-i, -j]]), spot = (k: number) => clamp(Math.round((y[k] - cy) / Q) + half, 0, n - 1) * n + clamp(Math.round((x[k] - cx) / Q) + half, 0, n - 1)
+    stops.forEach(([from, a0], q) => {
+      const [to, a1] = stops[(q + 1) % stops.length], turnBy = (a1 - a0 + 2 * Math.PI) % (2 * Math.PI)
+      // where the sea or a mountain leaves no way around, the ring stays open
+      if (turnBy < .5 || turnBy > 4 || at[from].length > 3 || at[to].length > 3) return
+      const cost = new Float64Array(n * n).fill(1e18), back = new Int32Array(n * n).fill(-1), heap = new Heap(), first = spot(from), last = spot(to)
+      cost[first] = 0; heap.push(0, first)
+      while (heap.size) {
+        const [d, c] = heap.pop()
+        if (c === last) break
+        if (d > cost[c]) continue
+        for (const [di, dj] of ways) {
+          const i = c % n + di, j = (c / n | 0) + dj
+          if (i < 0 || j < 0 || i >= n || j >= n) continue
+          const k = j * n + i
+          // only through the sector between the two roads
+          if (k !== last) { const u = (Math.atan2(py(k) - cy, px(k) - cx) - a0 + 2 * Math.PI) % (2 * Math.PI); if (u > turnBy + .15 && u < 2 * Math.PI - .15) continue }
+          const len = Math.hypot(di, dj) * Q, g = Math.abs(h[k] - h[c]) / len, w = d + len * (slow[k] + (g / .05) ** 2 + Math.max(0, g - INCLINE) * 150)
+          if (w < cost[k]) { cost[k] = w; back[k] = c; heap.push(w, k) }
+        }
+      }
+      if (cost[last] > 1e6) return
+      let line: [number, number][] = []
+      for (let c = last; c >= 0; c = back[c]) line.unshift([px(c), py(c)])
+      line[0] = [x[from], y[from]]; line[line.length - 1] = [x[to], y[to]]
+      for (let k = 0; k < 6; k++) line = line.map((p, i) => i && i < line.length - 1 ? [(line[i - 1][0] + p[0] * 2 + line[i + 1][0]) / 4, (line[i - 1][1] + p[1] * 2 + line[i + 1][1]) / 4] : p)
+      line = fine(line, 12)
+      if (line.length > 2 && Math.hypot(line[line.length - 2][0] - x[to], line[line.length - 2][1] - y[to]) < 6) line.splice(line.length - 2, 1)
+      // it may touch other streets at its two ends only, and cross no water wider than a bridge
+      let over = 0
+      for (let k = 1; k < line.length; k++) {
+        const a = line[k - 1], b = line[k]
+        over = wet(...b) ? over + 12 : 0
+        if (over > SPAN || tidal(...b)) return
+        if (k > 1 && k < line.length - 1) for (const s of around(...b, cells)) if (meets(...a, ...b, streets[s].path)) return
+      }
+      road(line, from, to, false)
+    })
   }
 
   // ---------- which way streets run ----------
@@ -244,7 +326,7 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
     const apart = (n: number, angle: number, skip = -1) => at[n].every(s => s === skip || Math.abs(bend(leaves(streets[s], n), angle)) > .85)
     if (Math.abs(bend(h, heading)) > .9 || !apart(from, h)) return -1
     const path = [px, py], own = new Set(at[from])
-    let hit: { s: number; k: number; x: number; y: number } | null = null
+    let hit: Hit | null = null
     while (len < reach) {
       const want = turn(px + D / 2 * Math.cos(h), py + D / 2 * Math.sin(h), h)
       h += clamp(bend(want, h), -.17, .17)
@@ -290,6 +372,11 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
     const inward = Math.atan2(path[M * 2 - 1] - gy, path[M * 2 - 2] - gx), out0 = Math.atan2(path[3] - path[1], path[2] - path[0])
     if (!apart(from, out0) || end >= 0 && (!apart(end, inward) || at[end].some(s => streets[s].a === from || streets[s].b === from))) return -1
     if (hit && end < 0) { const p = streets[hit.s].path, a = Math.atan2(p[hit.k * 2 + 3] - p[hit.k * 2 + 1], p[hit.k * 2 + 2] - p[hit.k * 2]); if (Math.abs(bend(a, inward)) < .85 || Math.abs(bend(a + Math.PI, inward)) < .85) return -1 }
+    return build(from, path, end, hit, major, span, h)
+  }
+  /** lays a street along a path that leads to junction `end`, to the point `hit` of another street, or to a new junction, if the land and the streets nearby allow it */
+  const build = (from: number, path: number[], end: number, hit: Hit | null, major: boolean, span: number, h: number, gap = 52): number => {
+    const M = path.length / 2 - 1, gx = path[M * 2], gy = path[M * 2 + 1], L = length(path), own = new Set(at[from])
     // the incline: steady from end to end, within the limit, and never far from the ground
     const za = z[from], reachable = INCLINE * L * .98
     let zb: number
@@ -310,7 +397,7 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
     const others = new Set(end >= 0 ? at[end] : hit ? [hit.s] : [])
     for (let k = 1; k <= M; k++) for (const s of around(path[k * 2], path[k * 2 + 1], cells)) {
       const mine = own.has(s), theirs = others.has(s)
-      if (!mine && !theirs) { if (k < M && nearest(s, path[k * 2], path[k * 2 + 1]).d < 52 && !(near(streets[s], from) && k < 4) || meets(path[k * 2 - 2], path[k * 2 - 1], path[k * 2], path[k * 2 + 1], streets[s].path)) return -1 }
+      if (!mine && !theirs) { if (k < M && nearest(s, path[k * 2], path[k * 2 + 1]).d < gap && !(near(streets[s], from) && k < 4) || meets(path[k * 2 - 2], path[k * 2 - 1], path[k * 2], path[k * 2 + 1], streets[s].path)) return -1 }
       else if ((mine && k > 1 || theirs && k < M) && !(mine && theirs) && meets(path[k * 2 - 2], path[k * 2 - 1], path[k * 2], path[k * 2 + 1], streets[s].path)) return -1
     }
     const to = end >= 0 ? end : hit ? split(hit.s, hit.k, hit.x, hit.y) : junction(gx, gy, zb)
@@ -341,6 +428,25 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
       const s = streets[at[m][at[m].length - 1]], on = got < -1 ? leaves(streets[at[m][0]], m) : leaves(s, m) + Math.PI
       queue(m, on)
       for (const d of [-1, 1]) if (r.next() < chance) queue(m, on + d * Math.PI / 2)
+    }
+  }
+
+  // Dead ends go on to a street nearby where the land allows it. What is left are streets that end at a slope, at water or at the edge.
+  for (let round = 0; round < 2; round++) for (let n = 0; n < x.length; n++) if (at[n].length === 1 && !exits.includes(n)) {
+    const back = leaves(streets[at[n][0]], n), on = back + Math.PI, ways: { d: number; end: number; hit: Hit | null; gx: number; gy: number }[] = []
+    const add = (gx: number, gy: number, end: number, hit: Hit | null) => { const d = Math.hypot(gx - x[n], gy - y[n]), off = Math.abs(bend(Math.atan2(gy - y[n], gx - x[n]), on)); if (d > 26 && d < LINK && off < 2) ways.push({ d: d * (1 + .3 * off), end, hit, gx, gy }) }
+    for (const k of around(x[n], y[n], junctions, 4)) if (k !== n && at[k].length < 4) add(x[k], y[k], k, null)
+    for (const s of around(x[n], y[n], cells, 4)) if (!at[n].includes(s) && !streets[s].span) { const q = nearest(s, x[n], y[n]), o = streets[s]; if (Math.hypot(q.x - x[o.a], q.y - y[o.a]) > 30 && Math.hypot(q.x - x[o.b], q.y - y[o.b]) > 30) add(q.x, q.y, -1, { s, k: q.k, x: q.x, y: q.y }) }
+    ways.sort((a, b) => a.d - b.d)
+    search: for (const w of ways) for (const bow of [0, .12, -.12, .25, -.25]) {
+      const dx = w.gx - x[n], dy = w.gy - y[n], M = Math.max(2, Math.round(Math.hypot(dx, dy) / 11.5)), path: number[] = []
+      for (let k = 0; k <= M; k++) { const t = k / M, b = bow * 4 * t * (1 - t); path.push(x[n] + dx * t - dy * b, y[n] + dy * t + dx * b) }
+      path[M * 2] = w.gx; path[M * 2 + 1] = w.gy
+      const out = Math.atan2(path[3] - path[1], path[2] - path[0]), inward = Math.atan2(path[M * 2 - 1] - w.gy, path[M * 2 - 2] - w.gx)
+      if (Math.abs(bend(out, back)) < 1) continue
+      if (w.end >= 0 && at[w.end].some(s => Math.abs(bend(leaves(streets[s], w.end), inward)) < .85 || streets[s].a === n || streets[s].b === n)) continue
+      if (w.hit) { const p = streets[w.hit.s].path, k = w.hit.k * 2, a = Math.atan2(p[k + 3] - p[k + 1], p[k + 2] - p[k]); if (Math.abs(bend(a, inward)) < .85 || Math.abs(bend(a + Math.PI, inward)) < .85) continue }
+      if (build(n, path, w.end, w.hit, false, 0, out, 34) !== -1) break search
     }
   }
 
