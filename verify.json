@@ -42,21 +42,21 @@
    },
    "mountains": {
     "name": "mountains",
-    "print": "ae99fbff",
+    "print": "9c400010",
     "errors": [],
     "figures": {
-     "pop": 23298,
-     "unemployment": 0.00023884,
-     "vacancy": 0.0263,
-     "rent": 17.506,
-     "wage": 5374.8,
-     "land": 359.62,
-     "wellbeing": 0.32325,
-     "commute": 7.2776,
-     "cityCash": 5737000,
-     "facilities": 24.25,
-     "deepestFall": 0.075,
-     "worstUnemployment": 0.008
+     "pop": 24824,
+     "unemployment": 0.00024954,
+     "vacancy": 0.016715,
+     "rent": 19.25,
+     "wage": 5816.2,
+     "land": 328.32,
+     "wellbeing": 0.4268,
+     "commute": 6.8579,
+     "cityCash": 6900800,
+     "facilities": 22,
+     "deepestFall": 0.063,
+     "worstUnemployment": 0.006
     }
    },
    "coast": {
@@ -123,21 +123,21 @@
    },
    "mountains": {
     "name": "mountains",
-    "print": "b5fc2fd5",
+    "print": "1191c684",
     "errors": [],
     "figures": {
-     "pop": 78894,
-     "unemployment": 0.00061637,
-     "vacancy": 0.038174,
-     "rent": 24.766,
-     "wage": 6819.9,
-     "land": 1571.8,
-     "wellbeing": 0.46281,
-     "commute": 8.3023,
-     "cityCash": 27269000,
-     "facilities": 68.05,
-     "deepestFall": 0.075,
-     "worstUnemployment": 0.047
+     "pop": 94167,
+     "unemployment": 0.0079015,
+     "vacancy": 0.048868,
+     "rent": 27.293,
+     "wage": 6290.8,
+     "land": 1868.3,
+     "wellbeing": 0.45986,
+     "commute": 8.663,
+     "cityCash": 157940000,
+     "facilities": 84.6,
+     "deepestFall": 0.063,
+     "worstUnemployment": 0.073
     }
    },
    "coast": {

@@ -19,7 +19,11 @@ const LINK = 220
 /** how far a street may cut into the ground or stand above it, in metres */
 const CUT = 4
 /** what a metre of tunnel to a neighbouring city counts, in metres of easy road */
-const TUNNEL = 12
+const TUNNEL = 4
+/** a road to a neighbour that would lie deeper than this in the ground already within the region goes into a tunnel there */
+const DEEP = 12
+/** two roads out of town that come this near each other are one until they part */
+const BESIDE = 60
 /** longest bridge of a main street, in metres */
 const SPAN = 360
 /** what planners reckon for a bridge, in metres of ordinary street: its two ends, and every metre of water */
@@ -217,7 +221,7 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
         if (w < cost[k] && (!beyond(px(c), py(c)) && !beyond(px(k), py(k)) || (w += fords(px(c), py(c), px(k), py(k))) < cost[k])) { cost[k] = w; back[k] = c; heap.push(w, k) }
       }
     }
-    /** Through steep land beyond the region: from the edge of the region to the given edge of the world, rather longer than steeper, with hairpin bends. The search knows which way it is heading, so that a bend costs something. With `bore` it may end at the foot of a steep slope, where a tunnel leads on to the neighbour. From its far end inwards; null if there is no way. */
+    /** Through steep land beyond the region: from the edge of the region to the given edge of the world, rather longer than steeper, with hairpin bends. The search knows which way it is heading, so that a bend costs something. With `bore` it ends at the foot of a steep slope, where a tunnel leads on to the neighbour. From its far end inwards; null if there is no way. */
     const pass = (from: [number, number], goal: number, bore: boolean): [number, number][] | null => {
       const D = ways.map(([i, j]) => [i, j, Math.atan2(j, i)]).sort((a, b) => a[2] - b[2]), K = D.length, bounds = [from[1], size - from[0], size - from[1], from[0]], side = bounds.indexOf(Math.min(...bounds))
       const cost = new Float64Array(n * n * K).fill(1e18), back = new Int32Array(n * n * K).fill(-1), heap = new Heap()
@@ -231,7 +235,7 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
         if (d > cost[v]) continue
         const c = v / K | 0, a = v % K, i = c % n, j = c / n | 0
         if ([!j, i === n - 1, j === n - 1, !i][goal]) {
-          if (water[c]) continue
+          if (bore || water[c]) continue
           return trace(v)
         }
         if (bore && c !== start) {
@@ -239,7 +243,8 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
           const e = Math.hypot(D[a][0], D[a][1]), dx = D[a][0] / e, dy = D[a][1] / e, x0 = px(c), y0 = py(c), cover = (m: number) => raw(x0 + dx * m, y0 + dy * m) - h[c]
           if (dx * ox1 + dy * oy1 > .5 && cover(50) > 10 && cover(100) > 25 && cover(200) > 45 && [300, 450, 600, 800].every(m => cover(m) > 45)) {
             const w = d + TUNNEL * [y0 + B, size + B - x0, size + B - y0, x0 + B][goal]
-            if (w < least) { least = w; mouth = v }
+            // at the edge of the world nobody knows what comes next
+            if (Math.min(x0, y0, size - x0, size - y0) > 900 - B && w < least) { least = w; mouth = v }
           }
         }
         for (let t = -4; t <= 4; t++) {
@@ -248,7 +253,9 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
           const k = q * n + p
           if (lake[k] || !beyond(px(k), py(k))) continue
           const len = Math.hypot(di, dj) * Q, g = Math.abs(h[k] - h[c]) / len, u = k * K + b
-          let w = d + len * (slow[k] + (g / .05) ** 2 + Math.max(0, g - INCLINE * .9) * 1500 + (water[k] || water[c] ? 9 : 0)) + 6 * t * t
+          // the land on the other sides belongs to the ways to other neighbours
+          const ax = px(k) - mid, ay = py(k) - mid, astray = ax * ox1 + ay * oy1 < Math.abs(ax * oy1 + ay * ox1) ? 2 : 0
+          let w = d + len * (slow[k] + astray + (g / .05) ** 2 + Math.max(0, g - INCLINE * .9) * 1500 + (water[k] || water[c] ? 9 : 0)) + 6 * t * t
           if (w < cost[u] && (w += fords(px(c), py(c), px(k), py(k))) < cost[u]) { cost[u] = w; back[u] = v; heap.push(w, u) }
         }
       }
@@ -269,6 +276,17 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
       for (let k = 0; k < 4; k++) line = line.map((p, i) => i && i < line.length - 1 ? [(line[i - 1][0] + p[0] * 2 + line[i + 1][0]) / 4, (line[i - 1][1] + p[1] * 2 + line[i + 1][1]) / 4] : p)
       return fine(line, 12)
     })
+    /** the point of a road, from the edge inwards, where it had better come out of a tunnel; 0 if it can do without */
+    const foot = (line: [number, number][], end: number) => {
+      const N = line.length, left = new Array<number>(N).fill(0), own = line.map(p => raw(...p))
+      for (let k = N - 2; k >= 0; k--) left[k] = left[k + 1] + Math.hypot(line[k][0] - line[k + 1][0], line[k][1] - line[k + 1][1])
+      // how far the ground lies above the road, or below it, if it starts at point k
+      const over = (k: number) => { const lv = steady(left.slice(k).map(d => left[k] - d), own.slice(k).map((g, q) => { const c = INCLINE * .97 * left[k + q]; return clamp(g, end - c, end + c) })); return lv.map((h, q) => own[k + q] - h) }
+      // only if it is in the mountain, or high above the ground, when it leaves the region
+      if (over(0).slice(0, 20).every(d => Math.abs(d) < DEEP)) return 0
+      for (let k = 5; left[k] > 500; k += 2) if (own[k - 5] - own[k] > 5 && over(k).every(d => Math.abs(d) < DEEP / 2)) return k
+      return 0
+    }
     for (const [goalSide, line] of sides.entries()) if (line.length) {
       // from the edge of the world towards the middle, until it meets the city or a road that is there already
       const inside = (p: [number, number]) => p[0] >= 0 && p[1] >= 0 && p[0] <= size && p[1] <= size
@@ -287,10 +305,14 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
       }
       while (inner.length > 2 && Math.hypot(inner[inner.length - 1][0] - x[goal], inner[inner.length - 1][1] - y[goal]) < 20) inner.pop()
       inner.push([x[goal], y[goal]])
+      // where the last stretch would lie deep in a mountain, the road goes into a tunnel at its foot
+      const bored = foot(inner, z[goal])
+      if (bored) inner.splice(0, bored)
       const level = road(inner, -1, goal, true)
+      if (bored) { roads.push([inner[0][0], inner[0][1], level![0], inner[1][0], inner[1][1], level![0]]); continue }
       // on beyond the region, at the same easy incline
       if (outer.length > 1) {
-        const e = level![0], graded = (far: [number, number][]) => {
+        const graded = (far: [number, number][], e = level![0]) => {
           const d = [0]
           for (let k = 1; k < far.length; k++) d.push(d[k - 1] + Math.hypot(far[k][0] - far[k - 1][0], far[k][1] - far[k - 1][1]))
           const end = d[d.length - 1], ground = far.map(p => raw(...p)), lv = steady(d, ground.map((g, k) => clamp(g, e - INCLINE * (end - d[k]), e + INCLINE * (end - d[k]))))
@@ -300,13 +322,29 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
           return { line: far.flatMap((p, k) => [p[0], p[1], lv[k]]), dug }
         }
         let best = graded(outer)
-        for (const [bore, most] of [[false, 500], [true, 2500]] as const) if (best.dug > most) {
+        // a way through the valleys that leaves on another side than the neighbour lies would mislead: rather a tunnel straight to them
+        const [ex, ey] = outer[outer.length - 1], exit = [ey, size - ex, size - ey, ex], astray = exit[goalSide] > 60 && best.dug <= 500
+        for (const [bore, most] of [[false, 500], [true, astray ? -1 : 2500]] as const) if (best.dug > most) {
           let turn = pass(outer[outer.length - 1], goalSide, bore)
           if (turn) {
             for (let k = 0; k < 2; k++) turn = turn.map((p, i) => i && i < turn!.length - 1 ? [(turn![i - 1][0] + p[0] * 2 + turn![i + 1][0]) / 4, (turn![i - 1][1] + p[1] * 2 + turn![i + 1][1]) / 4] : p)
             const other = graded(fine(turn, 12))
-            if (other.dug < best.dug) best = other
+            if (other.dug < best.dug || bore && other.dug < 100) best = other
           }
+        }
+        // together with an earlier road as long as they go the same way
+        const [nx, ny] = outer[outer.length - 1]
+        for (const o of roads) if (o.length > 6 && Math.hypot(o[o.length - 3] - nx, o[o.length - 2] - ny) < 30) {
+          const L = best.line, N = L.length / 3, M = o.length / 3
+          let k = 0, at = -1
+          for (; k < N && at < 0; k++) { let d = BESIDE; for (let q = 0; q < M; q++) { const w = Math.hypot(o[q * 3] - L[k * 3], o[q * 3 + 1] - L[k * 3 + 1]); if (w < d) { d = w; at = q } } }
+          // they part at an acute angle
+          if (at < 0 || k < 10) continue
+          at = Math.min(M - 1, at + 8)
+          const free: [number, number][] = Array.from({ length: k }, (_, q) => [L[q * 3], L[q * 3 + 1]])
+          free.push([o[at * 3], o[at * 3 + 1]])
+          best = graded(fine(free, 12), o[at * 3 + 2])
+          break
         }
         roads.push(best.line)
       }

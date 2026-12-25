@@ -277,8 +277,9 @@ export class CityScene {
     for (const k of blocks) { for (let t = l.trees.start[k]; t < l.trees.start[k + 1]; t++) { const x = l.trees.data[t * 4], z = l.trees.data[t * 4 + 2]; if (this.byNode[t] < 0 && spots.get(key(at(x), at(z)))?.some(([a, b]) => Math.hypot(a - x, b - z) < free)) this.state[t] = 0 } this.stale.add(k) }
     for (const line of lines) {
       const way: number[] = [], ways: number[] = [], deck: number[] = [], decks: number[] = []
-      this.ribbon(line.map(([x, y, z]) => [x, Math.max(y, this.surface(x, z) + DECK), z]), HALF[1], way, ways)
-      line.forEach(([x, y, z], k) => { if (k && (y < this.surface(x, z) + DECK || line[k - 1][1] < this.surface(line[k - 1][0], line[k - 1][2]) + DECK)) this.beam([line[k - 1], line[k]].map(([a, b, c]) => [a, Math.max(b, this.surface(a, c) + DECK), c]), HALF[1], deck, decks) })
+      // two points only: the mouth of a tunnel within the region
+      if (line.length > 2) this.ribbon(line.map(([x, y, z]) => [x, Math.max(y, this.surface(x, z) + DECK), z]), HALF[1], way, ways)
+      line.forEach(([x, y, z], k) => { if (k && line.length > 2 && (y < this.surface(x, z) + DECK || line[k - 1][1] < this.surface(line[k - 1][0], line[k - 1][2]) + DECK)) this.beam([line[k - 1], line[k]].map(([a, b, c]) => [a, Math.max(b, this.surface(a, c) + DECK), c]), HALF[1], deck, decks) })
       // a road that ends within the world goes on in a tunnel
       const [[x, y, z], [x1, , z1]] = line, long = Math.hypot(x - x1, z - z1)
       if (Math.max(Math.abs(x), Math.abs(z)) < WORLD / 2 - 150) this.portal(x, y - 1, z, (x - x1) / long, (z - z1) / long, 16, deck, decks)
