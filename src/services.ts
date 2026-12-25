@@ -202,6 +202,7 @@ export class Services {
       this.without[n] = c ? Math.min(99, this.without[n] + 1) : 0
     }
     this.sim.air.step(); this.surroundings()
+    this.span()
     if (month >= 24 && month % 3 === 0) {
       this.trim()
       if (sim.o.ageing) this.renewals()
@@ -614,16 +615,20 @@ export class Services {
   spans: { crossing: number; opens: number }[] = []
   spanPrice(c: number) { const x = this.sim.map.crossings[c]; return x.span * (x.tunnel ? TUNNEL_COST : BRIDGE_COST * (x.major ? 1 : .6) * (1 + x.span / 500)) * this.sim.publicPrice }
   spansOf(tunnel: boolean) { const { map: m, traffic: t } = this.sim; return m.crossings.reduce((s, x) => s + +(x.tunnel === tunnel && t.built[x.links[0]] > 0 && this.sim.open[m.ltile[x.links[0]]] > 0), 0) }
-  /** the bridge or tunnel that saves people most time for its price, or opens the most land */
-  cross() {
+  /** opens bridges and tunnels in the month they are finished */
+  span() {
     const { sim } = this, { map: m, traffic: t, month } = sim
-    for (const w of this.spans) if (w.opens === month) {
+    for (const w of this.spans) if (w.opens <= month) {
       const x = m.crossings[w.crossing]
       // the far side starts out with the rents of this one
       sim.openStreet(x.links[0]); for (let d = 0; d < m.nodes; d++) t.route(d)
       this.log.push({ month, text: `${x.tunnel ? 'Tunnel' : 'Bridge'} opened` })
     }
     this.spans = this.spans.filter(w => w.opens > month)
+  }
+  /** the bridge or tunnel that saves people most time for its price, or opens the most land */
+  cross() {
+    const { sim } = this, { map: m, traffic: t, month } = sim
     if (this.saves(CROSSING) || !m.crossings.length || month < 24 || month % 3 || month < this.retry[CROSSING] || this.spans.length || this.proposals.some(p => p.kind === CROSSING)) return
     const has = (n: number) => sim.nodeOpen[n] > 0, all = m.crossings.map((x, c) => ({ x, c, saved: 0, land: 0 })).filter(({ x }) => !t.built[x.links[0]] && x.ends.some(has) && sim.open[m.ltile[x.links[0]]])
     const open = all.filter(o => o.x.ends.every(has))

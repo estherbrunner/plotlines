@@ -354,14 +354,17 @@ export class CityScene {
   }
   /** sides and underside of a bridge, with piers */
   beam(line: number[][], half: number, deck: number[], decks: number[]) {
+    let last = 0
     line.forEach(([x, top, z], k) => {
       const a = line[Math.max(0, k - 1)], b = line[Math.min(line.length - 1, k + 1)], l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, ux = (b[0] - a[0]) / l, uz = (b[2] - a[2]) / l, px = -uz * half, pz = ux * half
       const o = deck.length / 3, y = top + .2, floor = this.land.heightAt(x, z)
       deck.push(x - px, y, z - pz, x - px, y - 1.8, z - pz, x + px, y, z + pz, x + px, y - 1.8, z + pz)
-      if (k) decks.push(o - 4, o, o - 3, o - 3, o, o + 1, o - 2, o - 1, o + 2, o + 2, o - 1, o + 3, o - 3, o + 1, o - 1, o - 1, o + 1, o + 3)
+      // the corners of a pier may lie between those of this point and the last
+      const b0 = last; last = o
+      if (k) decks.push(b0, o, b0 + 1, b0 + 1, o, o + 1, b0 + 2, b0 + 3, o + 2, o + 2, b0 + 3, o + 3, b0 + 1, o + 1, b0 + 3, b0 + 3, o + 1, o + 3)
       if (k % 2 && y - 1.8 > floor + 1) {
         const c = deck.length / 3
-        for (const [p, q] of [[-.7, -1], [.7, -1], [.7, 1], [-.7, 1]]) deck.push(x + px * p + ux * 1.2 * q, y - 1.5, z + pz * p + uz * 1.2 * q, x + px * p + ux * 1.2 * q, floor - 1, z + pz * p + uz * 1.2 * q)
+        for (const [p, q] of [[-.7, -1], [.7, -1], [.7, 1], [-.7, 1]]) deck.push(x + px * p + ux * 1.2 * q, y - 1.9, z + pz * p + uz * 1.2 * q, x + px * p + ux * 1.2 * q, floor - 1, z + pz * p + uz * 1.2 * q)
         for (let q = 0; q < 4; q++) { const i = c + q * 2, j = c + (q + 1) % 4 * 2; decks.push(i, j, i + 1, i + 1, j, j + 1) }
       }
     })

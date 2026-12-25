@@ -627,7 +627,6 @@ const daily = () => {
   const was = document.activeElement?.id
   $('day-projects').innerHTML = (failed.length ? `<p class="short" role="alert">No longer possible: ${failed.join(', ')}. Everything else is approved.</p>` : '') + (city.proposals.length ? [...city.proposals].sort((a, b) => +b.urgent - +a.urgent).map(p => `<fieldset><legend>${LETTER[p.kind]} · ${TOPIC[p.kind]}${p.urgent ? ' <em>urgent</em>' : ''}</legend><p>${why(p)}${instead(p)}</p>${p.sites.map((s, i) => option(p, s, i)).join('')}${line(p, 'later', p.kind === BUS ? 'Not for five years' : 'Not for two years', plan.get(p.id)?.choice === 'later')}${line(p, 'open', 'Leave it for the next budget', !plan.has(p.id))}</fieldset>`).join('') : '<p>The departments propose nothing new this year.</p>')
   if (was?.startsWith('c-')) $(was)?.focus({ preventScroll: true })
-  $('day-departments').innerHTML = [...DEPARTMENTS, 'Whole city'].map((name, d) => { const k = d < DEPARTMENTS.length ? d : -1; return `<tr><th scope="row">${name}</th>${[[INCOME], COSTS, [RENEWALS, BUILDING]].map(g => { const x = Math.abs(over(g, k)); return `<td>${x < 5000 ? '–' : small(x)}</td>` }).join('')}</tr>` }).join('')
   $<HTMLButtonElement>('day-accept').disabled = false
   sum()
 }
@@ -704,24 +703,24 @@ $('kind').innerHTML = '<option value="-1">Weakest of all nine</option>' + KINDS.
 $('kind').onchange = () => { setLayer('services') }
 
 // ---------- city purse and land ----------
-/** the department whose books are open; -1: the whole city */
-let desk = -1
-/** the books by department, and what one of them, or the whole city, takes in and spends */
-const books = () => {
-  const m = city?.accounts, N = ITEMS.length
+/** the department whose line is open; -1: the whole city, -2: none */
+let desk = -2
+const GROUPS = [[INCOME], [STAFF, RUNNING, REPAIRS, SUPPORT, REPAID], [RENEWALS, BUILDING]]
+/** What came in and went out by department, on average, for so many months. A line opens in place, with what it is made of in the same columns. */
+const ledger = (id: string, months: number) => {
+  const m = city?.accounts, N = ITEMS.length, x = mine?.rows.at(-1)
   if (!m) return
-  const sum = (d: number, items: number[]) => { let s = 0; for (let k = 0; k < DEPARTMENTS.length; k++) if (d < 0 || d === k) for (const i of items) s += m[k * N + i]; return s }
-  const row = (d: number, name: string) => `<tr${d === desk ? ' class="on"' : ''}><th scope="row"><button data-desk="${d}" aria-pressed="${d === desk}">${name}</button></th>${[[INCOME], [STAFF, RUNNING, REPAIRS, SUPPORT, REPAID], [RENEWALS, BUILDING]].map(g => { const x = Math.abs(sum(d, g)); return `<td>${x < 5000 ? '–' : small(x)}</td>` }).join('')}</tr>`
-  const on = document.activeElement as HTMLElement | null, was = on?.closest('#departments') ? on.dataset.desk : undefined
-  $('departments').innerHTML = DEPARTMENTS.map((name, d) => row(d, name)).join('') + row(-1, 'Whole city')
-  if (was) $('departments').querySelector<HTMLElement>(`[data-desk="${was}"]`)?.focus()
-  const all = ITEMS.map((_, i) => sum(desk, [i])), top = Math.max(1, ...all.map(Math.abs))
-  $('books-of').textContent = desk < 0 ? 'Whole city' : DEPARTMENTS[desk]
-  $('books').innerHTML = ITEMS.map((name, i) => Math.abs(all[i]) < 5000 ? '' : `<tr><th scope="row">${name}</th><td>${small(Math.abs(all[i]))}</td><td><i style="width:${Math.round(Math.abs(all[i]) / top * 100)}%"${all[i] > 0 ? ' class="in"' : ''}></i></td></tr>`).join('') || '<tr><td>No income and no costs yet.</td></tr>'
-  const x = mine?.rows.at(-1)
-  $('savings').textContent = x && desk <= FINANCE ? `Finance also keeps the savings: ${million(x.fund)}, on top of ${million(x.cityCash)} in reserve.` : ''
+  const sum = (d: number, items: number[]) => { let s = 0; for (let k = 0; k < DEPARTMENTS.length; k++) if (d < 0 || d === k) for (const i of items) s += m[k * N + i] * months; return s }
+  const cell = (v: number, empty = '–') => `<td>${Math.abs(v) < 5000 ? empty : small(Math.abs(v))}</td>`
+  const row = (d: number, name: string) => `<tr${d < 0 ? ' class="all"' : ''}><th scope="row"><button data-desk="${d}" aria-expanded="${d === desk}">${name}</button></th>${GROUPS.map(g => cell(sum(d, g))).join('')}</tr>`
+    + (d !== desk ? '' : ITEMS.map((item, i) => { const v = sum(d, [i]), at = GROUPS.findIndex(g => g.includes(i)); return Math.abs(v) < 5000 ? '' : `<tr class="part"><th scope="row">${item}${at < 0 ? ', not counted as income' : ''}</th>${GROUPS.map((_, c) => cell(c === Math.max(0, at) ? v : 0, '')).join('')}</tr>` }).join('')
+      + (x && d <= FINANCE ? `<tr class="part"><th colspan="4">Savings: ${million(x.fund)}, on top of ${million(x.cityCash)} in reserve.</th></tr>` : ''))
+  const box = $(id), on = document.activeElement as HTMLElement | null, was = on && box.contains(on) ? on.dataset.desk : undefined
+  box.innerHTML = DEPARTMENTS.map((name, d) => row(d, name)).join('') + row(-1, 'Whole city')
+  if (was) box.querySelector<HTMLElement>(`[data-desk="${was}"]`)?.focus({ preventScroll: true })
 }
-$('departments').onclick = e => { const b = (e.target as HTMLElement).closest('button'); if (b) { desk = +b.dataset.desk!; books() } }
+const books = () => { ledger('departments', 1); ledger('day-departments', 12) }
+for (const id of ['departments', 'day-departments']) $(id).onclick = e => { const b = (e.target as HTMLElement).closest('button'); if (b) { const d = +b.dataset.desk!; desk = desk === d ? -2 : d; books() } }
 const budget = () => {
   const x = mine?.rows.at(-1), top = view ? view.years.reduce((b, y, t) => view!.price[t] < Infinity && (b < 0 || y < view!.years[b]) ? t : b, -1) : -1
   if (!x || !view) return
