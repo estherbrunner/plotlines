@@ -493,14 +493,20 @@ export class Sim {
   }
 
   // ---------- setup ----------
-  /** the first streets: outwards from the middle until there is enough land to build on */
+  /** The first streets: outwards from the middle until there is enough land to build on. Where this bank has too little, the town was founded with a bridge to the next. */
   foundStreets(area: number) {
     const { map: m } = this, cx = m.nx[m.centre], cy = m.ny[m.centre], seen = new Set<number>()
     let have = 0
-    const far = (e: number) => Math.hypot((m.nx[m.from[e]] + m.nx[m.to[e]]) / 2 - cx, (m.ny[m.from[e]] + m.ny[m.to[e]]) / 2 - cy), edge: number[] = []
-    const look = (n: number) => { for (let j = m.inStart[n]; j < m.inStart[n + 1]; j++) { const e = m.inLink[j] & ~1; if (!seen.has(e) && (this.buildable(e) || this.traffic.built[e] && this.open[m.ltile[e]])) { seen.add(e); edge.push(e) } } }
+    const shores = new Set<number>(), far = (e: number) => Math.hypot((m.nx[m.from[e]] + m.nx[m.to[e]]) / 2 - cx, (m.ny[m.from[e]] + m.ny[m.to[e]]) / 2 - cy), edge: number[] = []
+    const look = (n: number) => { for (let j = m.inStart[n]; j < m.inStart[n + 1]; j++) { const e = m.inLink[j] & ~1; if (!seen.has(e) && (this.buildable(e) || this.traffic.built[e] && this.open[m.ltile[e]])) { seen.add(e); edge.push(e) } else if (!this.traffic.built[e] && m.crossing[e] >= 0 && !m.crossings[m.crossing[e]].tunnel && this.open[m.ltile[e]] && this.open[m.ntile[m.from[e]]] && this.open[m.ntile[m.to[e]]]) shores.add(e) } }
     look(m.centre)
-    while (have < area && edge.length) {
+    while (have < area) {
+      if (!edge.length) {
+        let over = -1
+        for (const e of shores) if (!(this.nodeOpen[m.from[e]] && this.nodeOpen[m.to[e]]) && (over < 0 || far(e) < far(over))) over = e
+        if (over < 0) break
+        shores.delete(over); seen.add(over); edge.push(over)
+      }
       let k = 0
       for (let i = 1; i < edge.length; i++) if (far(edge[i]) < far(edge[k])) k = i
       const [e] = edge.splice(k, 1)

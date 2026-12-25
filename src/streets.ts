@@ -20,6 +20,8 @@ const LINK = 220
 const CUT = 4
 /** longest bridge of a main street, in metres */
 const SPAN = 360
+/** what planners reckon for a bridge, in metres of ordinary street: its two ends, and every metre of water */
+const ABUTMENTS = 150, DECK = 25
 /** how far the roads out of town run beyond the city's region, in metres; the world ends there */
 const BEYOND = 3400
 
@@ -144,6 +146,32 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
     return far
   }
 
+  // the rivers, piece by piece, in cells of 60 m
+  const brooks = new Map<number, number[]>(), pieces: [number, number, number, number, number][] = [], brook = (px: number, py: number) => Math.floor(px / C + 1000) * 4096 + Math.floor(py / C + 1000)
+  for (const p of ground?.rivers ?? []) for (let k = 0; k + 5 < p.length; k += 3) {
+    const q: typeof pieces[number] = [p[k], p[k + 1], p[k + 3], p[k + 4], p[k + 2]]
+    for (const c of new Set([brook(q[0], q[1]), brook(q[2], q[3]), brook(q[0], q[3]), brook(q[2], q[1])])) { const l = brooks.get(c); if (l) l.push(pieces.length); else brooks.set(c, [pieces.length]) }
+    pieces.push(q)
+  }
+  /** what the bridges cost on the way from one place to another */
+  const fords = (x0: number, y0: number, x1: number, y1: number) => {
+    let sum = 0, met: Set<number> | undefined
+    for (let i = Math.floor(Math.min(x0, x1) / C); i <= Math.floor(Math.max(x0, x1) / C); i++) for (let j = Math.floor(Math.min(y0, y1) / C); j <= Math.floor(Math.max(y0, y1) / C); j++) for (const k of brooks.get((i + 1000) * 4096 + j + 1000) ?? []) {
+      if (met?.has(k)) continue
+      const [ax, ay, bx, by, w] = pieces[k], a = (x1 - x0) * (ay - y0) - (y1 - y0) * (ax - x0) > 0, b = (x1 - x0) * (by - y0) - (y1 - y0) * (bx - x0) > 0
+      if (a === b || (bx - ax) * (y0 - ay) - (by - ay) * (x0 - ax) > 0 === (bx - ax) * (y1 - ay) - (by - ay) * (x1 - ax) > 0) continue
+      (met ??= new Set()).add(k); sum += ABUTMENTS + DECK * w
+    }
+    return sum
+  }
+  /** Outside the city's region a road only has to get through. Inside, its bridges tie the banks together: fewer of them, and cities stayed a tenth to a fifth smaller. */
+  const beyond = (px: number, py: number) => px < 0 || py < 0 || px > size || py > size
+  /** on a river or right beside it, where a road would need a dam */
+  const damp = (px: number, py: number) => {
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const k of brooks.get(brook(px + i * C, py + j * C)) ?? []) { const [ax, ay, bx, by, w] = pieces[k]; if (Math.hypot((ax + bx) / 2 - px, (ay + by) / 2 - py) < w / 2 + 25) return true }
+    return false
+  }
+
   // ---------- where the city starts, and the roads to its neighbours ----------
   const mid = size / 2
   let cx = mid, cy = mid
@@ -168,7 +196,7 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
       const a = px(c), b = py(c)
       h[c] = (raw(a, b) * 2 + raw(a + 25, b) + raw(a - 25, b) + raw(a, b + 25) + raw(a, b - 25)) / 6; water[c] = +wet(a, b); slow[c] = 1 + .5 * noise(nk, a / 700, b / 700)
     }
-    for (let c = 0; c < n * n; c++) { const i = c % n, j = c / n | 0; if (i && j && i < n - 1 && j < n - 1) { slow[c] += 4 * Math.hypot(h[c + 1] - h[c - 1], h[c + n] - h[c - n]) / (2 * Q); if (water[c + 1] || water[c - 1] || water[c + n] || water[c - n]) slow[c] += 2.5; if (tidal(px(c), py(c))) slow[c] += 2.5 } }
+    for (let c = 0; c < n * n; c++) { const i = c % n, j = c / n | 0; if (i && j && i < n - 1 && j < n - 1) { slow[c] += 4 * Math.hypot(h[c + 1] - h[c - 1], h[c + n] - h[c - n]) / (2 * Q); if (water[c + 1] || water[c - 1] || water[c + n] || water[c - n] || beyond(px(c), py(c)) && damp(px(c), py(c))) slow[c] += 2.5; if (tidal(px(c), py(c))) slow[c] += 2.5 } }
     // around a lake rather than through it
     const lake = open(water, n, Q)
     const cost = new Float64Array(n * n).fill(1e18), back = new Int32Array(n * n).fill(-1), heap = new Heap()
@@ -183,8 +211,8 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
         const a = i + di, b = j + dj
         if (a < 0 || b < 0 || a >= n || b >= n) continue
         const k = b * n + a, len = Math.hypot(di, dj) * Q, g = Math.abs(h[k] - h[c]) / len
-        const w = d + len * (slow[k] + (g / .05) ** 2 + Math.max(0, g - INCLINE) * 150 + (water[k] || water[c] ? 9 : 0) + (lake[k] ? 300 : 0))
-        if (w < cost[k]) { cost[k] = w; back[k] = c; heap.push(w, k) }
+        let w = d + len * (slow[k] + (g / .05) ** 2 + Math.max(0, g - INCLINE) * 150 + (water[k] || water[c] ? 9 : 0) + (lake[k] ? 300 : 0))
+        if (w < cost[k] && (!beyond(px(c), py(c)) && !beyond(px(k), py(k)) || (w += fords(px(c), py(c), px(k), py(k))) < cost[k])) { cost[k] = w; back[k] = c; heap.push(w, k) }
       }
     }
     const sides = [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([sx, sy]) => {

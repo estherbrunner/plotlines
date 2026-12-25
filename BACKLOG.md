@@ -8,6 +8,8 @@ None open.
 
 ## Ready to test
 
+- [ ] T61 Roads out of town cross rivers only where it pays. Reports `2026-12-25-140054` (city 2) and `2026-12-25-140728` (city 3). The planner overlooked narrow rivers, knew of none beyond the city's region, and took bridges for almost free. On 26 lands crossings fell from 246 to 92 and the length over water from 16.1 to 4.8 km, with roads 0.2% longer. Only roads beyond the region changed their ways: inside, bridges tie the banks together, and with fewer of them six cities stayed 11 to 19% smaller after 60 years. City 2 has 1 crossing instead of 5, city 3 has 2 instead of 9. Pictures `T61-*.png`. Needs a new city. Look at the same two lands: does the road follow the river believably?
+- [ ] T62 No more cities that fail at their founding. Between two rivers there was sometimes too little land for all workplaces: on 13 of 60 lands, worst in mountains, and in 5 of them more than a quarter had no work after ten months. Such a city now starts with a bridge. Look at city 7 or 11, mountainous, continental, no coast.
 - [ ] T60 New layout, asked for by Esther. Pictures `T60-*.png`. Look at:
   - 3D fills the window. Year, population and money in the top bar open statistics, analysis with the map, or finance and budget. Time goes on behind the overlay.
   - Proposals, buildings and land for sale appear in cards on the right. Pointing at an option of a proposal moves its mark in 3D to that site.
@@ -42,6 +44,13 @@ Findings of 2026-12-24: too much industry still after T29; larger cities are pol
 - [ ] T17 Through traffic: the plan now has main streets around the centre (T15), but the city builds them piece by piece like any other street. The transport minister should propose a missing stretch where traffic that only passes through jams the centre. Counts through traffic apart from traffic that starts or ends there. 82% of all traffic ran on the roads to the neighbouring cities, which meet in the centre; to be measured again with the ring.
 - [ ] T55 The transport minister removes streets nobody needs, and the land becomes free again. Report `2026-12-25-110519`: carless dead ends at the outskirts of a city of 444,000 people. Today that would save next to nothing: the street budget is a share of the income, and the need for it counts people and lanes. So upkeep has to depend on the length of the streets first. A street may go only if no plot, bus line or planned street needs it. T15 and T16 leave fewer such streets. Needs T5 for the upkeep.
 
+## Cluster: The land shapes the city (changes the economy, new baseline)
+
+Decided by Esther on 2026-12-25: lands differ in difficulty, but on none may a city be doomed from the start. Cities that grow more slowly than before are fine: reaching 100,000 people and surviving 100 years had become almost too easy.
+
+- [ ] T64 Is any choice of land doomed? The checks so far cover three climates. Found cities in every climate, on every relief, with and without a coast, and see which fail by themselves within 40 years.
+- [ ] T63 Water comes from somewhere. A water catchment needs fresh water nearby and a fairly clean plot; today a waterworks stands anywhere and pollution does it no harm. If fumes around it get too dense, the city limits pollution within a radius (a rule of the mayor) or builds a new catchment elsewhere. That makes a problem that follows from the player's decisions, as T7 wants. Deserts and other lands without a river near the middle need an oasis or a lake at the founding. Belongs with the pollution rules for zones and with T37. Best after T5 and T11a, so that both ways out have a price in the budget. Needs T64 to tell hard lands from doomed ones.
+
 ## Milestone 2, Playable
 
 Reasons and findings: https://claude.ai/artifact/TaXTCmLreU1hDmwjENyZMW
@@ -57,7 +66,7 @@ Decided on 2026-12-24:
 
 ### 1. First budget
 
-- [ ] T5 (taken) Accounts per department: income, running costs, renewals and investments, instead of one share (`funded`) for all. Savings (T39) become the reserve of the finance department.
+- [ ] T5 Accounts per department: income, running costs, renewals and investments, instead of one share (`funded`) for all. Savings (T39) become the reserve of the finance department.
 - [ ] T11a Budget day: choose investments, set each department's amount in money, next to what keeps today's service. An automatic mayor for `verify` goes through the same budget. Budgets go into the journal, so that reports can be replayed. The many kinds of facility and their proposals, with T45 also four kinds of school, have to become a manageable number of decisions, for example as programmes. Needs T5.
 - [ ] T11b Ministers spend their amount by themselves, renewals included, and cut service when it runs out. Needs T11a.
 - [ ] T11c The pace: a year lasts 3 seconds at 4 months a second, too short between two budgets. Needs T11a.
