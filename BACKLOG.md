@@ -23,9 +23,13 @@ Findings of 2026-12-24: too much industry still after T29; larger cities are pol
 
 - [ ] T37 Only if factories close the city in: a zone for industry in one direction only, and rules that make cleaner technology mandatory. Esther wants to try without first.
 - [ ] T38 Cleaner plants for the city itself. In a test city after 40 years, before T31, its two power plants, landfill and sewage ponds caused 67% of all fumes and factories 6%, because it could only afford the cheapest and dirtiest class.
-- [ ] T41 Very long games: report `2026-12-24-191501`, year 355, shows a city that broke down. 63,000 people among homes for 227,000, wages of 32,000, no export firm left, and 725 facilities whose repairs cost 1,500 m a month. Find out what came first. T40 removes the needless repairs, but perhaps not the cause. Outside banks paid for most repairs by writing off debt, see T49; what first pushed the city into debt is still open.
+- [ ] T41 Very long games: report `2026-12-24-191501`, year 355, shows a city that broke down. Together with T49.
+  - Reproduced on 2026-12-25 by force, in a small city in year 30 (`inbox/T41-stress.ts`). Worn-out facilities alone, debt of twelve months' income alone, or ten years of exports at 60% of the price: the city recovers within about ten years. Worn out and in debt together: it loses 98% of its people within three years and never recovers. Repairs cost six times the income, wages triple, no export firm is left and 97% of the homes stand empty, as in the report.
+  - The trap: a city with more than a month's income in debt can renew nothing. Its services fall to a third, people leave, and with them the taxes. Banks then write off whatever repairs cost beyond twelve months' income.
+  - Tried without success: repairs limited to a quarter of the income while in debt, and a third of the income set aside for the most urgent renewal. One renewal at a time comes too late when everything is worn at once.
+  - Six cities left alone, one with the settings of the report, are healthy after 150 to 220 years: no debt, repairs at 5 to 10% of the income. So what first pushed the city into debt has not come back so far.
 - [ ] T46 The economics of technology: what imported and local know-how cost and bring, what research firms sell and to whom, and what a city gains from its own university. Esther wants this apart from the schools (T45).
-- [ ] T35 Land prices: in two cities left alone, money was what stopped the city from buying in 9% and 34% of the quarters after year 20; mostly it waited because a quarter of its land was still free. At 24% income tax money never stopped it. Whether cheaper land, or a price not tied to land value, makes cities larger is open: one run each was inconclusive.
+- [ ] T35 Land prices, fine-tuning only. That land gets too dear for large cities is intended: it keeps them to a size that runs in a browser on an average computer of 2025. Esther finds it no longer a big issue. In report `2026-12-25-070734` (349,000 people, 39 quarters) a quarter cost 360 to 490 m, about two months' income, but would have paid for itself only after 94 to 99 years.
 
 ## Cluster: Verification
 
@@ -56,7 +60,7 @@ Decided on 2026-12-24:
 
 ### 0. City loans, before the budget
 
-- [ ] T49 Bank loans for the city, with a term and a credit check against what the budget leaves over. They replace the overdraft and the write-off above twelve months' income. Needs T41, or done together with it: in report `2026-12-24-191501` outside banks paid for most repairs through that write-off, and wages exploded. The same debt forced on a small test city led to the same collapse within 16 years. What first pushed the city into debt is still open.
+- [ ] T49 Bank loans for the city, with a term and a credit check against what the budget leaves over. They replace the overdraft and the write-off above twelve months' income. Has to pass the test of T41: a city that is worn out and in debt must find a way back, and a bank has to lend for renewals before all services fail. Needs T41, or done together with it: in report `2026-12-24-191501` outside banks paid for most repairs through that write-off, and wages exploded. The same debt forced on a small test city led to the same collapse within 16 years. What first pushed the city into debt is still open.
 
 ### 1. First budget
 
