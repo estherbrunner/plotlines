@@ -13,7 +13,8 @@ None open.
 - [ ] T65 Money at a glance, asked for by Esther with T60. Pictures `T65-*.png`. Look at:
   - Bars for reserve (green), savings (blue) and debt (red) beside the money in the top bar, and larger under Finance and budget. A full bar is the income of the last twelve months.
   - What the city saves up for, with its share set aside, next to the money. A click leads to Finance and budget.
-  - Options that neither reserve, savings nor a loan can pay for: a blue button saves up for them, and the text names the project it would replace. Widening streets, which the city never saves up for, is dimmed.
+  - Options that neither reserve, savings nor a loan can pay for: a blue button saves up for them. Widening streets, which the city never saves up for, is dimmed.
+- [ ] T66 A list of up to three projects to save up for, under Finance and budget. Picture `T66-list.png`. A new one goes to the end instead of replacing the last. Look at: change the order and remove one; once the first is built, the city goes on with the next. The top bar shows the first and how many wait.
 
 ## Cluster: Traffic (changes the economy, new baseline)
 

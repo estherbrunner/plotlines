@@ -41,6 +41,9 @@ export const SCHOOL = 2, HOSPITAL = 3, SECONDARY = 8, PARK = 9, ESSENTIAL = 9, V
 /** schools of all kinds grow upwards where many live near: up to this many times the usual floors */
 const STOREYS = 3
 export const teaches = (k: number) => k === SCHOOL || k === SECONDARY || k === VOCATIONAL || k === UNIVERSITY
+/** how many projects the city can save up for, one after the other */
+export const GOALS = 3
+export type Move = 'up' | 'down' | 'remove'
 /** good for the city, but it can do without: it saves up for them */
 const useful = (k: number) => k === VOCATIONAL || k === UNIVERSITY || k === BUS
 /** residents from which on a city thinks about them. A university comes first, for research is worth more to a town. */
@@ -374,7 +377,7 @@ export class Services {
   }
   propose(k: number) {
     const { sim } = this, { month } = sim, e = KINDS[k], few = share(k), who = this.users[k]
-    if (useful(k) && (sim.policy.wait > 0 && !this.sound || this.homes < FROM[k] || this.goal?.kind === k || this.list.some(f => f.kind === k && f.opens > month))) return
+    if (useful(k) && (sim.policy.wait > 0 && !this.sound || this.homes < FROM[k] || this.saves(k) || this.list.some(f => f.kind === k && f.opens > month))) return
     if (month < this.retry[k] || this.proposals.some(p => p.kind === k && p.topic === 'build') || this.list.filter(f => f.kind === k && (f.opens > month || f.works > month)).length > 1 + (this.list.filter(f => f.kind === k).length >> 3)) return
     let pop = 0, cap = 0
     const short = this.outOfReach(k)
@@ -421,8 +424,11 @@ export class Services {
     const { sim } = this
     return sim.month >= 60 && sim.cityNet - this.provision > price * (UPKEEP * 1.8 + .65 / 480) && sim.cityCash > price + spared
   }
-  /** the one project the city is saving up for */
-  goal?: { kind: number; site: Site }
+  /** the projects the city saves up for, one after the other. By itself it never has more than one. */
+  goals: { id: number; kind: number; site: Site }[] = []; nextGoal = 1
+  /** the one whose turn it is */
+  get goal(): { kind: number; site: Site } | undefined { return this.goals[0] }
+  saves(kind: number) { return this.goals.some(g => g.kind === kind) }
   /** what the cheapest remedy for an essential service costs that cannot wait, and until when that counts */
   pressing = { kind: -1, price: 0, until: 0 }
   /** a service people cannot do without is failing */
@@ -438,7 +444,16 @@ export class Services {
     return this.dire(p) || (!this.goal || sim.policy.wait > 0 && useful(this.goal.kind)) && p.kind < ESSENTIAL && (p.topic !== 'build' || s.what === 'replace' || s.price > 2 * sim.cityIncome) ? sim.fund : 0
   }
   /** starts to save up for a site */
-  saveFor(kind: number, site: Site) { this.goal = { kind, site }; this.log.push({ month: this.sim.month, text: `Saving up: ${site.name}` }) }
+  saveFor(kind: number, site: Site) { this.goals.push({ id: this.nextGoal++, kind, site }); this.log.push({ month: this.sim.month, text: `Saving up: ${site.name}` }) }
+  /** the mayor changes the order, or gives one up; the savings stay in the fund */
+  rank(id: number, move: Move) {
+    const { goals } = this, k = goals.findIndex(g => g.id === id), to = k + (move === 'up' ? -1 : 1)
+    if (k < 0) return false
+    if (move === 'remove') { goals.splice(k, 1); return true }
+    if (to < 0 || to >= goals.length) return false
+    ;[goals[k], goals[to]] = [goals[to], goals[k]]
+    return true
+  }
   /** the project as it would be today: prices move, and the site may be gone */
   renewed({ kind, site: s }: { kind: number; site: Site }): Site | undefined {
     const { sim } = this
@@ -450,17 +465,19 @@ export class Services {
     if (s.what === 'depot') return this.depotSite(s.bus!)
     return this.search(kind, [s.level], sim.month, false)[0]
   }
+  forget(g: { id: number; site: Site }) { this.rank(g.id, 'remove'); this.log.push({ month: this.sim.month, text: `No longer needed: ${g.site.name}. The savings stay in the fund` }) }
   /** builds what the city saved up for once the money is there */
   reach() {
-    const { sim } = this, g = this.goal
+    const { sim } = this, [g, ...rest] = this.goals
     if (!g) return
+    if (sim.month % 6 === 0) for (const w of rest) { const now = this.renewed(w); if (now) w.site = now; else this.forget(w) }
     const have = () => sim.fund + Math.max(0, sim.cityCash - .3 * sim.cityIncome)
     if (sim.month % 6 && have() < g.site.price) return
     const now = this.renewed(g)
-    if (!now) { this.goal = undefined; this.log.push({ month: sim.month, text: `No longer needed: ${g.site.name}. The savings stay in the fund` }); return }
+    if (!now) { this.forget(g); return }
     g.site = now
     if (have() < now.price) return
-    this.goal = undefined
+    this.goals.shift()
     this.build(g.kind, now, false, sim.fund)
     this.log.push({ month: sim.month, text: `${now.name}: building starts, paid from savings` })
   }
@@ -489,7 +506,7 @@ export class Services {
   /** a landmark for prestige and visitors, once the basics are paid for */
   attract() {
     const { sim } = this, { month } = sim
-    if (this.goal?.kind === LANDMARK || month < this.retry[LANDMARK] || this.homes < 15000 || this.proposals.some(p => p.kind === LANDMARK && p.topic === 'build') || this.list.some(f => f.kind === LANDMARK && f.opens > month)) return
+    if (this.saves(LANDMARK) || month < this.retry[LANDMARK] || this.homes < 15000 || this.proposals.some(p => p.kind === LANDMARK && p.topic === 'build') || this.list.some(f => f.kind === LANDMARK && f.opens > month)) return
     const left = LANDMARKS.map((_, i) => i).filter(i => !this.list.some(f => f.mark === i)).slice(0, 3), sites: Site[] = []
     // once all of them stand, they can still grow, each time at a higher price
     if (!left.length) {
@@ -592,7 +609,7 @@ export class Services {
       this.log.push({ month, text: `${x.tunnel ? 'Tunnel' : 'Bridge'} opened` })
     }
     this.spans = this.spans.filter(w => w.opens > month)
-    if (this.goal?.kind === CROSSING || !m.crossings.length || month < 24 || month % 3 || month < this.retry[CROSSING] || this.spans.length || this.proposals.some(p => p.kind === CROSSING)) return
+    if (this.saves(CROSSING) || !m.crossings.length || month < 24 || month % 3 || month < this.retry[CROSSING] || this.spans.length || this.proposals.some(p => p.kind === CROSSING)) return
     const has = (n: number) => sim.nodeOpen[n] > 0, all = m.crossings.map((x, c) => ({ x, c, saved: 0, land: 0 })).filter(({ x }) => !t.built[x.links[0]] && x.ends.some(has) && sim.open[m.ltile[x.links[0]]])
     const open = all.filter(o => o.x.ends.every(has))
     if (!all.length) return
@@ -665,7 +682,7 @@ export class Services {
   /** another bus line, if it does enough for its riders, for those stuck behind the cars they leave at home, and for its price */
   ride() {
     const { sim } = this, { month, buses } = sim
-    if (this.goal?.kind === BUS || month < Math.max(60, this.retry[BUS]) || this.homes < BUS_PEOPLE || this.proposals.some(p => p.kind === BUS) || this.list.some(f => f.kind === BUS && (f.opens > month || f.works > month)) || buses.lines.some(l => l.opens > month)) return
+    if (this.saves(BUS) || month < Math.max(60, this.retry[BUS]) || this.homes < BUS_PEOPLE || this.proposals.some(p => p.kind === BUS) || this.list.some(f => f.kind === BUS && (f.opens > month || f.works > month)) || buses.lines.some(l => l.opens > month)) return
     const b = buses.plan(month, this.busCost())
     if (!b) return
     const depots = this.depots(), room = depots.reduce((s, f) => s + DEPOT_ROOM * f.size, 0), full = depots.length > 0 && buses.running.reduce((s, l) => s + l.wanted, 0) + b.buses > room, old = depots.find(f => f.steps < 4)
@@ -769,14 +786,14 @@ export class Services {
   /** choice: index of a site, or later */
   answer(id: number, choice: number | 'later', save = false) {
     // no proposal: stop saving
-    if (id < 0) { this.goal = undefined; return true }
-
+    if (id < 0) { this.goals.shift(); return true }
     const p = this.proposals.find(x => x.id === id), { sim } = this
     if (!p) return false
     const drop = () => { this.proposals = this.proposals.filter(x => x !== p) }
     if (choice === 'later') { const f = p.sites[0].of; if (p.topic === 'replace') { drop(); return true } if (p.topic === 'renew' && f) f.ask = sim.month + 24; else this.retry[p.kind] = sim.month + (p.kind === BUS ? 60 : 24); drop(); return true }
     let s = p.sites[choice]
     if (!s) return false
+    if (save && this.goals.length >= GOALS) return false
     if (save) { this.saveFor(p.kind, s); drop(); if (p.topic === 'build') this.retry[p.kind] = sim.month + 24; else if (s.of) s.of.ask = sim.month + 60; return true }
     if (s.what === 'new' || s.what === 'replace') {
       // someone may have started building there meanwhile, rules change, and prices move
@@ -896,7 +913,7 @@ export class Services {
     return best ?? undefined
   }
   gather(k: number) {
-    if (this.proposals.some(p => p.kind === k) || this.goal?.kind === k) return
+    if (this.proposals.some(p => p.kind === k) || this.saves(k)) return
     const x = this.larger(k)
     if (x) this.proposals.push({ id: this.nextId++, kind: k, topic: 'replace', state: 1, month: this.sim.month, far: 0, pop: Math.round(x.gone!.reduce((s, f) => s + f.load, 0)), cap: this.room(k, x.size), sites: [x], pick: 0 })
   }

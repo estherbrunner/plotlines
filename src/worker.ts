@@ -1,5 +1,5 @@
 import { Sim, type Merger, defaultOptions, CLASS_AREA, NOISE, FUMES, type Options, type Policy, type World, type Stats, TRADES, TASTES, KEEN, COOL } from './sim.ts'
-import { BUS, KINDS, LANDMARKS, type Deed, type Site } from './services.ts'
+import { BUS, KINDS, LANDMARKS, type Deed, type Site, type Move } from './services.ts'
 import { DEPOT_ROOM, type Plan } from './buses.ts'
 import { hash } from './rng.ts'
 import { BLOCK } from './map.ts'
@@ -24,7 +24,7 @@ export interface PublicInfo {
   funded: number
   facilities: { kind: number; /** which landmark, or -1 */ mark: number; size: number; plots: number[]; ready: boolean; /** 1: as good as new */ state: number }[]
   /** bus lines: stops, streets, minutes between two buses, commuters who use it */ lines: { stops: number[]; links: number[]; every: number; riders: number; ready: boolean }[]
-  /** what the city saves up for */ goal?: { name: string; kind: number; price: number }
+  /** what the city saves up for, in this order */ goals: { id: number; name: string; kind: number; price: number }[]
   proposals: { id: number; kind: number; topic: 'build' | 'renew' | 'replace'; state: number; name: string; far: number; pop: number; cap: number; /** most the banks would lend for it, and at which yearly interest */ credit: number; rate: number; sites: SiteInfo[]; pick: number; /** costs more than it brings */ doubt: boolean }[]
   /** per taste, the share of adults who care a lot and who care little */
   culture: { keen: number; cool: number }[]
@@ -32,11 +32,11 @@ export interface PublicInfo {
 }
 export interface SiteInfo { what: Deed; name: string; links: number[]; /** a new bus line */ bus?: Plan; gain: number; /** m² it opens up */ opens: number; /** guest nights a month */ draw: number; plots: number[]; price: number; monthly: number; room: number; /** people living close by, and its effect on their well-being */ near: number; effect: number; /** what the savings may add */ fund: number }
 /** what the player did, and in which month; together with the options and the land it makes the same city again */
-export type Deeds = { month: number; did: Extract<ToWorker, { type: 'rules' | 'buy' | 'answer' }> }[]
+export type Deeds = { month: number; did: Extract<ToWorker, { type: 'rules' | 'buy' | 'answer' | 'goal' }> }[]
 export type ToWorker =
   | { type: 'journal' }
   | { type: 'new'; options: Options; /** left out: flat land */ land?: Setup; /** send a picture of the land */ picture?: boolean } | { type: 'step'; months: number; view: boolean }
-  | { type: 'rules'; policy: Policy; world: World } | { type: 'plot'; plot: number } | { type: 'buy'; tile: number } | { type: 'answer'; id: number; choice: number | 'later'; /** not now, but save up for it; with id -1: stop saving */ save?: boolean } | { type: 'bench'; people: number; side: number; months: number }
+  | { type: 'rules'; policy: Policy; world: World } | { type: 'plot'; plot: number } | { type: 'buy'; tile: number } | { type: 'answer'; id: number; choice: number | 'later'; /** not now, but save up for it; with id -1: stop saving */ save?: boolean } | { /** changes the order of what the city saves up for */ type: 'goal'; id: number; move: Move } | { type: 'bench'; people: number; side: number; months: number }
 export type FromWorker =
   | { type: 'map'; nx: Float32Array; ny: Float32Array; from: Int32Array; to: Int32Array; major: Uint8Array; poly: Float32Array; size: number; side: number; tiles: number; ptile: Int32Array; pnode: Int32Array; plink: Int32Array; plotAt: Int32Array; ltile: Int32Array; nz: Float32Array; len: Float32Array; path: Float32Array; pathAt: Int32Array; grid: Int32Array; roads: number[][]; centre: number; /** per street: 0 on the ground, 1 a bridge, 2 a tunnel */ over: Uint8Array; /** share of each plot under trees at the start */ woods: Float32Array; picture?: Picture; /** kept by the page: which plot each merged one belongs to, or -1, and how often a plot has grown */ into?: Int32Array; grown?: Uint8Array }
   | { type: 'progress'; text: string } | { type: 'journal'; month: number; fingerprint: string; options: Options; land?: Setup; deeds: Deeds }
@@ -117,7 +117,7 @@ const city = (s: Sim): PublicInfo => ({
   facilities: s.services.list.map(f => ({ kind: f.kind, mark: f.mark, size: f.size, plots: f.plots, ready: f.opens <= s.month && f.works <= s.month, state: s.services.condition(f) })),
   proposals: s.services.proposals.map(p => ({ id: p.id, kind: p.kind, topic: p.topic, state: p.state, name: p.sites[0].of ? s.services.nameOf(p.sites[0].of) : '', far: p.far, pop: p.pop, cap: p.cap, credit: s.services.credit(p.kind, s.services.dire(p)), rate: s.bank.rate(p.sites[p.pick].price), sites: p.sites.map(x => ({ ...site(s, x, p.kind), fund: s.services.fundFor(p, x) })), pick: p.pick, doubt: !!p.doubt })),
   lines: s.buses.lines.map(l => ({ stops: l.stops, links: s.buses.way(l.stops), every: l.every, riders: Math.round(l.riders), ready: l.opens <= s.month })),
-  goal: s.services.goal && { name: s.services.goal.site.name, kind: s.services.goal.kind, price: s.services.goal.site.price },
+  goals: s.services.goals.map(g => ({ id: g.id, name: g.site.name, kind: g.kind, price: g.site.price })),
   trades: TRADES.map((name, t) => ({ name, pay: s.tradeWage[t], open: s.tradeOpen[t] })), news: s.services.log.splice(0),
 })
 
@@ -176,7 +176,7 @@ const describe = (s: Sim, p: number): PlotInfo => {
 
 self.onmessage = ({ data }: MessageEvent<ToWorker>) => {
   try {
-    if (sim && (data.type === 'rules' || data.type === 'buy' || data.type === 'answer')) deeds.push({ month: sim.month, did: data })
+    if (sim && (data.type === 'rules' || data.type === 'buy' || data.type === 'answer' || data.type === 'goal')) deeds.push({ month: sim.month, did: data })
     if (data.type === 'new') {
       deeds = []; setup = data.land
       const land = data.land && makeLand(data.land, text => send({ type: 'progress', text })), width = data.options.side * BLOCK
@@ -203,6 +203,7 @@ self.onmessage = ({ data }: MessageEvent<ToWorker>) => {
     } else if (data.type === 'journal') send({ type: 'journal', month: sim.month, fingerprint: sim.fingerprint(), options: sim.o, land: setup, deeds })
     else if (data.type === 'rules') { sim.policy = data.policy; sim.world = data.world }
     else if (data.type === 'buy') { const ok = sim.buyTile(data.tile); send({ type: 'bought', tile: data.tile, ok, purse: purse(sim), view: view(sim) }) }
+    else if (data.type === 'goal') { const ok = sim.services.rank(data.id, data.move); send({ type: 'answered', ok, purse: purse(sim), view: view(sim), city: city(sim) }) }
     else if (data.type === 'answer') { const ok = sim.services.answer(data.id, data.choice, data.save); send({ type: 'answered', ok, purse: purse(sim), view: view(sim), city: city(sim) }) }
     else if (data.type === 'plot') send({ type: 'plot', plot: data.plot, lines: describe(sim, data.plot) })
   } catch (e) { send({ type: 'error', text: String(e) }) }
