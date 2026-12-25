@@ -9,7 +9,6 @@ None open.
 ## Ready to test
 
 
-- [ ] T67 Ministers count what is planned. Approved buildings count from the day you approve them, for their places and for the people they will reach. While the city saves up for a service, its minister asks for nothing else, unless the service is failing and the money is more than two years away; the proposal then says so, and what you choose replaces the project on the list. Two proposals for the same service: approving one withdraws the other. For three cities over 30 years, proposals for something already on the savings list fell from 114 to 12. Try it: save up for a hospital or a school, and approve one that is asked for. Does the minister keep quiet long enough, and not too long?
 
 
 - [ ] T5 Accounts per department. Under Finance and budget a table shows for each of the nine departments what came in, what it cost and what it invested in an average month of the last year; pick one to see what for. Every movement of the city's money is booked, and `verify` fails if any is not. When money for staff runs short, departments no longer lose alike: with a deep tax cut utilities keep 72% of their staff, culture 20%, where all kept about 57% before. Savings show with finance. Try it: lower the income tax to 8% for a few years. Are the figures easy to read, and do the right departments suffer first?
