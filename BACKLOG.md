@@ -8,8 +8,7 @@ None open.
 
 ## Ready to test
 
-- T48 A protected shore (report `2026-12-25-072859`): no plots and no streets within 60 m of the sea, except a road to a neighbouring city. Rivers and lakes keep their 4 m. Only new cities by the sea change; inland ones are exactly as before. Look at: a coastal city once it reaches the sea, whether the strip is wide enough. Picture: `inbox/T48-shore.png` (city 15, coast west).
-  In four coastal lands about 320 plots lay in that strip each, now none; altogether 0 to 7% of the plots are gone. After 40 years (three runs) a coastal city has 33,000 to 42,000 people instead of 40,000 to 43,000, lower rents (18 to 19 instead of 21 to 22) and higher well-being (.58 to .64 instead of .55 to .58).
+Nothing.
 
 ## Cluster: Traffic (changes the economy, new baseline)
 

@@ -1,4 +1,4 @@
-import { WORLD, type Land } from './terrain.ts'
+import { WORLD, cellAt, type Land } from './terrain.ts'
 import { clamp } from './noise.ts'
 
 /** What the simulation knows about the land. Coordinates are the city's: metres from the corner of its region, y to the south. */
@@ -6,8 +6,8 @@ export interface Ground {
   height(x: number, y: number): number
   /** metres to the nearest water as it is drawn, 0 on water, at most 60 */
   shore(x: number, y: number): number
-  /** metres to the sea, 0 on it, at most 240; rivers and lakes do not count */
-  sea(x: number, y: number): number
+  /** the shore within reach of the tide, which stays free of streets and buildings: 60 m from the sea, 15 m where the ground rises steeply */
+  tidal(x: number, y: number): boolean
   /** rise per metre, averaged over about a building plot */
   slope(x: number, y: number): number
   /** share of the ground under trees */
@@ -16,7 +16,7 @@ export interface Ground {
 
 /** The land as the city sees it; `size` is the width of the city's region, which lies in the middle of the world. */
 export const groundOf = (l: Land, size: number): Ground => {
-  const { n, cell, height, trees } = l, shift = (WORLD - size) / 2
+  const { n, cell, height, trees, bold } = l, shift = (WORLD - size) / 2
   const at = (x: number, y: number) => {
     const u = clamp((x + shift) / cell, 0, n - 1.001), v = clamp((y + shift) / cell, 0, n - 1.001)
     return [u | 0, v | 0, u % 1, v % 1]
@@ -31,12 +31,14 @@ export const groundOf = (l: Land, size: number): Ground => {
   return {
     height: height_,
     shore: (x, y) => near[cell_(x, y)] / 4,
-    sea: (x, y) => coast ? coast[cell_(x, y)] : 240,
+    tidal: (x, y) => !!coast && coast[cell_(x, y)] < (bold[cellAt(x + shift - WORLD / 2, y + shift - WORLD / 2, n, cell)] ? STEEP : FLAT),
     slope: (x, y) => Math.hypot(height_(x + D, y) - height_(x - D, y), height_(x, y + D) - height_(x, y - D)) / (2 * D),
     woods: (x, y) => clamp(mix(trees, x, y), 0, 1),
   }
 }
 
+/** metres from the sea that stay free, on flat and on steep shores */
+const FLAT = 60, STEEP = 15
 /** width of a cell when looking for the water's edge, in metres */
 const FINE = 3
 

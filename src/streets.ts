@@ -16,8 +16,6 @@ const STEP = 104, MAIN_EVERY = 5
 const CUT = 4
 /** longest bridge of a main street, in metres */
 const SPAN = 360
-/** the shore the tide reaches stays free of streets and buildings: metres from the sea. Only a road to a neighbouring city may cross it. */
-export const TIDAL = 60
 /** how far the roads out of town run beyond the city's region, in metres; the world ends there */
 const BEYOND = 3400
 
@@ -48,7 +46,8 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
   const G = 30, F = Math.ceil(size / G) + 1
   const raw = (x: number, y: number) => ground ? ground.height(x, y) : 0
   const wet = (x: number, y: number) => !!ground && ground.shore(x, y) < 5
-  const tidal = (x: number, y: number) => !!ground && ground.sea(x, y) < TIDAL
+  // only a road to a neighbouring city may cross the shore
+  const tidal = (x: number, y: number) => !!ground && ground.tidal(x, y)
   // the lie of the land without its bumps
   let calm = new Float32Array(F * F)
   for (let j = 0; j < F; j++) for (let i = 0; i < F; i++) calm[j * F + i] = raw(i * G, j * G)

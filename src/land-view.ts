@@ -1,4 +1,4 @@
-import { BIOME, WORLD, slopeAt, type Land } from './terrain.ts'
+import { BIOME, WORLD, near, slopeAt, type Land } from './terrain.ts'
 import { noise, key, clamp, lerp, smoothstep } from './noise.ts'
 import { unit } from './rng.ts'
 
@@ -33,8 +33,8 @@ export const slopes = (l: Land) => {
 
 /** colour of the land seen from above in a given month: ground, treetops, snow and bare rock */
 export const paint = (l: Land, slope: Float32Array, m: number) => {
-  const { n, cell, height: h, biome, trees, species, climate } = l, out = new Uint8Array(n * n * 4), kV = key(l.setup.seed, 30), kD = key(l.setup.seed, 32)
-  const leafOf = new Map<number, RGB>()
+  const { n, cell, height: h, biome, trees, species, climate, bold } = l, out = new Uint8Array(n * n * 4), kV = key(l.setup.seed, 30), kD = key(l.setup.seed, 32)
+  const leafOf = new Map<number, RGB>(), beach = l.stats.sea > 0 ? near(n, c => biome[c] === BIOME.SAND, 8) : undefined
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const c = j * n + i, bio = biome[c], b = climate.band(h[c]), s = slope[c], d = Math.min(1, trees[c] * 1.1)
     const x = -WORLD / 2 + i * cell, z = -WORLD / 2 + j * cell
@@ -46,6 +46,8 @@ export const paint = (l: Land, slope: Float32Array, m: number) => {
       r = lerp(r, 160, stone); g = lerp(g, 128, stone); bl = lerp(bl, 98, stone)
     }
     if (bio === BIOME.SEA || bio === BIOME.LAKE) { const deep = clamp(((Number.isNaN(l.level[c]) ? 0 : l.level[c]) - h[c]) / 25, 0, 1); r *= 1 - .6 * deep; g *= 1 - .5 * deep; bl *= 1 - .4 * deep }
+    // a beach goes on under water until it is a few metres deep
+    if (bio === BIOME.SEA && !bold[c] && beach![c] <= 8) { const sand = (1 - smoothstep(1, 6, -h[c])) * (1 - smoothstep(4, 8, beach![c])), q = WET[BIOME.SAND]; r = lerp(r, q[0], sand); g = lerp(g, q[1], sand); bl = lerp(bl, q[2], sand) }
     if (d > 0) {
       const sp = species[c]
       let top = CANOPY[sp]

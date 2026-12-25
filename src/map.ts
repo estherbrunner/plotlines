@@ -1,5 +1,5 @@
 import { Rng } from './rng.ts'
-import { TIDAL, plan, HALF, INCLINE, VERGE, type Street } from './streets.ts'
+import { plan, HALF, INCLINE, VERGE, type Street } from './streets.ts'
 import type { Ground } from './ground.ts'
 
 export const BLOCK = 90
@@ -177,7 +177,7 @@ const parcels = (seed: number, size: number, streets: Street[], surface: number,
           // how far back the ground can be used, measured at several places along the front
           const ends = Array.from({ length: ACROSS + 1 }, (_, k) => {
             let deep = 0
-            for (; deep <= DEPTHS[0]; deep += 3) { const [x, y] = place(d + .6 + (w - 1.2) * k / ACROSS, (edge + deep) * side); if (ground.shore(x, y) < BANK || ground.sea(x, y) < TIDAL || ground.slope(x, y) > STEEP) break }
+            for (; deep <= DEPTHS[0]; deep += 3) { const [x, y] = place(d + .6 + (w - 1.2) * k / ACROSS, (edge + deep) * side); if (ground.shore(x, y) < BANK || ground.tidal(x, y) || ground.slope(x, y) > STEEP) break }
             return deep - 3
           })
           if (ends.some(e => e < DEPTHS[0])) {

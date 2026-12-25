@@ -39,6 +39,8 @@ export interface Land {
   /** mean flow, m³/s */
   flow: Float32Array
   biome: Uint8Array; trees: Float32Array; species: Uint8Array
+  /** 1 where the sea meets steep ground, within a few cells of the water's edge on both sides: no beach there */
+  bold: Uint8Array
   lakes: Lake[]
   /** x, z, water surface, width; from the source down */
   rivers: Float32Array[]
@@ -150,7 +152,7 @@ const rain = (h: Float32Array, n: number, drops: number, r: Rng, unit: number) =
 }
 
 /** distance in cells to the nearest marked cell, up to `max` */
-const near = (n: number, mark: (c: number) => boolean, max: number) => {
+export const near = (n: number, mark: (c: number) => boolean, max: number) => {
   const N = n * n, d = new Uint8Array(N).fill(255), q = new Int32Array(N)
   let qh = 0, qt = 0
   for (let c = 0; c < N; c++) if (mark(c)) { d[c] = 0; q[qt++] = c }
@@ -322,7 +324,8 @@ export const makeLand = (s: Setup, progress: (what: string) => void = () => {}):
   carve(h, n, cell, rivers, level, water)
 
   progress('Growing forests')
-  const { biome, trees, species } = vegetate(s, n, cell, h, climate, water, level, lakeOf, order, recv)
+  const bold = boldness(n, h, water)
+  const { biome, trees, species } = vegetate(s, n, cell, h, climate, water, level, lakeOf, order, recv, bold)
 
   // the main river: the largest flow in the starting area, or near it
   let best = -1
@@ -331,7 +334,7 @@ export const makeLand = (s: Setup, progress: (what: string) => void = () => {}):
   const river = best < 0 ? null : regime(best, n, cell, recv, h, climate, flow[best], inlet, extBand, catchment)
 
   const stats = summary(n, cell, h, water, trees, lakes)
-  return { setup: s, n, cell, climate, height: h, level, water, flow, biome, trees, species, lakes: lakes.filter(l => l.cells.length), rivers, river, stats: { ...stats, ms: performance.now() - t0 } }
+  return { setup: s, n, cell, climate, height: h, level, water, flow, biome, trees, species, bold, lakes: lakes.filter(l => l.cells.length), rivers, river, stats: { ...stats, ms: performance.now() - t0 } }
 }
 
 export const cellAt = (x: number, z: number, n: number, cell: number) =>
@@ -413,8 +416,22 @@ const carve = (h: Float32Array, n: number, cell: number, rivers: Float32Array[],
   }
 }
 
+/** how far from the sea sand lies on a flat shore, in cells; a shore is steep if the ground this near to the sea rises by more than STEEPLY metres */
+const BEACH = 4, STEEPLY = 6
+const boldness = (n: number, h: Float32Array, water: Uint8Array) => {
+  const sea = near(n, c => water[c] === 1, BEACH + 1), land = near(n, c => water[c] !== 1, BEACH + 1), out = new Uint8Array(n * n), R = BEACH
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const c = j * n + i
+    if ((water[c] === 1 ? land : sea)[c] > BEACH + 1) continue
+    let top = 0
+    for (let b = Math.max(0, j - R); b <= Math.min(n - 1, j + R); b++) for (let a = Math.max(0, i - R); a <= Math.min(n - 1, i + R); a++) { const m = b * n + a; if (sea[m] <= BEACH && (a - i) ** 2 + (b - j) ** 2 <= R * R) top = Math.max(top, h[m]) }
+    if (top > STEEPLY) out[c] = 1
+  }
+  return out
+}
+
 /** Plants grow where the climate at that height, the slope and the water nearby let them. */
-const vegetate = (s: Setup, n: number, cell: number, h: Float32Array, climate: Climate, water: Uint8Array, level: Float32Array, lakeOf: Int32Array, order: Int32Array, recv: Int32Array) => {
+const vegetate = (s: Setup, n: number, cell: number, h: Float32Array, climate: Climate, water: Uint8Array, level: Float32Array, lakeOf: Int32Array, order: Int32Array, recv: Int32Array, bold: Uint8Array) => {
   const N = n * n, biome = new Uint8Array(N), trees = new Float32Array(N), species = new Uint8Array(N)
   const acc = accumulate(order, recv)
   const sea = near(n, c => water[c] === 1, 6), wet = near(n, c => water[c] >= 2, 6)
@@ -435,8 +452,8 @@ const vegetate = (s: Setup, n: number, cell: number, h: Float32Array, climate: C
     if (lakeOf[c] === -4) { bio = ai < .6 ? BIOME.SALT : BIOME.MARSH; d = ai < .6 ? 0 : .1; sp = 3 }
     else if (water[c] === 3) bio = BIOME.RIVER
     else if (b.warm < 1.5) bio = slope > 1.1 ? BIOME.ROCK : BIOME.ICE
+    else if (sea[c] <= BEACH && !bold[c]) bio = BIOME.SAND
     else if (slope > 1.05) bio = BIOME.ROCK
-    else if (h[c] < 3 && sea[c] <= 4 && slope < .12) bio = BIOME.SAND
     else if (b.warm < 10) { bio = slope > .75 ? BIOME.ROCK : BIOME.TUNDRA; d = .04 * patch; sp = 3 }
     else if (twi > 12 && slope < .02 && ai > .8 && wet[c] <= 4) { bio = BIOME.MARSH; d = .12 * patch; sp = 3 }
     else if (ai < .1) { bio = slope > .35 ? BIOME.ROCK : BIOME.DESERT; if (byWater) { d = .45; sp = b.cold > 10 ? 2 : 1 } }
@@ -459,7 +476,8 @@ const vegetate = (s: Setup, n: number, cell: number, h: Float32Array, climate: C
       if (d < .25) bio = BIOME.MEADOW
     }
     d *= 1 - smoothstep(.7, 1.05, slope)
-    if (!Number.isNaN(level[c])) d = 0
+    // nothing grows in water or in the surf
+    if (!Number.isNaN(level[c]) || sea[c] <= 1) d = 0
     biome[c] = bio; trees[c] = d; species[c] = sp
   }
   return { biome, trees, species }
