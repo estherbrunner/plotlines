@@ -48,6 +48,9 @@ export interface Land {
   stats: { floor: number; low: number; top: number; cityRelief: number; buildable: number; forest: number; sea: number; lakes: number; lakeArea: number; ms: number }
 }
 
+/** where a large river enters the map, and the land it drains beyond it, km² */
+interface Inlet { c: number; i: number; j: number; catchment: number; band: Band }
+
 const DI = [1, -1, 0, 0, 1, 1, -1, -1], DJ = [0, 0, 1, -1, 1, -1, 1, -1]
 
 class Heap {
@@ -169,48 +172,84 @@ export const near = (n: number, mark: (c: number) => boolean, max: number) => {
   return d
 }
 
-/** Shapes the land: a main valley through the middle, hills or mountains to either side, and the sea at one edge if wanted. */
-const shape = (s: Setup, n: number, cell: number) => {
+/** a side valley: where it meets the main one along it, on which side, how much of its angle it gains upstream per metre, how deep it is cut, and its bends */
+interface Side { at: number; side: 1 | -1; back: number; sin: number; deep: number; key: number; /** brings a second large river from beyond the map */ large: boolean }
+
+/** Shapes the land: a main valley through the middle with side valleys that point downstream, hills or mountains between them, and the sea in a bay at one edge if wanted. Inland, a second large river joins near the middle. */
+const shape = (s: Setup, n: number, cell: number, climate: Climate) => {
   const r = s.relief, A = 12 + 2400 * r * r, g = new Rng(s.seed, 41, 0, 0)
   const toSea: Record<Coast, [number, number]> = { none: [0, 0], north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0] }
   const coast = s.coast !== 'none', angle = g.next() * 2 * Math.PI
   // downstream along the valley; across it
   const dx = coast ? toSea[s.coast][0] : Math.cos(angle), dz = coast ? toSea[s.coast][1] : Math.sin(angle)
-  const shift = (g.next() - .5) * 1200, ox = -dz * shift, oz = dx * shift
-  const shore = 1900 + g.next() * 900, grade = .0015 + .003 * r
+  const k = (p: number) => key(s.seed, p)
+  const kM = k(1), kM2 = k(2), kF = k(3), kW1 = k(4), kW2 = k(5), kH = k(6), kR = k(7), kL = k(8), kC = k(9), kC2 = k(10), kS = k(11), kE = k(12), kB = k(13)
+  const meander = (along: number) => 900 * noise(kM, along / 3800, .5) + 250 * noise(kM2, along / 1300, .5)
+  const wander = (g.next() - .5) * 1200, shore = 1900 + g.next() * 900, grade = .0015 + .003 * r
   const floor0 = coast ? 3 + grade * shore : 220 + g.next() * 380
   const half = 450 + 900 * (1 - r) + g.next() * 300, rise = 1400 + 2600 * r
   const plain = 250 + 1300 * (1 - r), mountains = smoothstep(.35, .85, r)
-  const k = (p: number) => key(s.seed, p)
-  const kM = k(1), kM2 = k(2), kF = k(3), kW1 = k(4), kW2 = k(5), kH = k(6), kR = k(7), kL = k(8), kC = k(9), kC2 = k(10), kS = k(11)
-  const meander = (along: number) => 900 * noise(kM, along / 3800, .5) + 250 * noise(kM2, along / 1300, .5)
+  // inland rivers are large enough for a town to have grown where two of them meet
+  const catchment = coast ? 150 * 30 ** g.next() : 400 * 10 ** g.next(), catchmentRise = 200 + 900 * r
+  const sides: Side[] = [], meet = (g.next() - .5) * 500
+  const valley = (at: number, side: 1 | -1, large: boolean) => { const t = (large ? 50 + 20 * g.next() : 36 + 40 * g.next()) * Math.PI / 180; sides.push({ at, side, back: 1 / Math.tan(t), sin: Math.sin(t), deep: large ? 1 : (.55 + .45 * g.next()) * (.4 + .6 * smoothstep(.1, .6, r)), key: k(30 + sides.length), large }) }
+  const to = coast ? shore - 900 : WORLD * .7, first: 1 | -1 = g.next() < .5 ? 1 : -1
+  if (!coast) valley(meet, first, true)
+  for (const side of [1, -1] as const) for (let a = to - g.next() * 1800; a > -WORLD * .75; a -= 2200 + g.next() * 2800) if (coast || side !== first || Math.abs(a - meet) > 1900) valley(a, side, false)
+  // the main valley, or inland the place where the rivers meet, passes near the middle
+  const shift = coast ? wander : wander * .4 - meander(meet), ox = -dz * shift - (coast ? 0 : meet * dx), oz = dx * shift - (coast ? 0 : meet * dz)
+  /** where a side valley runs, `t` metres to the side of the main one */
+  const course = (v: Side, t: number) => v.at - t * v.back + smoothstep(200, 1500, t) * (420 * noise(v.key, t / 2600, .5) + 130 * noise(v.key + 1, t / 800, .5))
+  // a large river has built land out into the sea
+  const q = Math.max(0, climate.band(floor0 + catchmentRise).R) * catchment * 1e6 / 1000 / SEC_YEAR
+  const lobe = coast ? clamp(75 * Math.sqrt(q), 0, 850) * smoothstep(8, 30, q) : 0, mouth = meander(shore)
+  // headlands to both sides of the bay
+  const heads = [900 + 1100 * g.next(), 900 + 1100 * g.next()], bay = 600 + 500 * g.next()
   const h = new Float32Array(n * n)
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const x = -WORLD / 2 + i * cell, z = -WORLD / 2 + j * cell
-    const along = (x - ox) * dx + (z - oz) * dz, across = -(x - ox) * dz + (z - oz) * dx - meander(along)
-    let y = floor0 - grade * along + (2 + A * .012) * fbm(kF, x / 1500, z / 1500, 4)
+    const along = (x - ox) * dx + (z - oz) * dz, straight = -(x - ox) * dz + (z - oz) * dx, across = straight - meander(along), t = Math.abs(across)
+    // side valleys cut the hills down, less and less towards their heads
+    let cut = 1, second = Infinity
+    const bent = along + 520 * fbm(kB, x / 2400, z / 2400, 3)
+    for (const v of sides) {
+      if (across * v.side <= 0) continue
+      const off = Math.abs((v.large ? along : bent) - course(v, t)) * v.sin
+      if (v.large) { second = off; continue }
+      if (off > 1500) continue
+      const w = lerp(1300 - 450 * r, 600, smoothstep(0, 6000, t)), floor = 1 - v.deep * (1 - smoothstep(1200, 6500, t) * .75) * .93
+      cut = Math.min(cut, lerp(floor, 1, smoothstep(w * .12, w, off)))
+    }
     const wx = x + 700 * fbm(kW1, x / 3500, z / 3500, 3), wz = z + 700 * fbm(kW2, x / 3500 + 5.2, z / 3500 + 1.3, 3)
     const hill = clamp(.5 + .55 * fbm(kH, wx / 4200, wz / 4200, 8), 0, 1.2)
     const crest = ridged(kR, wx / 5200, wz / 5200, 7)
     const mass = .6 + .45 * fbm(kL, x / 9000, z / 9000, 2)
-    const side = smoothstep(half * .35, half + rise, Math.abs(across))
-    y += 1.5 * A * lerp(hill, crest, mountains) * mass * side
+    const side = smoothstep(half * .35, half + rise, t) * (second < half + rise ? smoothstep(half * .25, (half + rise) * .7, second) : 1)
+    // near the middle both large rivers keep to a shallow trough, or they would run side by side over the flat ground instead of meeting there
+    const bed = coast ? 0 : (1 - smoothstep(60, 480, Math.min(second, t))) * (1 - smoothstep(2600, 4200, Math.hypot(along - meet, across)))
+    let y = floor0 - grade * along + (2 + A * .012) * lerp(.35, 1, side) * (1 - .9 * bed) * fbm(kF, x / 1500, z / 1500, 4) - 5 * bed, up = 1.5 * A * lerp(hill, crest, mountains) * mass * side * cut
     if (coast) {
-      const sx = toSea[s.coast][0], sz = toSea[s.coast][1], par = -x * sz + z * sx
-      const d = x * sx + z * sz - shore - 450 * fbm(kC, par / 2600, .3, 4) - 120 * fbm(kC2, par / 500, .7, 3)
-      if (d < 0) y = 1.2 + (y - 1.2) * smoothstep(0, plain, -d)
+      const sx = dx, sz = dz, par = -x * sz + z * sx, b = straight - mouth, a = Math.abs(b)
+      const head = heads[b < 0 ? 0 : 1] * smoothstep(bay, bay + 2900, a) * (1 - .3 * smoothstep(4000, 6400, a))
+      const d = x * sx + z * sz - shore - head - lobe * Math.exp(-((b / (lobe * .9 + 300)) ** 2)) - 260 * fbm(kC, par / 2600, .3, 4) - 110 * fbm(kC2, par / 500, .7, 3)
+      // mountains come down to the sea over kilometres, here further inland, there nearer to it
+      const foot = (800 + 3000 * r) * clamp(.8 + .8 * noise(kE, par / 2300, .4), .4, 1.4)
+      up *= lerp(.015, 1, smoothstep(0, 1, -d / foot) ** 1.15)
+      if (d < 0) y = 1.2 + (y + up - 1.2) * smoothstep(0, plain, -d)
       else y = lerp(1.2, -1.5 - Math.min(55, d * .018) + 1.5 * noise(kS, x / 700, z / 700), smoothstep(0, 80, d))
-    }
+    } else y += up
     h[j * n + i] = y
   }
-  /** where the main valley enters the map from upstream */
-  let ex = 0, ez = 0
-  for (let a = 0; a > -WORLD; a -= cell) {
-    const m = meander(a), x = ox + a * dx - m * dz, z = oz + a * dz + m * dx
-    if (Math.abs(x) > WORLD / 2 || Math.abs(z) > WORLD / 2) break
-    ex = x; ez = z
+  /** where a valley enters the map from upstream */
+  const enter = (place: (step: number) => [number, number]): [number, number] => {
+    let e: [number, number] = [0, 0]
+    for (let k = 0; k < WORLD * 1.5; k += cell) { const [a, m] = place(k), x = ox + a * dx - m * dz, z = oz + a * dz + m * dx; if (Math.abs(x) > WORLD / 2 || Math.abs(z) > WORLD / 2) break; e = [x, z] }
+    return e
   }
-  return { h, A, entry: [ex, ez] as const, catchment: 150 * 30 ** g.next(), catchmentRise: 200 + 900 * r }
+  const entries = [{ at: enter(k => [-k, meander(-k)]), catchment }]
+  const large = sides.find(v => v.large)
+  if (large) entries.push({ at: enter(t => { const a = course(large, t); return [a, meander(a) + large.side * t] }), catchment: catchment * (.4 + .5 * g.next()) })
+  return { h, A, entries, catchmentRise, lobe, sea: [dx, dz] as const }
 }
 
 /** the sea: below sea level and connected to the open edge */
@@ -246,16 +285,19 @@ export const makeLand = (s: Setup, progress: (what: string) => void = () => {}):
   const t0 = performance.now(), n = s.cells, N = n * n, cell = WORLD / (n - 1), area = cell * cell
   const climate = new Climate(s.climate, s.warmer, s.wetter), ref = climate.band(0)
   progress('Raising hills')
-  const { h, A, entry, catchment, catchmentRise } = shape(s, n, cell)
-  // the main valley enters at the edge; water elsewhere may leave over any edge, or into the sea
-  let e = cellAt(entry[0], entry[1], n, cell), ei = e % n, ej = e / n | 0
-  if (Math.min(ei, n - 1 - ei) < Math.min(ej, n - 1 - ej)) ei = ei < n / 2 ? 0 : n - 1; else ej = ej < n / 2 ? 0 : n - 1
-  e = ej * n + ei
+  const { h, A, entries, catchmentRise, lobe, sea: seaward } = shape(s, n, cell, climate)
+  // the large rivers enter at the edge; water elsewhere may leave over any edge, or into the sea
+  const inlets: Inlet[] = entries.map(({ at, catchment }) => {
+    const c = cellAt(at[0], at[1], n, cell)
+    let i = c % n, j = c / n | 0
+    if (Math.min(i, n - 1 - i) < Math.min(j, n - 1 - j)) i = i < n / 2 ? 0 : n - 1; else j = j < n / 2 ? 0 : n - 1
+    return { c: j * n + i, i, j, catchment, band: climate.band(0) }
+  })
   const outlets = (water: Uint8Array) => {
     const o = new Uint8Array(N)
     for (let c = 0; c < N; c++) {
       const i = c % n, j = c / n | 0
-      if (water[c] === 1 || (i === 0 || j === 0 || i === n - 1 || j === n - 1) && Math.hypot(i - ei, j - ej) * cell > 1500) o[c] = 1
+      if (water[c] === 1 || (i === 0 || j === 0 || i === n - 1 || j === n - 1) && inlets.every(e => Math.hypot(i - e.i, j - e.j) * cell > 1500)) o[c] = 1
     }
     return o
   }
@@ -290,10 +332,8 @@ export const makeLand = (s: Setup, progress: (what: string) => void = () => {}):
   // runoff from land; open water gains rain and loses what evaporates
   const flow = new Float32Array(N), toQ = area / 1000 / SEC_YEAR
   for (let c = 0; c < N; c++) { if (water[c] === 1) continue; const b = climate.band(fill[c]); flow[c] = (lakeOf[c] >= 0 ? b.P - b.PET : b.R) * toQ }
-  // the main river brings water from a catchment beyond the map, where it enters it
-  const extBand = climate.band(h[e] + catchmentRise), inflow = extBand.R * catchment * 1e6 / 1000 / SEC_YEAR
-  const inlet = inflow > 0 ? e : -1
-  if (inlet >= 0) flow[inlet] += inflow
+  // the large rivers bring water from catchments beyond the map, where they enter it
+  for (const e of inlets) { e.band = climate.band(h[e.c] + catchmentRise); flow[e.c] += Math.max(0, e.band.R) * e.catchment * 1e6 / 1000 / SEC_YEAR }
   // a lake passes on what is left after evaporation; one that loses more than it gets has no outflow
   for (let k = N - 1; k >= 0; k--) {
     const c = order[k], r = recv[c], l = lakeOf[c]
@@ -319,6 +359,7 @@ export const makeLand = (s: Setup, progress: (what: string) => void = () => {}):
 
   progress('Tracing rivers')
   const rivers = traceRivers(n, cell, recv, order, flow, lakeOf, water, fill, lakes)
+  if (lobe) delta(rivers, n, cell, h, water, flow, lobe, seaward, new Rng(s.seed, 43, 0, 0))
   const level = new Float32Array(N).fill(NaN)
   for (let c = 0; c < N; c++) if (water[c] === 1) level[c] = 0; else if (water[c] === 2) level[c] = lakes[lakeOf[c]].level
   carve(h, n, cell, rivers, level, water)
@@ -331,7 +372,7 @@ export const makeLand = (s: Setup, progress: (what: string) => void = () => {}):
   let best = -1
   for (let c = 0; c < N; c++) if (water[c] === 3 && Math.abs(-WORLD / 2 + (c % n) * cell) < START && Math.abs(-WORLD / 2 + (c / n | 0) * cell) < START && (best < 0 || flow[c] > flow[best])) best = c
   if (best < 0) for (let c = 0; c < N; c++) if (water[c] === 3 && Math.abs(-WORLD / 2 + (c % n) * cell) < CITY / 2 && Math.abs(-WORLD / 2 + (c / n | 0) * cell) < CITY / 2 && (best < 0 || flow[c] > flow[best])) best = c
-  const river = best < 0 ? null : regime(best, n, cell, recv, h, climate, flow[best], inlet, extBand, catchment)
+  const river = best < 0 ? null : regime(best, n, cell, recv, h, climate, flow[best], inlets)
 
   const stats = summary(n, cell, h, water, trees, lakes)
   return { setup: s, n, cell, climate, height: h, level, water, flow, biome, trees, species, bold, lakes: lakes.filter(l => l.cells.length), rivers, river, stats: { ...stats, ms: performance.now() - t0 } }
@@ -396,6 +437,39 @@ const traceRivers = (n: number, cell: number, recv: Int32Array, order: Int32Arra
     }
     return Float32Array.from(pts.flat())
   })
+}
+
+/** The largest river splits into arms on the land it has built out into the sea. */
+const delta = (rivers: Float32Array[], n: number, cell: number, h: Float32Array, water: Uint8Array, flow: Float32Array, lobe: number, sea: readonly [number, number], r: Rng) => {
+  const at = (x: number, z: number) => cellAt(x, z, n, cell), mouths = rivers.filter(p => water[at(p[p.length - 4], p[p.length - 3])] === 1)
+  if (!mouths.length) return
+  const main = mouths.reduce((a, b) => b[b.length - 1] > a[a.length - 1] ? b : a), wide = main[main.length - 1]
+  if (wide < 12) return
+  // where it splits
+  let k = main.length - 4, way = 0
+  while (k > 8 && way < lobe * 1.5 + 250) { way += Math.hypot(main[k] - main[k - 4], main[k + 1] - main[k - 3]); k -= 4 }
+  const x0 = main[k], z0 = main[k + 1], top = main[k + 2], heading = Math.atan2(sea[1], sea[0]), arms = wide > 30 ? [-1, 1, r.next() < .5 ? -.45 : .45] : [-1, 1]
+  let left = 1
+  for (const arm of arms) {
+    const fan = arm * (.75 + .3 * r.next()), bends = r.next() * 6, share = (Math.abs(arm) < 1 ? .15 : .22) + .08 * r.next(), w = riverWidth(share * (wide / 5) ** 2), pts: number[] = [x0, z0, top, w]
+    let x = x0, z = z0, surface = top, done = false
+    for (let d = cell; d < lobe * 5 + 1500 && !done; d += cell) {
+      // away from the main arm at first, then towards the sea
+      const a = heading + fan * (1 - .75 * smoothstep(lobe * .5, lobe * 2 + 500, d)) + .35 * Math.sin(bends + d / 210)
+      x += cell * Math.cos(a); z += cell * Math.sin(a)
+      if (Math.max(Math.abs(x), Math.abs(z)) > WORLD / 2 - cell) break
+      const c = at(x, z)
+      if (water[c] === 2 || h[c] > top + 5) break
+      surface = Math.min(surface, Math.max(.05, h[c] - .3)); pts.push(x, z, surface, w)
+      done = water[c] === 1
+    }
+    // an arm that does not get to the sea is none
+    if (!done) continue
+    left -= share
+    for (let q = 0; q < pts.length; q += 4) { const c = at(pts[q], pts[q + 1]); if (!water[c]) { water[c] = 3; flow[c] = Math.max(flow[c], share * (wide / 5) ** 2) } }
+    rivers.push(Float32Array.from(pts))
+  }
+  for (; k < main.length; k += 4) main[k + 3] = riverWidth(left * (main[k + 3] / 5) ** 2)
 }
 
 /** Rivers dig a bed below their surface; banks next to them come down to a little above it. */
@@ -490,22 +564,20 @@ export const slopeAt = (h: Float32Array, n: number, cell: number, i: number, j: 
 }
 
 /** flow of the main river through the year, from the heights of its catchment */
-const regime = (c0: number, n: number, cell: number, recv: Int32Array, h: Float32Array, climate: Climate, q: number, inlet: number, ext: Band, catchment: number) => {
+const regime = (c0: number, n: number, cell: number, recv: Int32Array, h: Float32Array, climate: Climate, q: number, inlets: Inlet[]) => {
   const N = n * n, start = new Int32Array(N + 1), donors = new Int32Array(N)
   for (let c = 0; c < N; c++) if (recv[c] >= 0) start[recv[c] + 1]++
   for (let c = 0; c < N; c++) start[c + 1] += start[c]
   const put = start.slice()
   for (let c = 0; c < N; c++) if (recv[c] >= 0) donors[put[recv[c]]++] = c
   const monthly = new Array(12).fill(0), q2 = [c0], perMonth = cell * cell / 1000 / (SEC_YEAR / 12)
-  let gotInlet = false
+  let outside = 0
   for (let k = 0; k < q2.length; k++) {
     const c = q2[k], b = climate.band(h[c])
-    if (c === inlet) gotInlet = true
+    for (const e of inlets) if (e.c === c && e.band.R > 0) { outside += e.catchment; for (let m = 0; m < 12; m++) monthly[m] += e.band.runoff[m] * e.catchment * 1e6 / 1000 / (SEC_YEAR / 12) }
     for (let m = 0; m < 12; m++) monthly[m] += b.runoff[m] * perMonth
     for (let d = start[c]; d < start[c + 1]; d++) q2.push(donors[d])
   }
-  const outside = gotInlet ? catchment : 0
-  if (gotInlet) for (let m = 0; m < 12; m++) monthly[m] += ext.runoff[m] * outside * 1e6 / 1000 / (SEC_YEAR / 12)
   // scaled to the yearly mean found by routing, which also counts lakes
   const mean = monthly.reduce((s, x) => s + x, 0) / 12
   return { q, width: riverWidth(q), monthly: monthly.map(x => mean > 0 ? x * q / mean : 0), inflow: outside, catchment: q2.length * cell * cell / 1e6 + outside, x: -WORLD / 2 + (c0 % n) * cell, z: -WORLD / 2 + (c0 / n | 0) * cell }

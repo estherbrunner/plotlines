@@ -13,6 +13,11 @@ None open.
   - Dead ends: 3 to 5% of the junctions after 40 years, before 9 to 15%. Streets go on to the next one where the land allows it, and the city closes gaps before it opens new sides.
 - [ ] T57 A jam no longer kills a small city. Esther's twin of city 1 fell from 9,600 people to 141: its only bridge jammed in year 12, police and fire could not get through, a quarter of the people counted as without service, and over 4,000 left within two years. Widening cost 2.8 m, less than a month's income, but the city was broke and banks lent next to nothing for streets. Such a jam now counts like a failing service: savings and rescue loans are there for it. On the streets of that game (commit feedc93) all eight populations tried died, now eight of eight live. Look at: a jam at a bridge in a poor city, and whether the proposal to widen it offers a loan.
 - [ ] T56 Roads to the neighbouring cities lead around lakes. Report `2026-12-25-120252`: the planner saw water only inside the city's region. On 29 lands the longest water crossed is now 307 m, before up to 4.6 km. Look at a new city on the same land (city 1, gentle, continental, coast in the north), zoomed out in 3D.
+- [ ] T59 Finer terrain, asked for by Esther. Every land changes, so it needs a new city. Pictures `T59-*.png`. Look at, zoomed out in 3D, with 10,000 people:
+  - City 4, mountainous, oceanic, coast in the west: a plain between the mountains and the sea, and a large delta. In mountains the ground within 500 m of the shore is now 65 m high, before 467 m (medians).
+  - City 1, hilly, oceanic, coast in the north: a bay with a delta. Small rivers keep a single mouth.
+  - City 1, hilly, oceanic, no coast: two rivers meet in the city.
+  - Are there still enough steep places? In mountains about twice as much land can be built on as before.
 - [ ] T20 No more broken plots. Nothing to look at.
 
 ## Cluster: Traffic (changes the economy, new baseline)
