@@ -8,17 +8,11 @@ None open.
 
 ## Ready to test
 
-- [ ] T59 Finer terrain, asked for by Esther. Every land changes, so it needs a new city. Pictures `T59-*.png`. Look at, zoomed out in 3D, with 10,000 people:
-  - City 4, mountainous, oceanic, coast in the west: a plain between the mountains and the sea, and a large delta. In mountains the ground within 500 m of the shore is now 65 m high, before 467 m (medians).
-  - City 1, hilly, oceanic, coast in the north: a bay with a delta. Small rivers keep a single mouth.
-  - City 1, hilly, oceanic, no coast: two rivers meet in the city.
-  - Are there still enough steep places? In mountains about twice as much land can be built on as before.
 - [ ] T60 New layout, asked for by Esther. Pictures `T60-*.png`. Look at:
   - 3D fills the window. Year, population and money in the top bar open statistics, analysis with the map, or finance and budget. Time goes on behind the overlay.
   - Proposals, buildings and land for sale appear in cards on the right. Pointing at an option of a proposal moves its mark in 3D to that site.
-  - A layer chosen on the map also colours the 3D city, with a button there to switch it off. Useful, or should 3D always look the same?
+  - A layer chosen on the map also colours the 3D city, with a button there to switch it off. Esther wants to keep that.
   - Settings for a new city moved to New city, and nothing restarts before you press Start.
-- [ ] T20 No more broken plots. Nothing to look at.
 
 ## Cluster: Traffic (changes the economy, new baseline)
 
@@ -63,7 +57,7 @@ Decided on 2026-12-24:
 
 ### 1. First budget
 
-- [ ] T5 Accounts per department: income, running costs, renewals and investments, instead of one share (`funded`) for all. Savings (T39) become the reserve of the finance department.
+- [ ] T5 (taken) Accounts per department: income, running costs, renewals and investments, instead of one share (`funded`) for all. Savings (T39) become the reserve of the finance department.
 - [ ] T11a Budget day: choose investments, set each department's amount in money, next to what keeps today's service. An automatic mayor for `verify` goes through the same budget. Budgets go into the journal, so that reports can be replayed. The many kinds of facility and their proposals, with T45 also four kinds of school, have to become a manageable number of decisions, for example as programmes. Needs T5.
 - [ ] T11b Ministers spend their amount by themselves, renewals included, and cut service when it runs out. Needs T11a.
 - [ ] T11c The pace: a year lasts 3 seconds at 4 months a second, too short between two budgets. Needs T11a.
