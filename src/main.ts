@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { BORROWED, BUILDING, DEPARTMENTS, INCOME, ITEMS, REPAID, REPAIRS, RENEWALS, RUNNING, STAFF, SUPPORT } from './accounts.ts'
 import { GOALS, KINDS, ESSENTIAL, PARK, LANDMARK, STREET, CROSSING, BUS, VOCATIONAL, UNIVERSITY } from './services.ts'
 import type { Move } from './services.ts'
 import type { FromWorker, PlotInfo, PublicInfo, SiteInfo, ToWorker, View } from './worker.ts'
@@ -25,6 +26,7 @@ let zoom = 1, panX = 0, panY = 0
 
 const num = (x: number) => Math.round(x).toLocaleString('en-GB')
 const million = (x: number) => `${x < 0 ? '−' : ''}${(Math.abs(x) / 1e6).toFixed(Math.abs(x) < 1e7 ? 1 : 0)} m`
+const small = (x: number) => x < 1e6 ? `${(x / 1e6).toFixed(2)} m` : million(x)
 
 const SERVICE = { police: 'Police', fire: 'Firefighters', school: 'Primary schools', secondary: 'Secondary schools', vocational: 'Vocational schools', university: 'University', hospital: 'Hospitals', water: 'Water', power: 'Power', waste: 'Waste', sewage: 'Sewage', park: 'Parks' }
 const TOPIC = [...KINDS.map(k => SERVICE[k.id]), 'Landmark', 'Streets', 'Bridge or tunnel', 'Buses']
@@ -564,15 +566,28 @@ $('kind').innerHTML = '<option value="-1">Weakest of all nine</option>' + KINDS.
 $('kind').onchange = () => { setLayer('services') }
 
 // ---------- city purse and land ----------
-const BOOKS: [keyof Stats, string][] = [['bTax', 'Taxes'], ['bGuests', 'Tourist tax'], ['bFares', 'Bus passes'], ['bStaff', 'Service staff'], ['bRunning', 'Energy and material'], ['bRepairs', 'Repairs'], ['bStreets', 'Streets'], ['bAdmin', 'Administration'], ['bSupport', 'Support'], ['bLoans', 'Loans: interest and repayment'], ['bBuild', 'Building, renewal, land']]
+/** the department whose books are open; -1: the whole city */
+let desk = -1
+/** the books by department, and what one of them, or the whole city, takes in and spends */
+const books = () => {
+  const m = city?.accounts, N = ITEMS.length
+  if (!m) return
+  const sum = (d: number, items: number[]) => { let s = 0; for (let k = 0; k < DEPARTMENTS.length; k++) if (d < 0 || d === k) for (const i of items) s += m[k * N + i]; return s }
+  const row = (d: number, name: string) => `<tr${d === desk ? ' class="on"' : ''}><th scope="row"><button data-desk="${d}" aria-pressed="${d === desk}">${name}</button></th>${[[INCOME, BORROWED], [STAFF, RUNNING, REPAIRS, SUPPORT, REPAID], [RENEWALS, BUILDING]].map(g => { const x = Math.abs(sum(d, g)); return `<td>${x < 5000 ? '–' : small(x)}</td>` }).join('')}</tr>`
+  const on = document.activeElement as HTMLElement | null, was = on?.closest('#departments') ? on.dataset.desk : undefined
+  $('departments').innerHTML = DEPARTMENTS.map((name, d) => row(d, name)).join('') + row(-1, 'Whole city')
+  if (was) $('departments').querySelector<HTMLElement>(`[data-desk="${was}"]`)?.focus()
+  const all = ITEMS.map((_, i) => sum(desk, [i])), top = Math.max(1, ...all.map(Math.abs))
+  $('books-of').textContent = desk < 0 ? 'Whole city' : DEPARTMENTS[desk]
+  $('books').innerHTML = ITEMS.map((name, i) => Math.abs(all[i]) < 5000 ? '' : `<tr><th scope="row">${name}</th><td>${small(Math.abs(all[i]))}</td><td><i style="width:${Math.round(Math.abs(all[i]) / top * 100)}%"${all[i] > 0 ? ' class="in"' : ''}></i></td></tr>`).join('') || '<tr><td>No income and no costs yet.</td></tr>'
+}
+$('departments').onclick = e => { const b = (e.target as HTMLElement).closest('button'); if (b) { desk = +b.dataset.desk!; books() } }
 const budget = () => {
   const x = mine?.rows.at(-1), top = view ? view.years.reduce((b, y, t) => view!.price[t] < Infinity && (b < 0 || y < view!.years[b]) ? t : b, -1) : -1
   if (!x || !view) return
   const t = tile >= 0 ? tile : top, price = t < 0 ? Infinity : view.price[t], years = t < 0 ? Infinity : view.years[t]
   $('purse').innerHTML = [['Income a month', million(x.cityIncome)], ['Left over a month', million(x.cityNet)], ['Needed for renewal', `${million(x.provision)} a month`], ['Land', `${x.tiles} of ${view.open.length} tiles`]].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')
-  // a year's average, or single building bills would hide the rest
-  const year = mine!.rows.slice(-12), mean = (k: keyof Stats) => year.reduce((s, r) => s + r[k], 0) / year.length, all = BOOKS.map(([k]) => mean(k)), top1 = Math.max(...all)
-  $('books').innerHTML = BOOKS.map(([k, name], i) => `<tr><th scope="row">${name}</th><td>${million(all[i])}</td><td><i style="width:${Math.round(all[i] / top1 * 100)}%"${i < 3 ? ' class="in"' : ''}></i></td></tr>`).join('')
+  books()
   const says = `${price === Infinity ? '' : `costs ${million(price)}. ${years < Infinity ? `Judging by land values and building next to it, it pays for itself in about ${num(Math.max(1, years))} years.` : 'The city spends more than it takes in, so new land would not pay for itself.'}`}`
   $('offer').textContent = `This tile ${says}`
   $('best').textContent = top < 0 ? 'There is no more land to buy.' : tile >= 0 ? '' : `The most promising tile ${says} Pick a framed tile next to the city to buy it.`

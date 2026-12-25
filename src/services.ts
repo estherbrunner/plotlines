@@ -1,3 +1,4 @@
+import { BUILDING, DEPARTMENTS, FINANCE, INCOME, RENEWALS, TRANSPORT, inCharge } from './accounts.ts'
 import { WIDENINGS } from './streets.ts'
 import type { Sim } from './sim.ts'
 import { Rng } from './rng.ts'
@@ -120,7 +121,7 @@ export class Services {
   sim: Sim; list: Facility[] = []; proposals: Proposal[] = []
   /** quality per kind and junction at [kind * nodes + node], and effects of streets and facilities on the homes there */
   cover: Float32Array; /** what cover would be with all staff in place and nothing worn: distance and room only */ served: Float32Array; ext: Float32Array
-  residents: Float64Array; /** per kind: who uses it at each junction. Everybody, except for schools */ users: Float64Array[]; without: Uint8Array; running = 0; keep = 0; provision = 0; retry = new Float64Array(BUS + 1); nextId = 1; mean = new Float64Array(K).fill(1); uncovered = 0
+  residents: Float64Array; /** per kind: who uses it at each junction. Everybody, except for schools */ users: Float64Array[]; without: Uint8Array; running = 0; keep = 0; /** the same per department */ runs = new Float64Array(DEPARTMENTS.length); keeps = new Float64Array(DEPARTMENTS.length); provision = 0; retry = new Float64Array(BUS + 1); nextId = 1; mean = new Float64Array(K).fill(1); uncovered = 0
   /** share of the wanted staff the budget pays for */
   funded = 1; nodePlots: number[][]; homes = 0; growth = .02
   log: { month: number; text: string }[] = []
@@ -298,14 +299,18 @@ export class Services {
     }
     // energy and material cost what they cost in this city, and old buildings need ever more repairs
     let run = 0, keep = 0, provision = 0, fame = 0, draw = 0
+    const runs = this.runs.fill(0), keeps = this.keeps.fill(0)
     for (const f of this.list) if (f.opens <= this.sim.month) {
-      const v = this.value(f), age = this.sim.o.ageing ? this.age(f) / this.life(f) : 0, good = this.condition(f)
+      const v = this.value(f), age = this.sim.o.ageing ? this.age(f) / this.life(f) : 0, good = this.condition(f), d = inCharge(f.kind), ran = run, kept = keep
       keep += v * UPKEEP * (1 + 1.5 * Math.min(1.5, age) ** 2); if (this.sim.o.ageing) provision += v * .65 / this.life(f) / 12
       if (f.mark >= 0) { run += LANDMARKS[f.mark].running * f.size * this.sim.level; draw += LANDMARKS[f.mark].draw * f.size * good; fame += good * f.size }
       else if (f.kind === BUS) run += this.busesAt(f) * BUS_RUNNING * this.sim.level
       else run += KINDS[f.kind].running * CLASSES[f.level].running * Math.min(f.load, this.room(f.kind, f.size)) / 1000 * this.expect * this.sim.level
+      runs[d] += run - ran; keeps[d] += keep - kept
     }
+    const kept = keep
     for (const [c, x] of m.crossings.entries()) if (t.built[x.links[0]] && this.sim.open[m.ltile[x.links[0]]]) keep += this.spanPrice(c) * UPKEEP
+    keeps[TRANSPORT] += keep - kept
     this.running = run; this.keep = keep; this.provision = provision; this.draw = draw; this.fame = .07 * Math.sqrt(fame)
   }
   /** guest nights the landmarks draw, and what they add to everybody's well-being: pride, and somewhere to go */
@@ -767,7 +772,7 @@ export class Services {
   /** `fund`: how much of the savings may be used, for whatever the purse cannot pay; a loan covers the rest */
   build(k: number, s: Site, free = false, fund = 0, credit = this.credit(k)) {
     const { sim } = this, { month } = sim
-    if (!free) { const x = Math.min(fund, sim.fund, Math.max(0, s.price - Math.max(0, sim.cityCash - .3 * sim.cityIncome))); sim.fund -= x; sim.cityCash += x; sim.bank.borrow(Math.min(credit, s.price + .3 * sim.cityIncome - sim.cityCash)); sim.cityCash -= s.price; sim.pool += s.price - s.land; this.spent += s.price }
+    if (!free) { const x = Math.min(fund, sim.fund, Math.max(0, s.price - Math.max(0, sim.cityCash - .3 * sim.cityIncome))); sim.fund -= x; sim.cityCash += x; sim.bank.borrow(Math.min(credit, s.price + .3 * sim.cityIncome - sim.cityCash)); sim.cityCash -= s.price; sim.pool += s.price - s.land; sim.accounts.add(inCharge(k), s.what === 'patch' || s.what === 'renew' || s.what === 'cleaner' ? RENEWALS : BUILDING, -s.price) }
     if (s.what === 'bridge' || s.what === 'tunnel') { this.spans.push({ crossing: sim.map.crossing[s.links![0]], opens: month + (s.what === 'tunnel' ? 36 : 24) }); return }
     if (s.what === 'widen') { for (const e of s.links!) { sim.traffic.lanes[e]++; sim.traffic.lanes[e ^ 1]++ } return }
     if (s.what === 'line') { sim.buses.open(s.bus!.stops, month + 6, s.bus!.every); return }
@@ -792,8 +797,8 @@ export class Services {
     for (const g of s.gone ?? []) g.closes = opens
     if (free) this.staffed(made)
   }
-  /** this month's building bills */
-  spent = 0
+  /** the department a public employer belongs to; administration is part of finance */
+  payer(firm: number) { const f = this.list.find(x => x.firm === firm); return f ? inCharge(f.kind) : FINANCE }
 
   /** choice: index of a site, or later */
   answer(id: number, choice: number | 'later', save = false) {
@@ -870,7 +875,7 @@ export class Services {
   close(f: Facility) {
     const { sim } = this
     if (f.firm >= 0) sim.closeFirm(f.firm)
-    for (const p of f.plots) { const v = this.ground(p); sim.bPub[p] = 0; sim.bBusy[p] = 0; sim.bLand[p] = v; sim.cityCash += v; sim.fromOutside(v) }
+    for (const p of f.plots) { const v = this.ground(p); sim.bPub[p] = 0; sim.bBusy[p] = 0; sim.bLand[p] = v; sim.cityCash += v; sim.fromOutside(v); sim.accounts.add(inCharge(f.kind), INCOME, v) }
     this.list = this.list.filter(x => x !== f)
     this.proposals = this.proposals.filter(p => !p.sites.some(s => s.of === f || s.gone?.includes(f)))
     this.log.push({ month: sim.month, text: `${this.nameOf(f)} closed, its land sold` })

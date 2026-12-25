@@ -6,6 +6,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { Sim, defaultOptions, type Stats } from './sim.ts'
 import { groundOf } from './ground.ts'
 import { BLOCK } from './map.ts'
+import { FINANCE, REPAID } from './accounts.ts'
 import { defaultSetup, makeLand, type Setup } from './terrain.ts'
 
 interface City { name: string; seed: number; people: number; tiles: number; years: number; /** in year 30 everything the city owns is worn out, and it owes a year's income */ trial?: boolean; land?: Partial<Setup> }
@@ -40,11 +41,12 @@ const run = (c: City): Outcome => {
   let peak = 0, low = 1, lowYear = 0, idle = 0, last: Stats[] = []
   try {
     for (let m = 0; m < c.years * 12; m++) {
-      if (c.trial && m === 360) { for (const f of s.services.list) f.renewed = m - 720; s.fromOutside(-s.cityCash - s.fund); s.cityCash = s.fund = 0; s.bank.owe(12 * s.cityIncome) }
+      if (c.trial && m === 360) { for (const f of s.services.list) f.renewed = m - 720; s.fromOutside(-s.cityCash - s.fund); s.accounts.add(FINANCE, REPAID, -s.cityCash - s.fund); s.cityCash = s.fund = 0; s.bank.owe(12 * s.cityIncome) }
       s.step()
       const x = s.history.at(-1)!, bad = Object.entries(x).filter(([, v]) => !Number.isFinite(v)).map(([k]) => k), year = 1 + (m / 12 | 0)
       if (bad.length) { errors.push(`year ${year}: not a number: ${bad.join(', ')}`); break }
       if (Math.abs(x.ledger) > 1) { errors.push(`year ${year}: ${x.ledger} of money appeared or vanished`); break }
+      if (Math.abs(s.accounts.lost) > 1) { errors.push(`year ${year}: ${s.accounts.lost} of the city's money is in no department's books`); break }
       if (x.debt > 40 * Math.max(1, x.cityIncome)) { errors.push(`year ${year}: owes ${Math.round(x.debt / x.cityIncome)} months of its income`); break }
       peak = Math.max(peak, x.pop)
       if (x.pop / peak < low) { low = x.pop / peak; lowYear = year }

@@ -1,3 +1,4 @@
+import { BORROWED, FINANCE, REPAID } from './accounts.ts'
 import { clamp } from './noise.ts'
 import type { Sim } from './sim.ts'
 
@@ -39,7 +40,7 @@ export class Bank {
   borrow(x: number, gap = false) {
     if (x <= 0) return
     const { sim } = this, rate = this.rate(x), old = gap ? this.loans.find(l => l.gap) : undefined
-    sim.cityCash += x; sim.fromOutside(x)
+    sim.cityCash += x; sim.fromOutside(x); sim.accounts.add(FINANCE, BORROWED, x)
     if (old) { old.rate = (old.rate * old.left + rate * x) / (old.left + x); old.left += x; old.pay = old.left * annuity(old.rate, BRIDGE) }
     else this.loans.push({ left: x, rate, pay: x * annuity(rate, gap ? BRIDGE : TERM), gap })
   }
@@ -56,7 +57,7 @@ export class Bank {
       if (share < 1) l.pay = Math.max(l.pay, l.left * annuity(l.rate, l.gap ? BRIDGE : TERM))
     }
     this.loans = this.loans.filter(l => l.left > 1)
-    sim.cityCash -= paid; sim.fromOutside(-paid)
+    sim.cityCash -= paid; sim.fromOutside(-paid); sim.accounts.add(FINANCE, REPAID, -paid)
     this.late = share < .99 ? this.late + 1 : 0
     if (this.late > PATIENCE) this.settle()
     return paid
@@ -64,7 +65,7 @@ export class Bank {
   /** nobody waits for ever for bills a city cannot pay: beyond a few months' income they are lost */
   giveUp() {
     const { sim } = this, x = -ARREARS * Math.max(1, sim.cityIncome) - sim.cityCash
-    if (x > 0) { sim.cityCash += x; sim.fromOutside(x); this.lost += x; this.barred = sim.month + BARRED }
+    if (x > 0) { sim.cityCash += x; sim.fromOutside(x); sim.accounts.add(FINANCE, BORROWED, x); this.lost += x; this.barred = sim.month + BARRED }
   }
   /** better a part of the money than none */
   settle() {
