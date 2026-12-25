@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { BORROWED, BUILDING, DEPARTMENTS, INCOME, ITEMS, REPAID, REPAIRS, RENEWALS, RUNNING, STAFF, SUPPORT } from './accounts.ts'
+import { BUILDING, DEPARTMENTS, FINANCE, INCOME, ITEMS, REPAID, REPAIRS, RENEWALS, RUNNING, STAFF, SUPPORT } from './accounts.ts'
 import { GOALS, KINDS, ESSENTIAL, PARK, LANDMARK, STREET, CROSSING, BUS, VOCATIONAL, UNIVERSITY } from './services.ts'
 import type { Move } from './services.ts'
 import type { FromWorker, PlotInfo, PublicInfo, SiteInfo, ToWorker, View } from './worker.ts'
@@ -545,7 +545,8 @@ const news = (c: PublicInfo) => {
   const share = (x: number) => `${Math.round(x * 100)}%`
   $('culture').innerHTML = c.culture.map((t, i) => `<tr><th scope="row">${LIKES[i]}</th><td>${share(t.keen)}</td><td>${share(t.cool)}</td><td>${share(founded![i].keen)}</td></tr>`).join('')
   $('trades').innerHTML = c.trades.map(t => `<tr><th scope="row">${t.name[0].toUpperCase()}${t.name.slice(1)}</th><td>${num(t.pay)}</td><td>${num(t.open)}</td></tr>`).join('')
-  $('funded').textContent = c.funded < .98 ? `The budget pays for only ${Math.round(c.funded * 100)}% of the staff asked for here. Raise taxes, spend less elsewhere, or ask for less.` : ''
+  const short = DEPARTMENTS.map((name, d) => ({ name, part: c.funded[d], staff: c.accounts[d * ITEMS.length + STAFF] })).filter(d => d.staff && d.part < .98).sort((a, b) => a.part - b.part)
+  $('funded').textContent = short.length ? `Money is short. Of the staff they ask for, the budget pays: ${short.map(d => `${d.name} ${Math.round(d.part * 100)}%`).join(', ')}. Raise taxes, spend less elsewhere, or ask for less.` : ''
   const x = mine?.rows.at(-1)
   if (x) for (const k of KINDS) $(`o-${k.id}`).textContent = `${val(k.id)}% staff, ${Math.round(Math.min(1, x[k.id]) * 100)}% quality`
 }
@@ -573,13 +574,15 @@ const books = () => {
   const m = city?.accounts, N = ITEMS.length
   if (!m) return
   const sum = (d: number, items: number[]) => { let s = 0; for (let k = 0; k < DEPARTMENTS.length; k++) if (d < 0 || d === k) for (const i of items) s += m[k * N + i]; return s }
-  const row = (d: number, name: string) => `<tr${d === desk ? ' class="on"' : ''}><th scope="row"><button data-desk="${d}" aria-pressed="${d === desk}">${name}</button></th>${[[INCOME, BORROWED], [STAFF, RUNNING, REPAIRS, SUPPORT, REPAID], [RENEWALS, BUILDING]].map(g => { const x = Math.abs(sum(d, g)); return `<td>${x < 5000 ? '–' : small(x)}</td>` }).join('')}</tr>`
+  const row = (d: number, name: string) => `<tr${d === desk ? ' class="on"' : ''}><th scope="row"><button data-desk="${d}" aria-pressed="${d === desk}">${name}</button></th>${[[INCOME], [STAFF, RUNNING, REPAIRS, SUPPORT, REPAID], [RENEWALS, BUILDING]].map(g => { const x = Math.abs(sum(d, g)); return `<td>${x < 5000 ? '–' : small(x)}</td>` }).join('')}</tr>`
   const on = document.activeElement as HTMLElement | null, was = on?.closest('#departments') ? on.dataset.desk : undefined
   $('departments').innerHTML = DEPARTMENTS.map((name, d) => row(d, name)).join('') + row(-1, 'Whole city')
   if (was) $('departments').querySelector<HTMLElement>(`[data-desk="${was}"]`)?.focus()
   const all = ITEMS.map((_, i) => sum(desk, [i])), top = Math.max(1, ...all.map(Math.abs))
   $('books-of').textContent = desk < 0 ? 'Whole city' : DEPARTMENTS[desk]
   $('books').innerHTML = ITEMS.map((name, i) => Math.abs(all[i]) < 5000 ? '' : `<tr><th scope="row">${name}</th><td>${small(Math.abs(all[i]))}</td><td><i style="width:${Math.round(Math.abs(all[i]) / top * 100)}%"${all[i] > 0 ? ' class="in"' : ''}></i></td></tr>`).join('') || '<tr><td>No income and no costs yet.</td></tr>'
+  const x = mine?.rows.at(-1)
+  $('savings').textContent = x && desk <= FINANCE ? `Finance also keeps the savings: ${million(x.fund)}, on top of ${million(x.cityCash)} in reserve.` : ''
 }
 $('departments').onclick = e => { const b = (e.target as HTMLElement).closest('button'); if (b) { desk = +b.dataset.desk!; books() } }
 const budget = () => {

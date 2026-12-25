@@ -9,6 +9,17 @@ const OF_KIND = [SECURITY, SECURITY, EDUCATION, HEALTH, UTILITIES, UTILITIES, UT
 /** the department in charge of a kind of facility or proposal */
 export const inCharge = (kind: number) => OF_KIND[kind]
 
+/** How readily each department gives way when money for staff runs short, and the least it keeps. Nobody goes without water because a park needs its gardeners. */
+const GIVES = [1.6, 1, 1.2, .8, .5, .6, 1, 1, 2.5], LEAST = [.4, .4, .4, .4, .4, .4, .4, .4, .2]
+/** what part of the staff each department asks for it gets, so that all together cost no more than `plan` */
+export const divide = (asked: Float64Array, plan: number) => {
+  const total = asked.reduce((a, x) => a + x, 0), at = (cut: number) => asked.map((_, d) => Math.max(LEAST[d], 1 - cut * GIVES[d]))
+  if (total <= plan) return at(0)
+  let low = 0, high = 2
+  for (let k = 0; k < 40; k++) { const cut = (low + high) / 2; if (at(cut).reduce((a, s, d) => a + s * asked[d], 0) > plan) low = cut; else high = cut }
+  return at(high)
+}
+
 const SIZE = DEPARTMENTS.length * ITEMS.length
 
 /** Who in the city takes in and spends what. It only keeps the books: nothing here moves money. */

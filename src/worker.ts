@@ -21,7 +21,7 @@ export interface View { use: Int8Array; floors: Uint8Array; /** share of each pl
   /** fumes, and share of the natural trees on free land still standing, per crossing; trees per plot */ smog: Float32Array; alive: Float32Array; woods: Float32Array }
 export interface PublicInfo {
   /** share of the wanted staff the budget pays for */
-  funded: number
+  /** per department: the part of the staff it asks for that the budget pays */ funded: Float64Array
   facilities: { kind: number; /** which landmark, or -1 */ mark: number; size: number; plots: number[]; ready: boolean; /** 1: as good as new */ state: number }[]
   /** bus lines: stops, streets, minutes between two buses, commuters who use it */ lines: { stops: number[]; links: number[]; every: number; riders: number; ready: boolean }[]
   /** per department and item of `accounts.ts`: what came in and, below zero, went out in an average month of the last year */ accounts: Float64Array
@@ -114,7 +114,7 @@ const culture = (s: Sim) => {
 }
 const city = (s: Sim): PublicInfo => ({
   culture: culture(s),
-  funded: s.services.funded, accounts: s.accounts.mean(),
+  funded: s.services.funded.slice(), accounts: s.accounts.mean(),
   facilities: s.services.list.map(f => ({ kind: f.kind, mark: f.mark, size: f.size, plots: f.plots, ready: f.opens <= s.month && f.works <= s.month, state: s.services.condition(f) })),
   proposals: s.services.proposals.map(p => ({ id: p.id, kind: p.kind, topic: p.topic, state: p.state, name: p.sites[0].of ? s.services.nameOf(p.sites[0].of) : '', far: p.far, pop: p.pop, cap: p.cap, credit: s.services.credit(p.kind, s.services.dire(p)), rate: s.bank.rate(p.sites[p.pick].price), sites: p.sites.map(x => ({ ...site(s, x, p.kind), fund: s.services.fundFor(p, x) })), pick: p.pick, doubt: !!p.doubt, ahead: !!p.ahead, late: p.late })),
   lines: s.buses.lines.map(l => ({ stops: l.stops, links: s.buses.way(l.stops), every: l.every, riders: Math.round(l.riders), ready: l.opens <= s.month })),

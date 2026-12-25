@@ -12,6 +12,8 @@ None open.
 - [ ] T67 Ministers count what is planned. Approved buildings count from the day you approve them, for their places and for the people they will reach. While the city saves up for a service, its minister asks for nothing else, unless the service is failing and the money is more than two years away; the proposal then says so, and what you choose replaces the project on the list. Two proposals for the same service: approving one withdraws the other. For three cities over 30 years, proposals for something already on the savings list fell from 114 to 12. Try it: save up for a hospital or a school, and approve one that is asked for. Does the minister keep quiet long enough, and not too long?
 
 
+- [ ] T5 Accounts per department. Under Finance and budget a table shows for each of the nine departments what came in, what it cost and what it invested in an average month of the last year; pick one to see what for. Every movement of the city's money is booked, and `verify` fails if any is not. When money for staff runs short, departments no longer lose alike: with a deep tax cut utilities keep 72% of their staff, culture 20%, where all kept about 57% before. Savings show with finance. Try it: lower the income tax to 8% for a few years. Are the figures easy to read, and do the right departments suffer first?
+
 ## Cluster: Traffic (changes the economy, new baseline)
 
 Measured in six cities after 45 years (flat 1 and coast 3, three runs each). Widening works: of 348 jammed streets, 27 were still jammed a year later and 43 after five years. But they then carry about 65% more cars, and jams appear elsewhere: most jammed streets were never widened. Lorries make a quarter of the kilometres of work and freight traffic, but only 1 to 6% of the time lost in jams; the rest are people driving to work. Shopping trips are not counted.
@@ -63,7 +65,6 @@ Decided on 2026-12-24:
 
 ### 1. First budget
 
-- [ ] T5 Accounts per department: income, running costs, renewals and investments, instead of one share (`funded`) for all. Savings (T39) become the reserve of the finance department.
 - [ ] T11a Budget day: choose investments, set each department's amount in money, next to what keeps today's service. An automatic mayor for `verify` goes through the same budget. Budgets go into the journal, so that reports can be replayed. The many kinds of facility and their proposals, with T45 also four kinds of school, have to become a manageable number of decisions, for example as programmes. Needs T5.
 - [ ] T11b Ministers spend their amount by themselves, renewals included, and cut service when it runs out. Needs T11a.
 - [ ] T11c The pace: a year lasts 3 seconds at 4 months a second, too short between two budgets. Needs T11a.

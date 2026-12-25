@@ -1,4 +1,4 @@
-import { BUILDING, DEPARTMENTS, FINANCE, INCOME, RENEWALS, TRANSPORT, inCharge } from './accounts.ts'
+import { BUILDING, DEPARTMENTS, FINANCE, divide, INCOME, RENEWALS, TRANSPORT, inCharge } from './accounts.ts'
 import { WIDENINGS } from './streets.ts'
 import type { Sim } from './sim.ts'
 import { Rng } from './rng.ts'
@@ -123,7 +123,7 @@ export class Services {
   cover: Float32Array; /** what cover would be with all staff in place and nothing worn: distance and room only */ served: Float32Array; ext: Float32Array
   residents: Float64Array; /** per kind: who uses it at each junction. Everybody, except for schools */ users: Float64Array[]; without: Uint8Array; running = 0; keep = 0; /** the same per department */ runs = new Float64Array(DEPARTMENTS.length); keeps = new Float64Array(DEPARTMENTS.length); provision = 0; retry = new Float64Array(BUS + 1); nextId = 1; mean = new Float64Array(K).fill(1); uncovered = 0
   /** share of the wanted staff the budget pays for */
-  funded = 1; nodePlots: number[][]; homes = 0; growth = .02
+  /** per department: the part of the staff it asks for that the budget pays */ funded = new Float64Array(DEPARTMENTS.length).fill(1); nodePlots: number[][]; homes = 0; growth = .02
   log: { month: number; text: string }[] = []
 
   constructor(sim: Sim) {
@@ -328,7 +328,7 @@ export class Services {
   value(f: Facility) { return (f.mark < 0 ? spec(f.kind).cost * CLASSES[f.level].cost * f.size / CLASSES[f.level].size : LANDMARKS[f.mark].cost * f.size) * this.sim.publicPrice }
   nameOf(f: Facility) { return f.mark < 0 ? spec(f.kind).names[f.level] : LANDMARKS[f.mark].name }
 
-  /** staff every facility needs, scaled down together when the budget falls short */
+  /** staff every facility needs; when the budget falls short, some departments give way more than others */
   staff(pop: number, plan: number, offices: number[]) {
     const { sim } = this, { policy: P } = sim, want = new Map<number, number>()
     for (const f of offices) want.set(f, pop * .008 * P.services / offices.length)
@@ -338,11 +338,10 @@ export class Services {
       const e = KINDS[f.kind], cap = this.room(f.kind, f.size)
       want.set(f.firm, e.staff * CLASSES[f.level].staff * Math.min(cap, Math.max(f.load, cap * (f.opens > sim.month - 6 ? .6 : .15))) / 1000 * this.expect * P[e.id])
     }
-    let sum = 0
-    for (const x of want.values()) sum += x
-    const share = Math.max(.4, Math.min(1, plan / Math.max(1, sum)))
-    this.funded = share
-    for (const [f, x] of want) sim.fTarget[f] += Math.max(-.05 * sim.fTarget[f] - .1, Math.min(Math.max(.1 * sim.fTarget[f] + 1, .15 * x), x * share - sim.fTarget[f]))
+    const asked = new Float64Array(DEPARTMENTS.length), of = new Map([...want.keys()].map(f => [f, this.payer(f)]))
+    for (const [f, x] of want) asked[of.get(f)!] += x
+    this.funded = divide(asked, plan)
+    for (const [f, x] of want) { const share = this.funded[of.get(f)!]; sim.fTarget[f] += Math.max(-.05 * sim.fTarget[f] - .1, Math.min(Math.max(.1 * sim.fTarget[f] + 1, .15 * x), x * share - sim.fTarget[f])) }
   }
 
   /** how a household feels about its services; every kind it lacks altogether hurts extra */

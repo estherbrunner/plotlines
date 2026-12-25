@@ -12,6 +12,8 @@ The budget is meant to be tight. Public running costs, repairs and building foll
 
 Banks lend only what they expect back. They compare the repayments, over twenty years, with what the budget leaves over, and stop at a year's income. If an essential service is failing they go further, up to twenty months' income, because without it the city loses the people whose taxes pay them. Interest is what the world asks, plus a margin that grows with the debt. When bills exceed the money, savings fill the gap first, then a loan over ten years; what is still missing is cut: repairs and street works stay undone, so buildings wear faster, and staff are let go. After two years without full repayment banks give up a part of the loans and lend nothing for ten years. A city in trouble closes facilities it no longer needs.
 
+Every department keeps its own books: what it takes in, and what it spends on staff, energy and material, repairs, support, renewals and new buildings. You find them under Finance and budget. When there is too little money for all the staff the departments ask for, not all give way alike: parks and landmarks lose most, then administration and buses; water, power and hospitals lose least.
+
 Part of the income is set aside every month before anything else can take it, 8% unless you change it. Up to three projects you cannot afford yet can go on a list the city saves up for, one after the other; building starts as soon as the money is there. You can change their order or remove them under Finance and budget. For a service on that list the ministers ask for nothing else, unless it is failing and the money is more than two years away; what you choose then takes its place on the list. While the list is empty, the savings pay for renewals, large facilities and land. If an essential service fails, they are for that service alone. The city closes facilities that hardly anybody uses, as long as the others have room and are near enough, and sells the land.
 
 Adults have a weekly budget of free time that work, travel, shopping and small children use up. Everyone has a trade or none; technicians, nurses, teachers, builders and researchers are paid by what their trade is short of. People retrain, or found a business when they find no job.
@@ -98,6 +100,7 @@ npm run report     # compares every variant in results/ with the same city under
 | File | Content |
 | --- | --- |
 | `src/sim.ts` | People, households, homes, firms, land, public budget, all payments |
+| `src/accounts.ts` | The nine departments, their books, and who gives way when money is short |
 | `src/services.ts` | Public facilities, parks, landmarks, coverage, ageing, effects on neighbours, proposals |
 | `src/traffic.ts` | Shortest routes and every car trip, 84 days a year |
 | `src/streets.ts` | Plans the streets a land allows, and the roads to the neighbouring cities |
