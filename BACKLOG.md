@@ -15,6 +15,10 @@ None open.
 - T42, T44, T45 Schools (report `2026-12-25-064207`): primary (1) and secondary schools (2) count pupils, are sized for the next five years, and grow up to three storeys high in dense areas. Vocational schools (V) make learning a trade up to 40% quicker. Research needs a university (U); until then firms import what they need to know. Look at: a dense city after year 100, whether small schools still sit side by side, and whether vocational schools and a university come at a sensible time. Pictures: `inbox/T45-map.png`, `T45-university.png`.
   After 40 years (three lands, three runs each) 0 to 3 small schools stand in a cluster instead of 4 to 11, and well-being is higher (hilly .50 to .59 instead of .39 to .48). Flat cities are smaller, 34,000 to 37,000 people instead of 43,000, and have a third fewer research firms; coastal ones are larger. After 100 years seven of nine cities are larger than before, the other two 1 to 2% smaller.
 
+## Cluster: The coast (changes the economy, new baseline)
+
+- [ ] T48 A protected shore (report `2026-12-25-072859`, city 5, year 167): factories, shops and streets stand on the beach, some streets end in the sea. Plots keep only 4 m from any water, sea and brook alike, and nobody looks at how high the ground lies above the tide. So: no plots or streets on low ground by the sea, except harbours and bridges if they ever come; rivers and lakes keep a narrower bank. Coastal cities lose land, so compare their size. Touches `map.ts` and `streets.ts`, like T15 and T20.
+
 ## Cluster: Traffic (changes the economy, new baseline)
 
 Measured in six cities after 45 years (flat 1 and coast 3, three runs each). Widening works: of 348 jammed streets, 27 were still jammed a year later and 43 after five years. But they then carry about 65% more cars, and jams appear elsewhere: most jammed streets were never widened. Lorries make a quarter of the kilometres of work and freight traffic, but only 1 to 6% of the time lost in jams; the rest are people driving to work. Shopping trips are not counted.
