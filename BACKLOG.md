@@ -32,7 +32,7 @@ Findings of 2026-12-24: too much industry still after T29; larger cities are pol
 
 - [ ] T37 Only if factories close the city in: a zone for industry in one direction only, and rules that make cleaner technology mandatory. Esther wants to try without first.
 - [ ] T38 Cleaner plants for the city itself. In a test city after 40 years, before T31, its two power plants, landfill and sewage ponds caused 67% of all fumes and factories 6%, because it could only afford the cheapest and dirtiest class.
-- [ ] T41 Very long games: report `2026-12-24-191501`, year 355, shows a city that broke down. 63,000 people among homes for 227,000, wages of 32,000, no export firm left, and 725 facilities whose repairs cost 1,500 m a month. Find out what came first. T40 removes the needless repairs, but perhaps not the cause.
+- [ ] T41 Very long games: report `2026-12-24-191501`, year 355, shows a city that broke down. 63,000 people among homes for 227,000, wages of 32,000, no export firm left, and 725 facilities whose repairs cost 1,500 m a month. Find out what came first. T40 removes the needless repairs, but perhaps not the cause. Outside banks paid for most repairs by writing off debt, see T49; what first pushed the city into debt is still open.
 - [ ] T46 The economics of technology: what imported and local know-how cost and bring, what research firms sell and to whom, and what a city gains from its own university. Esther wants this apart from the schools (T45).
 - [ ] T35 Land prices: in two cities left alone, money was what stopped the city from buying in 9% and 34% of the quarters after year 20; mostly it waited because a quarter of its land was still free. At 24% income tax money never stopped it. Whether cheaper land, or a price not tied to land value, makes cities larger is open: one run each was inconclusive.
 
@@ -50,20 +50,59 @@ Report `2026-12-24-121711`. Figures from a rerun in Node, which gives a similar 
 - [ ] T16 Build order: close gaps and finish main streets before opening more side streets. The other half of the dead ends are streets whose next piece was never built: 301 planned streets on city land are missing, although the city keeps buying land. Touches `streetworks` in `sim.ts`. Needs T15.
 - [ ] T17 Ring road as a proposal of the transport minister, in parts: a tangential stretch where traffic that only passes through jams the centre. Counts through traffic apart from traffic that starts or ends there. 82% of all traffic runs on the roads to the neighbouring cities, which meet in the centre. Needs T15.
 
-## Milestone 2, Playable (rough, to be split when it starts)
+## Milestone 2, Playable
 
-- [ ] T5 Accounts per department: income, running costs, renewals and investments. Today one share (`funded`) cuts all services alike; each department needs its own. Needs T1.
-- [ ] T6 Forecasts: demand per department, cost and return of each proposal, and the city's finances. Needs T5.
-- [ ] T11 The yearly budget: choose investments, raise or lower each post, ministers cut service when money runs out. The unattended city used by `verify` must go through the same budget. Includes the pace of play: at the usual 4 months a second, a year lasts 3 seconds. Needs T6.
-- [ ] T12 Conflicting advice: who is for and against a proposal, and why. Needs T11.
-- [ ] T7 Crises: (a lead: with even larger factories, tried for T29, one of two cities lost half its people within 50 years and ran out of money.) chance events outside, drawn from the city number so that replays stay exact; alarms; money outside the yearly budget. Left alone, all eight test cities of T1 grow with hardly a setback, so this needs work on the economy too. Needs T11.
-- [ ] T19 Traffic analysis for the planner: where traffic comes from and goes to, what only passes through, where time is lost. Needs T17.
-- [ ] T8 3D as the main view, with the data layers on the flat map as a tool.
-- [ ] T9 Visual clues on the stylised city: decay, vacancy, wealth, jams, missing services. Needs T4, T8.
-- [ ] T10 Move the automatic decisions out of the player's options, but keep them for tests. Needs T11.
+Reasons and findings: https://claude.ai/artifact/TaXTCmLreU1hDmwjENyZMW
+
+Done when: the same land, played twice for 50 years with different priorities, gives two clearly different cities, no budget was a formality, and the cause of every surprise can be found.
+
+Decided on 2026-12-24:
+- The game stops every New Year with a prepared budget that one click accepts. In between only an alarm stops it.
+- A city that cannot pay cuts services; the game goes on.
+- Banks have capital of their own and borrow the rest outside at the world's interest rate. They lend only if they expect loan and interest back. Bad loans eat their capital, and they lend less to everybody.
+- Crises are rare but dangerous, about one a decade. A city with a reserve gets through.
+- One running city is saved automatically.
+
+### 0. City loans, before the budget
+
+- [ ] T49 Bank loans for the city, with a term and a credit check against what the budget leaves over. They replace the overdraft and the write-off above twelve months' income. Needs T41, or done together with it: in report `2026-12-24-191501` outside banks paid for most repairs through that write-off, and wages exploded. The same debt forced on a small test city led to the same collapse within 16 years. What first pushed the city into debt is still open.
+
+### 1. First budget
+
+- [ ] T5 Accounts per department: income, running costs, renewals and investments, instead of one share (`funded`) for all. Savings (T39) become the reserve of the finance department. Needs T49.
+- [ ] T11a Budget day: choose investments, set each department's amount in money, next to what keeps today's service. An automatic mayor for `verify` goes through the same budget. Budgets go into the journal, so that reports can be replayed. The many kinds of facility and their proposals, with T45 also four kinds of school, have to become a manageable number of decisions, for example as programmes. Needs T5.
+- [ ] T11b Ministers spend their amount by themselves, renewals included, and cut service when it runs out. Needs T11a.
+- [ ] T11c The pace: a year lasts 3 seconds at 4 months a second, too short between two budgets. Needs T11a.
+- [ ] T50 Something to decide from the start. Left alone, three test cities approved at most one project a year in years 6 to 10 (measured before T39). Needs T11a.
+- [ ] T51 Administration has an effect. Today it only costs money, so cutting it is free. Needs T5.
+- [ ] T52 Autosave of the running city in the browser. Needs T11a.
+
+### 2. Looking ahead
+
+- [ ] T6 Forecasts: demand per department, cost and return of each proposal, and the city's finances. Needs T11a.
+
+### 3. Ministers disagree
+
+- [ ] T12 Who is for and against a proposal, and why, from the model's figures. Needs T6.
+
+### 4. Crises
+
+- [ ] T53 Bank loans to owners, developers and firms, judged by expected rent or profit. Today owners always get 70%, and founders without a job 20,000 without interest. Needs T49.
+- [ ] T7 Crises: export prices and interest first, drawn from the city number so that replays stay exact; alarms; money outside the yearly budget. Left alone, the test cities grow with hardly a setback, so this needs work on the economy too. A lead: with even larger factories, tried for T29, one of two cities lost half its people within 50 years and ran out of money. Needs T6 and T53.
+
+### 5. Playtest
+
+- [ ] T10 Move the automatic decisions out of the player's options, but keep them for tests. Needs T7, T9 and T12.
+
+### Alongside: 3D
+
+- [ ] T8 3D as the main view, on flat land too, with the data layers on the flat map as a tool. Pointing at an option of a proposal shows its site. Can start any time, but not together with T3 or T4.
+- [ ] T9 Visual clues on the stylised city: decay, vacancy, wealth, jams, missing services. Start with two or three pictures to choose from. Needs T4, T8.
 
 ## Later
 
 - [ ] T13 A richer economy, starting with where food comes from: farming that depends on land and weather. After the departments and the budget.
 - [ ] T24 Several buildings on one plot.
 - [ ] T26 Merge plots back to back too, and split large ones again. Today plots merge along one street only, and for good.
+- [ ] T19 Traffic analysis for the planner: where traffic comes from and goes to, what only passes through, where time is lost. Needs T17.
+- [ ] T54 Insurance, together with crime and damage. Neither exists in the model yet.
