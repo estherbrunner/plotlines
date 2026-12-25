@@ -10,11 +10,10 @@ None open.
 
 - [ ] T61 Roads out of town cross rivers only where it pays. Reports `2026-12-25-140054` (city 2) and `2026-12-25-140728` (city 3). The planner overlooked narrow rivers, knew of none beyond the city's region, and took bridges for almost free. On 26 lands crossings fell from 246 to 92 and the length over water from 16.1 to 4.8 km, with roads 0.2% longer. Only roads beyond the region changed their ways: inside, bridges tie the banks together, and with fewer of them six cities stayed 11 to 19% smaller after 60 years. City 2 has 1 crossing instead of 5, city 3 has 2 instead of 9. Pictures `T61-*.png`. Needs a new city. Look at the same two lands: does the road follow the river believably?
 - [ ] T62 No more cities that fail at their founding. Between two rivers there was sometimes too little land for all workplaces: on 13 of 60 lands, worst in mountains, and in 5 of them more than a quarter had no work after ten months. Such a city now starts with a bridge. Look at city 7 or 11, mountainous, continental, no coast.
-- [ ] T60 New layout, asked for by Esther. Pictures `T60-*.png`. Look at:
-  - 3D fills the window. Year, population and money in the top bar open statistics, analysis with the map, or finance and budget. Time goes on behind the overlay.
-  - Proposals, buildings and land for sale appear in cards on the right. Pointing at an option of a proposal moves its mark in 3D to that site.
-  - A layer chosen on the map also colours the 3D city, with a button there to switch it off. Esther wants to keep that.
-  - Settings for a new city moved to New city, and nothing restarts before you press Start.
+- [ ] T65 Money at a glance, asked for by Esther with T60. Pictures `T65-*.png`. Look at:
+  - Bars for reserve (green), savings (blue) and debt (red) beside the money in the top bar, and larger under Finance and budget. A full bar is the income of the last twelve months.
+  - What the city saves up for, with its share set aside, next to the money. A click leads to Finance and budget.
+  - Options that neither reserve, savings nor a loan can pay for: a blue button saves up for them, and the text names the project it would replace. Widening streets, which the city never saves up for, is dimmed.
 
 ## Cluster: Traffic (changes the economy, new baseline)
 

@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#1b1d24);--ink:light-dark(#16181d,#f1f2f5);--soft:light-dark(#565b66,#aeb4c0);--rule:light-dark(#d9d6cc,#3a3e49);--panel:light-dark(#ffd84d,#3a3212);--accent:light-dark(#b3124f,#ff5c93);--shop:light-dark(#00708f,#4cc9f0);--home:light-dark(#e9ab16,#ffd23f)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b1d24);--ink:light-dark(#16181d,#f1f2f5);--soft:light-dark(#565b66,#aeb4c0);--rule:light-dark(#d9d6cc,#3a3e49);--panel:light-dark(#ffd84d,#3a3212);--accent:light-dark(#b3124f,#ff5c93);--shop:light-dark(#00708f,#4cc9f0);--home:light-dark(#e9ab16,#ffd23f);--cash:light-dark(#1b7a3d,#4cc38a);--fund:light-dark(#0b5cad,#5aaeff);--debt:light-dark(#c01f1f,#ff7a70)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,system-ui,sans-serif;height:100dvh;overflow:hidden;display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr)}
@@ -17,7 +17,11 @@ h2{font-size:19px;line-height:1.2;margin:0 0 8px}
 button,select,input[type=number]{font:inherit;font-weight:600;color:var(--ink);background:var(--bg);border:1.5px solid var(--ink);border-radius:6px;min-height:44px;padding:4px 14px}
 button{cursor:pointer}button:disabled{opacity:.5}input[type=number]{width:88px}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-.fact{background:none;border-color:transparent;display:flex;gap:8px;align-items:baseline;font-variant-numeric:tabular-nums;text-align:left}.fact:hover,.fact[aria-expanded=true]{border-color:var(--ink)}.fact b{font-size:19px;font-weight:800}.fact small{font-size:14px;font-weight:400}.gap{flex:1}
+.fact{background:none;border-color:transparent;display:flex;gap:8px;align-items:baseline;font-variant-numeric:tabular-nums;text-align:left}.fact:hover,.fact[aria-expanded=true]{border-color:var(--ink)}.fact b{font-size:19px;font-weight:800}.fact small{font-size:14px;font-weight:400}.gap{flex:1}header .fact{padding:4px 8px}header :is(button,select):not(.fact){padding:4px 10px}
+.bar{display:block;height:6px;border-radius:3px;background:color-mix(in srgb,var(--ink) 18%,transparent);overflow:hidden}.bar i{display:block;height:100%;width:0;border-radius:3px}.cash{background:var(--cash)}.fund{background:var(--fund)}.debt{background:var(--debt)}
+.fact .bars{align-self:center;display:grid;gap:3px;width:72px}.fact .bars .bar{height:5px}#b-goal{max-width:200px;align-items:center}#b-goal>span{display:grid;gap:4px;min-width:110px}#b-goal small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#funds{display:grid;grid-template-columns:auto auto 1fr;gap:4px 12px;align-items:center;font-size:15px;margin:0 0 4px}#funds b{text-align:right;font-variant-numeric:tabular-nums}#funds .bar{height:10px}#funds+p{font-size:14px;color:var(--soft);margin:0 0 12px}
+.out>:is(button,p){opacity:.55}.later>button{border-color:var(--fund);color:var(--fund)}.out>button:disabled{pointer-events:none;border-style:dashed}
 #ask{background:var(--accent);color:var(--bg);border-color:var(--accent)}#ask.calm{background:var(--bg);color:var(--ink);border-color:var(--ink)}
 main{position:relative;overflow:hidden}#stage,#flat{position:absolute;inset:0}
 #map{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
@@ -52,6 +56,7 @@ table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:ta
 #funded{margin:0 0 8px;font-weight:600}#funded:empty{display:none}#offer{margin:0 0 10px}#buy{width:100%}#plot p{margin:0 0 10px;font-size:15px}dl{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;margin:0 0 12px;font-size:15px}dt{color:var(--soft)}dd{margin:0}
 #report{width:min(640px,94vw)}dialog{border:1.5px solid var(--ink);border-radius:6px;padding:20px;background:var(--bg);color:var(--ink)}dialog::backdrop{background:#0008}#report img{display:block;max-width:100%;max-height:40vh;margin:0 auto 12px}#report label{font-weight:600}#report textarea{display:block;width:100%;font:inherit;color:inherit;background:var(--bg);border:1.5px solid var(--ink);border-radius:6px;padding:8px;margin-top:4px}#report p{min-height:24px;margin:4px 0}
 @media(pointer:coarse),(max-width:600px){#help{display:none}}
+@media(max-width:1300px){#b-money small{display:none}}
 @media(max-width:900px){#board{width:96%;height:96%}#t-map:not([hidden]){display:block}#slot{height:50vh}#tabs [role=tab]{padding:4px 8px}.fact{padding:4px 8px}#side{top:auto;bottom:12px;max-height:45%}}
 </style>
 </head>
@@ -60,11 +65,12 @@ table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:ta
   <h1>Plotlines</h1>
   <button class="fact" id="b-years" aria-controls="board" aria-expanded="false" title="Statistics over time"><b id="status">Loading…</b></button>
   <button class="fact" id="b-map" aria-controls="board" aria-expanded="false" title="Analysis with the map"><b id="pop">–</b> <small>people</small></button>
-  <button class="fact" id="b-money" aria-controls="board" aria-expanded="false" title="Finance and budget"><b id="cash">–</b> <small id="net">in reserve</small></button>
+  <button class="fact" id="b-money" aria-controls="board" aria-expanded="false" title="Finance and budget"><b id="cash">–</b> <small>in reserve</small><span class="bars" id="bars" role="img"><span class="bar"><i class="cash"></i></span><span class="bar"><i class="fund"></i></span><span class="bar"><i class="debt"></i></span></span></button>
+  <button class="fact" id="b-goal" title="What the city saves up for" hidden><span><small id="goal-short"></small><span class="bar"><i class="fund" id="goal-bar"></i></span></span></button>
   <span class="gap"></span>
   <button id="ask" aria-controls="wanted" aria-expanded="false" hidden></button>
   <button id="play">Pause</button>
-  <select id="speed" aria-label="Speed"><option value="1">1 month a second</option><option value="4" selected>4 months a second</option><option value="1000">As fast as it can</option></select>
+  <select id="speed" aria-label="Speed"><option value="1">1 month/s</option><option value="4" selected>4 months/s</option><option value="1000">Fastest</option></select>
   <button id="report-open" hidden>Report</button>
   <button id="new-open">New city</button>
 </header>
@@ -111,7 +117,7 @@ table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:ta
     <p class="note">Grey lines are car traffic. Letters mark public buildings: police, fire, hospital, water, electricity, garbage and drains, 1 and 2 for primary and secondary schools, V and U for vocational school and university, K for parks, O for bus depots and a star for landmarks. Orange letters mark worn buildings. Land around the city is for sale: click a framed tile to buy it. The years say how soon it should pay for itself. Drag to move the map.</p></div>
     </div>
     <div role="tabpanel" id="t-money" aria-labelledby="tab-money" hidden><div>
-    <section id="land"><h2>City purse</h2><dl id="purse"></dl><h3>In and out a month, average of a year</h3><table><tbody id="books"></tbody></table></section>
+    <section id="land"><h2>City purse</h2><div id="funds"></div><p>A full bar is the city's income of the last twelve months.</p><dl id="purse"></dl><h3>In and out a month, average of a year</h3><table><tbody id="books"></tbody></table></section>
     <section id="wishes"><h2>Proposals and land</h2>
       <label for="r-wait"><span>When there is a proposal</span><select id="r-wait"><option value="ask">pause and ask me</option><option value="year">decide after a year without my answer</option><option value="self">let the city decide</option></select></label>
       <label class="check" for="r-renew"><input id="r-renew" type="checkbox" checked><span>Renew worn buildings without asking while the reserve allows it</span></label>
