@@ -10,11 +10,8 @@ None open.
 
 - [ ] T61 Roads out of town cross rivers only where it pays. Reports `2026-12-25-140054` (city 2) and `2026-12-25-140728` (city 3). The planner overlooked narrow rivers, knew of none beyond the city's region, and took bridges for almost free. On 26 lands crossings fell from 246 to 92 and the length over water from 16.1 to 4.8 km, with roads 0.2% longer. Only roads beyond the region changed their ways: inside, bridges tie the banks together, and with fewer of them six cities stayed 11 to 19% smaller after 60 years. City 2 has 1 crossing instead of 5, city 3 has 2 instead of 9. Pictures `T61-*.png`. Needs a new city. Look at the same two lands: does the road follow the river believably?
 - [ ] T62 No more cities that fail at their founding. Between two rivers there was sometimes too little land for all workplaces: on 13 of 60 lands, worst in mountains, and in 5 of them more than a quarter had no work after ten months. Such a city now starts with a bridge. Look at city 7 or 11, mountainous, continental, no coast.
-- [ ] T65 Money at a glance, asked for by Esther with T60. Pictures `T65-*.png`. Look at:
-  - Bars for reserve (green), savings (blue) and debt (red) beside the money in the top bar, and larger under Finance and budget. A full bar is the income of the last twelve months.
-  - What the city saves up for, with its share set aside, next to the money. A click leads to Finance and budget.
-  - Options that neither reserve, savings nor a loan can pay for: a blue button saves up for them. Widening streets, which the city never saves up for, is dimmed.
-- [ ] T66 A list of up to three projects to save up for, under Finance and budget. Picture `T66-list.png`. A new one goes to the end instead of replacing the last. Look at: change the order and remove one; once the first is built, the city goes on with the next. The top bar shows the first and how many wait.
+
+- [ ] T67 Ministers count what is planned. Approved buildings count from the day you approve them, for their places and for the people they will reach. While the city saves up for a service, its minister asks for nothing else, unless the service is failing and the money is more than two years away; the proposal then says so, and what you choose replaces the project on the list. Two proposals for the same service: approving one withdraws the other. For three cities over 30 years, proposals for something already on the savings list fell from 114 to 12. Try it: save up for a hospital or a school, and approve one that is asked for. Does the minister keep quiet long enough, and not too long?
 
 ## Cluster: Traffic (changes the economy, new baseline)
 

@@ -25,7 +25,7 @@ export interface PublicInfo {
   facilities: { kind: number; /** which landmark, or -1 */ mark: number; size: number; plots: number[]; ready: boolean; /** 1: as good as new */ state: number }[]
   /** bus lines: stops, streets, minutes between two buses, commuters who use it */ lines: { stops: number[]; links: number[]; every: number; riders: number; ready: boolean }[]
   /** what the city saves up for, in this order */ goals: { id: number; name: string; kind: number; price: number }[]
-  proposals: { id: number; kind: number; topic: 'build' | 'renew' | 'replace'; state: number; name: string; far: number; pop: number; cap: number; /** most the banks would lend for it, and at which yearly interest */ credit: number; rate: number; sites: SiteInfo[]; pick: number; /** costs more than it brings */ doubt: boolean }[]
+  proposals: { id: number; kind: number; topic: 'build' | 'renew' | 'replace'; state: number; name: string; far: number; pop: number; cap: number; /** most the banks would lend for it, and at which yearly interest */ credit: number; rate: number; sites: SiteInfo[]; pick: number; /** costs more than it brings */ doubt: boolean; /** `cap` counts places that are not open yet */ ahead: boolean; /** what the city saves up for would come too late */ late?: string }[]
   /** per taste, the share of adults who care a lot and who care little */
   culture: { keen: number; cool: number }[]
   trades: { name: string; pay: number; open: number }[]; news: { month: number; text: string }[]
@@ -115,7 +115,7 @@ const city = (s: Sim): PublicInfo => ({
   culture: culture(s),
   funded: s.services.funded,
   facilities: s.services.list.map(f => ({ kind: f.kind, mark: f.mark, size: f.size, plots: f.plots, ready: f.opens <= s.month && f.works <= s.month, state: s.services.condition(f) })),
-  proposals: s.services.proposals.map(p => ({ id: p.id, kind: p.kind, topic: p.topic, state: p.state, name: p.sites[0].of ? s.services.nameOf(p.sites[0].of) : '', far: p.far, pop: p.pop, cap: p.cap, credit: s.services.credit(p.kind, s.services.dire(p)), rate: s.bank.rate(p.sites[p.pick].price), sites: p.sites.map(x => ({ ...site(s, x, p.kind), fund: s.services.fundFor(p, x) })), pick: p.pick, doubt: !!p.doubt })),
+  proposals: s.services.proposals.map(p => ({ id: p.id, kind: p.kind, topic: p.topic, state: p.state, name: p.sites[0].of ? s.services.nameOf(p.sites[0].of) : '', far: p.far, pop: p.pop, cap: p.cap, credit: s.services.credit(p.kind, s.services.dire(p)), rate: s.bank.rate(p.sites[p.pick].price), sites: p.sites.map(x => ({ ...site(s, x, p.kind), fund: s.services.fundFor(p, x) })), pick: p.pick, doubt: !!p.doubt, ahead: !!p.ahead, late: p.late })),
   lines: s.buses.lines.map(l => ({ stops: l.stops, links: s.buses.way(l.stops), every: l.every, riders: Math.round(l.riders), ready: l.opens <= s.month })),
   goals: s.services.goals.map(g => ({ id: g.id, name: g.site.name, kind: g.kind, price: g.site.price })),
   trades: TRADES.map((name, t) => ({ name, pay: s.tradeWage[t], open: s.tradeOpen[t] })), news: s.services.log.splice(0),
