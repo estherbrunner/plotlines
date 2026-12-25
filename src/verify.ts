@@ -8,7 +8,7 @@ import { groundOf } from './ground.ts'
 import { BLOCK } from './map.ts'
 import { defaultSetup, makeLand, type Setup } from './terrain.ts'
 
-interface City { name: string; seed: number; people: number; tiles: number; years: number; land?: Partial<Setup> }
+interface City { name: string; seed: number; people: number; tiles: number; years: number; /** in year 30 everything the city owns is worn out, and it owes a year's income */ trial?: boolean; land?: Partial<Setup> }
 interface Outcome { name: string; print: string; errors: string[]; figures: Record<string, number>; seconds: number }
 
 const SIDE = 66
@@ -24,6 +24,8 @@ const more: (Omit<City, 'years'> & { years?: number })[] = [
   { name: 'gentle 6', seed: 6, people: 5000, tiles: 3, land: { relief: .2 } },
   // broke down after 43 years, when its only power plant wore out and the city never had the money for another
   { name: 'dry coast', seed: 1, people: 10000, tiles: 3, land: { relief: .6, climate: 'mediterranean', coast: 'south' } },
+  // lost 98% of its people within three years before banks lent for renewals (T41)
+  { name: 'worn debt', seed: 4, people: 10000, tiles: 3, years: 60, trial: true, land: {} },
   // large cities take longest, so this one stops earlier
   { name: 'hilly 25k', seed: 7, people: 25000, tiles: 5, years: 60, land: {} },
 ]
@@ -38,6 +40,7 @@ const run = (c: City): Outcome => {
   let peak = 0, low = 1, lowYear = 0, idle = 0, last: Stats[] = []
   try {
     for (let m = 0; m < c.years * 12; m++) {
+      if (c.trial && m === 360) { for (const f of s.services.list) f.renewed = m - 720; s.fromOutside(-s.cityCash - s.fund); s.cityCash = s.fund = 0; s.bank.owe(12 * s.cityIncome) }
       s.step()
       const x = s.history.at(-1)!, bad = Object.entries(x).filter(([, v]) => !Number.isFinite(v)).map(([k]) => k), year = 1 + (m / 12 | 0)
       if (bad.length) { errors.push(`year ${year}: not a number: ${bad.join(', ')}`); break }

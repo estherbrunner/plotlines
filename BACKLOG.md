@@ -8,7 +8,11 @@ None open.
 
 ## Ready to test
 
-Nothing.
+- [ ] T49 Bank loans for the city. Look at: proposals beyond the reserve, which now name the loan, the monthly payment and the interest; "Owed to banks" in the purse, the loans in the monthly books, the chart "City owes to banks". Are the terms clear, and does borrowing feel like a real choice? A city left to itself borrows only for renewals: when it borrowed for new buildings too, well-being fell. The banks' own capital is left to T53.
+- [ ] T41 Very long games. Two causes found:
+  - Worn out and in debt together was a trap: a city lost 98% of its people within three years. With T49 it recovers: two test cities had 53,500 and 72,500 people 45 years after the same blow. Exports at 60% of the price for ten years cost them people too, but they came back.
+  - The game stopped for good when a street opened in a very jammed city. Fixed. It hit two of six cities, in years 130 and 150.
+  - What first pushed the city of report `2026-12-24-191501` into debt is still unknown. Please report any city that slides into debt by itself.
 
 ## Cluster: Traffic (changes the economy, new baseline)
 
@@ -23,11 +27,6 @@ Findings of 2026-12-24: too much industry still after T29; larger cities are pol
 
 - [ ] T37 Only if factories close the city in: a zone for industry in one direction only, and rules that make cleaner technology mandatory. Esther wants to try without first.
 - [ ] T38 Cleaner plants for the city itself. In a test city after 40 years, before T31, its two power plants, landfill and sewage ponds caused 67% of all fumes and factories 6%, because it could only afford the cheapest and dirtiest class.
-- [ ] T41 Very long games: report `2026-12-24-191501`, year 355, shows a city that broke down. Together with T49.
-  - Reproduced on 2026-12-25 by force, in a small city in year 30 (`inbox/T41-stress.ts`). Worn-out facilities alone, debt of twelve months' income alone, or ten years of exports at 60% of the price: the city recovers within about ten years. Worn out and in debt together: it loses 98% of its people within three years and never recovers. Repairs cost six times the income, wages triple, no export firm is left and 97% of the homes stand empty, as in the report.
-  - The trap: a city with more than a month's income in debt can renew nothing. Its services fall to a third, people leave, and with them the taxes. Banks then write off whatever repairs cost beyond twelve months' income.
-  - Tried without success: repairs limited to a quarter of the income while in debt, and a third of the income set aside for the most urgent renewal. One renewal at a time comes too late when everything is worn at once.
-  - Six cities left alone, one with the settings of the report, are healthy after 150 to 220 years: no debt, repairs at 5 to 10% of the income. So what first pushed the city into debt has not come back so far.
 - [ ] T46 The economics of technology: what imported and local know-how cost and bring, what research firms sell and to whom, and what a city gains from its own university. Esther wants this apart from the schools (T45).
 - [ ] T35 Land prices, fine-tuning only. That land gets too dear for large cities is intended: it keeps them to a size that runs in a browser on an average computer of 2025. Esther finds it no longer a big issue. In report `2026-12-25-070734` (349,000 people, 39 quarters) a quarter cost 360 to 490 m, about two months' income, but would have paid for itself only after 94 to 99 years.
 
@@ -44,6 +43,7 @@ Report `2026-12-24-121711`. Figures from a rerun in Node, which gives a similar 
 - [ ] T20 Broken plots: 2 of 5,104 in mountains 2 have sides that cross. Touches `map.ts`. Together with T15.
 - [ ] T16 Build order: close gaps and finish main streets before opening more side streets. The other half of the dead ends are streets whose next piece was never built: 301 planned streets on city land are missing, although the city keeps buying land. Touches `streetworks` in `sim.ts`. Needs T15.
 - [ ] T17 Ring road as a proposal of the transport minister, in parts: a tangential stretch where traffic that only passes through jams the centre. Counts through traffic apart from traffic that starts or ends there. 82% of all traffic runs on the roads to the neighbouring cities, which meet in the centre. Needs T15.
+- [ ] T55 The transport minister removes streets nobody needs, and the land becomes free again. Report `2026-12-25-110519`: carless dead ends at the outskirts of a city of 444,000 people. Today that would save next to nothing: the street budget is a share of the income, and the need for it counts people and lanes. So upkeep has to depend on the length of the streets first. A street may go only if no plot, bus line or planned street needs it. Needs T15 and T16, which leave fewer such streets, and T5 for the upkeep.
 
 ## Milestone 2, Playable
 
@@ -58,13 +58,9 @@ Decided on 2026-12-24:
 - Crises are rare but dangerous, about one a decade. A city with a reserve gets through.
 - One running city is saved automatically.
 
-### 0. City loans, before the budget
-
-- [ ] T49 Bank loans for the city, with a term and a credit check against what the budget leaves over. They replace the overdraft and the write-off above twelve months' income. Has to pass the test of T41: a city that is worn out and in debt must find a way back, and a bank has to lend for renewals before all services fail. Needs T41, or done together with it: in report `2026-12-24-191501` outside banks paid for most repairs through that write-off, and wages exploded. The same debt forced on a small test city led to the same collapse within 16 years. What first pushed the city into debt is still open.
-
 ### 1. First budget
 
-- [ ] T5 Accounts per department: income, running costs, renewals and investments, instead of one share (`funded`) for all. Savings (T39) become the reserve of the finance department. Needs T49.
+- [ ] T5 Accounts per department: income, running costs, renewals and investments, instead of one share (`funded`) for all. Savings (T39) become the reserve of the finance department.
 - [ ] T11a Budget day: choose investments, set each department's amount in money, next to what keeps today's service. An automatic mayor for `verify` goes through the same budget. Budgets go into the journal, so that reports can be replayed. The many kinds of facility and their proposals, with T45 also four kinds of school, have to become a manageable number of decisions, for example as programmes. Needs T5.
 - [ ] T11b Ministers spend their amount by themselves, renewals included, and cut service when it runs out. Needs T11a.
 - [ ] T11c The pace: a year lasts 3 seconds at 4 months a second, too short between two budgets. Needs T11a.
@@ -82,7 +78,7 @@ Decided on 2026-12-24:
 
 ### 4. Crises
 
-- [ ] T53 Bank loans to owners, developers and firms, judged by expected rent or profit. Today owners always get 70%, and founders without a job 20,000 without interest. Needs T49.
+- [ ] T53 Bank loans to owners, developers and firms, judged by expected rent or profit. Today owners always get 70%, and founders without a job 20,000 without interest.
 - [ ] T7 Crises: export prices and interest first, drawn from the city number so that replays stay exact; alarms; money outside the yearly budget. Left alone, the test cities grow with hardly a setback, so this needs work on the economy too. A lead: with even larger factories, tried for T29, one of two cities lost half its people within 50 years and ran out of money. Needs T6 and T53.
 
 ### 5. Playtest

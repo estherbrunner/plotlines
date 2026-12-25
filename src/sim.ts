@@ -1,5 +1,6 @@
 import { Rng, hash, unit as h01 } from './rng.ts'
 import { makeMap, BLOCK, TILE, type CityMap } from './map.ts'
+import { Bank, BRIDGE } from './bank.ts'
 import type { Ground } from './ground.ts'
 import { Air } from './air.ts'
 import { Traffic } from './traffic.ts'
@@ -177,7 +178,7 @@ export interface Stats {
   cityCash: number; /** set aside for large projects */ fund: number; cityIncome: number; exports: number; imports: number; netOutside: number; wellbeing: number; consumption: number
   decisions: number; options: number; trips: number; ledger: number; fired: number; service: number; unserved: number; restaurants: number; carePlaces: number; stayHome: number; learning: number; trained: number; freeHours: number; careFee: number
   wageTech: number; wageNurse: number; wageTeacher: number; wageBuilder: number; wageOther: number; wageResearch: number; tech: number; invested: number; selfmade: number; labs: number; exportShare: number; publicShare: number; localShare: number; openTrade: number; openOther: number; facilities: number; proposals: number; police: number; fire: number; school: number; secondary: number; vocational: number; university: number; hospital: number; water: number; power: number; waste: number; sewage: number; park: number; running: number;
-  bTax: number; bFares: number; bGuests: number; bAdmin: number; bStaff: number; bRunning: number; bRepairs: number; bStreets: number; bSupport: number; bBuild: number
+  bTax: number; bFares: number; bGuests: number; bAdmin: number; bStaff: number; bRunning: number; bRepairs: number; bStreets: number; bSupport: number; bLoans: number; bBuild: number; /** what the city owes banks */ debt: number
   hotels: number; nights: number; guestShare: number; landmarks: number; level: number; provision: number; /** share of the trees of the city's land still standing */ woods: number; expect: number; condition: number; streetQuality: number; lanes: number; bridges: number; /** kilometres of street, share of the land within reach that is taken */ roads: number; filled: number; tunnels: number; tiles: number; tilePrice: number; built: number; cityNet: number
   slowFirms: number; midFirms: number; fastFirms: number; slowLost: number; midLost: number; fastLost: number
 }
@@ -233,6 +234,7 @@ export class Sim {
   goodsPrice = 1; localShare = 0; labPrice = 1; labLoad = 1; knowhow = 0
   /** what the city has set aside, on top of its purse */
   fund = 0
+  bank = new Bank(this)
   cityCash = 0; cityIncome = 0; cityPlan = 0; cityNet = 0; open!: Uint8Array; nodeOpen!: Uint8Array; openTiles = 0; service = 1; quality = 1
   outsideNet = 0; ledger0 = 0
   uid = 1
@@ -1786,24 +1788,32 @@ export class Sim {
     }
     // the city's books
     const st = this.last, extra = P.works && st && this.cityCash > this.cityIncome * 3 ? P.works * Math.max(0, st.unemployment - .04) * st.workers * st.wage : 0
-    const streets = Math.max(0, this.cityIncome * P.streets) + extra
-    this.pool += streets
-    const owed = Math.min(0, this.cityCash) * i12, repairs = this.services.keep, run = this.services.running + repairs
-    this.pool += repairs; this.fromOutside(repairs - run); this.c.imports += run - repairs
-    this.fromOutside(owed)
-    this.cityCash += tax - support - streets + owed - run
+    const { bank, services: S } = this, wanted = Math.max(0, this.cityIncome * P.streets) + extra, wear = S.keep, bill = bank.due
+    // what cannot wait: support, energy and material, and interest on wages paid from an empty purse
+    const owed = Math.min(0, this.cityCash) * i12
+    this.cityCash += tax - support - S.running + owed; this.fromOutside(owed - S.running); this.c.imports += S.running
+    // then repayments, repairs and streets. Savings fill a gap first, then a loan if a bank believes in the city; what is still missing stays undone
+    let gap = bill + wear + wanted - this.cityCash
+    if (gap > 0 && month > 1) {
+      const x = Math.min(gap, this.fund); this.fund -= x; this.cityCash += x; gap -= x
+      bank.borrow(Math.min(gap, bank.limit(true, false, BRIDGE)), true)
+    }
+    const paid = bank.repay(month > 1 ? this.cityCash : Infinity), met = month > 1 ? clamp(this.cityCash / Math.max(1, wear + wanted), 0, 1) : 1, repairs = wear * met, streets = wanted * met, run = S.running + repairs
+    if (met < 1) S.neglect(1 - met)
+    this.cityCash -= repairs + streets; this.pool += repairs + streets
+    bank.giveUp()
     this.setAside()
-    // lenders give up on what a city can never pay back
-    const lost = Math.max(0, -this.cityCash - 12 * Math.max(1, this.cityIncome))
-    this.cityCash += lost; this.fromOutside(lost)
     const wages = labour.reduce((s, w, f) => s + (this.fSector[f] === CITY ? w : 0), 0)
-    this.cityNet += (tax - support - streets + owed - run - wages - this.cityNet) * .03
+    const over = tax - support - wanted + owed - S.running - wear - wages
+    bank.surplus += (over - bank.surplus) * .03
+    this.cityNet += (over - bill - this.cityNet) * .03
     const was = this.cityIncome
     this.cityIncome += (tax - was) * (month < 2 ? 1 : .1)
     if (month > 24) this.growth += (12 * Math.log(this.cityIncome / was) - this.growth) / Math.min(120, month - 24)
     // staff the city can afford: steady income less programmes, plus a slice of the reserve, so a slump does not mean dismissals at once
-    const afford = this.cityIncome * (1 - P.streets) - support - run + this.cityCash / (this.cityCash < 0 ? 9 : 18)
-    this.cityPlan += (Math.max(0, afford) - this.cityPlan) * (month < 2 ? 1 : .1)
+    const afford = this.cityIncome * (1 - P.streets) - support - run - bill + this.cityCash / (this.cityCash < 0 ? 9 : 18)
+    // when the money runs out the cuts come at once
+    this.cityPlan += (Math.max(0, afford) - this.cityPlan) * (month < 2 ? 1 : met < 1 ? .3 : .1)
     let pop = 0
     for (let h = 0; h < this.hTop; h++) pop += this.hSize[h]
     let lanes = 0
@@ -1811,17 +1821,16 @@ export class Sim {
     this.quality += (clamp(streets / ((pop * STREET_NEED + lanes * LANE_NEED) * this.level), 0, 2) - this.quality) * .03
     this.service = this.services.mean.reduce((a, x, k) => k < ESSENTIAL ? a + x : a, 0) / ESSENTIAL
     const admin = this.offices.reduce((s, f) => s + labour[f], 0)
-    this.books = { bTax: tax - guestTax - fares, bFares: fares, bGuests: guestTax, bAdmin: admin, bStaff: wages - admin, bRunning: run - repairs, bRepairs: repairs, bStreets: streets, bSupport: support - Math.min(0, owed), bBuild: this.services.spent }
+    this.books = { bTax: tax - guestTax - fares, bFares: fares, bGuests: guestTax, bAdmin: admin, bStaff: wages - admin, bRunning: run - repairs, bRepairs: repairs, bStreets: streets, bSupport: support - owed, bLoans: paid, bBuild: this.services.spent }
     this.services.spent = 0
     // people deep in debt are written off by outside banks and leave
     for (let h = 0; h < this.hTop; h++) if (this.hSize[h] && this.hCash[h] < -3 * (gross[h] + 1500) && month > 24) { this.c.left += this.hSize[h]; this.dissolve(h, -1) }
   }
-  /** Savings come first, before other projects can take the money, but never leave the purse with less than a third of a month's income. In deep debt they flow back. */
+  /** Savings come first, before other projects can take the money, but never leave the purse with less than a third of a month's income. */
   setAside() {
     const { policy: P, cityIncome: inc, services: S } = this
     if (this.month < 24) return
-    if (this.cityCash < -.5 * inc) { const x = Math.min(this.fund, -.5 * inc - this.cityCash); this.fund -= x; this.cityCash += x }
-    else {
+    {
       // when an essential service cannot wait and the executive decides by itself, everything else does
       const pressing = P.wait && S.pressing.until > this.month ? S.pressing.price * 1.05 - this.fund : 0, room = Math.max(3 * inc, S.goal ? S.goal.site.price * 1.1 : 0) - this.fund
       const x = Math.max(0, Math.min(this.cityCash - .3 * inc, Math.max(pressing, Math.min(P.save * inc, room))))
@@ -1872,7 +1881,7 @@ export class Sim {
   }
   spent = 0
   /** the city's income and spending this month */
-  books = { bTax: 0, bFares: 0, bGuests: 0, bAdmin: 0, bStaff: 0, bRunning: 0, bRepairs: 0, bStreets: 0, bSupport: 0, bBuild: 0 }
+  books = { bTax: 0, bFares: 0, bGuests: 0, bAdmin: 0, bStaff: 0, bRunning: 0, bRepairs: 0, bStreets: 0, bSupport: 0, bLoans: 0, bBuild: 0 }
 
   // ---------- land and construction ----------
   /** monthly building work in base prices; returns money earned by builders */
@@ -2098,7 +2107,7 @@ export class Sim {
       land: land / area, landCentre: lc / Math.max(1, lca), landEdge: le / Math.max(1, lea), price: ps / Math.max(1, pd), buildPrice: this.buildPrice, homes, floorsAvg: fl / Math.max(1, bn), density: floor / area,
       exportFirms: n[0], shops: n[1], builders: n[2], exportJobs: L[0], opened: c.opened, closed: c.closed, commute: min / Math.max(1, work), carShare: car / Math.max(1, work), busShare: bus / Math.max(1, work), carOwners: cars / Math.max(1, hh), merged: this.merged, factories: this.fHeavy.reduce((s, x, f) => s + (x && this.fSector[f] === EXPORT ? 1 : 0), 0),
       moves: c.moves, jobMoves: c.jobMoves, births: c.births, deaths: c.deaths, arrived: c.arrived, left: c.left, started: c.started,
-      cityCash: this.cityCash, fund: this.fund, cityIncome: this.cityIncome, exports: c.exports, imports: c.imports, netOutside: this.outsideNet - net, wellbeing: wb / Math.max(1, wbn), consumption: this.spent / Math.max(1, pop),
+      cityCash: this.cityCash, fund: this.fund, debt: this.bank.debt, cityIncome: this.cityIncome, exports: c.exports, imports: c.imports, netOutside: this.outsideNet - net, wellbeing: wb / Math.max(1, wbn), consumption: this.spent / Math.max(1, pop),
       decisions: c.decisions, options: c.options, trips: c.trips, fired: c.fired, service: this.service, unserved: c.unserved, restaurants: n[FOOD], carePlaces: small ? placed / small : 0, stayHome: home, learning, trained: c.trained, freeHours: hoursN ? hours / hoursN : 0, careFee: careN ? fee / careN : 0,
       wageOther: this.tradeWage[0], wageTech: this.tradeWage[1], wageNurse: this.tradeWage[2], wageTeacher: this.tradeWage[3], wageBuilder: this.tradeWage[4], wageResearch: this.tradeWage[5], tech: this.meanTech, invested: c.invested, selfmade: c.selfmade, labs: n[LAB], exportShare: L[EXPORT] / Math.max(1, work), publicShare: L[CITY] / Math.max(1, work), localShare: this.localShare, openOther: this.tradeOpen[0], openTrade: this.tradeOpen[1] + this.tradeOpen[2] + this.tradeOpen[3] + this.tradeOpen[4] + this.tradeOpen[5], facilities: this.services.list.length, proposals: this.services.proposals.length, ...Object.fromEntries(KINDS.map((k, i) => [k.id, this.services.mean[i]])) as Record<'police' | 'fire' | 'school' | 'secondary' | 'vocational' | 'university' | 'hospital' | 'water' | 'power' | 'waste' | 'sewage' | 'park', number>, ...this.books, hotels: n[HOTEL], nights: this.nights, guestShare: L[HOTEL] / Math.max(1, work), landmarks: this.services.list.reduce((s, f) => s + +(f.mark >= 0), 0), level: this.level, provision: this.services.provision, woods: this.standing(), expect: this.services.expect, condition: this.services.list.reduce((s, f) => s + this.services.condition(f), 0) / Math.max(1, this.services.list.length), streetQuality: this.quality, lanes: this.traffic.lanes.reduce((s, x) => s + x, 0) / 2, bridges: this.services.spansOf(false), tunnels: this.services.spansOf(true), running: this.services.running, tiles: this.openTiles, filled: this.filled, roads: this.traffic.built.reduce((s, x, e) => s + (e & 1 || !x || !this.open[m.ltile[e]] ? 0 : m.len[e]), 0) / 1000, built: used / plots, tilePrice: this.month % 12 === 0 && this.o.tiles ? Math.min(...this.tilePrices()) : 0, cityNet: this.cityNet, slowFirms: moods[0], midFirms: moods[1], fastFirms: moods[2], slowLost: c.slowLost, midLost: c.midLost, fastLost: c.fastLost, ledger: this.month % 12 === 0 ? this.money() - this.ledger0 : 0,
     }

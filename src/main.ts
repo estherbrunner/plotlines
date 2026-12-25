@@ -3,6 +3,7 @@ import { KINDS, ESSENTIAL, PARK, LANDMARK, STREET, CROSSING, BUS, VOCATIONAL, UN
 import type { FromWorker, PlotInfo, PublicInfo, SiteInfo, ToWorker, View } from './worker.ts'
 import type { CityScene } from './city-scene.ts'
 import { CLIMATES } from './climate.ts'
+import { TERM, annuity } from './bank.ts'
 import { defaultSetup, type Coast, type Setup } from './terrain.ts'
 import { defaultOptions, defaultPolicy, type Policy, type Stats, type World } from './sim.ts'
 
@@ -99,8 +100,8 @@ const start = () => {
       if (data.type === 'progress') { if (main) $('status').textContent = `${data.text}…`; return }
       if (data.type === 'map') { if (main) { map = data; outline(); startPolicy = policy() } c.busy = false; post(c.w, { type: 'rules', policy: main ? startPolicy : { ...startPolicy, wait: 6 }, world: world() }); tick() }
       else if (data.type === 'state') { c.busy = false; c.ms = c.ms ? c.ms * .8 + data.ms * .2 : data.ms; c.rows.push(...data.stats); if (data.view && main) { see(data.view); news(data.city!); budget() } if (main && picked >= 0) post(c.w, { type: 'plot', plot: picked }); dirty = true; tick() }
-      else if (data.type === 'bought') { if (data.ok) { marks.push({ month: month(), mine: true, text: 'Bought land' }); tile = -1 } see(data.view); budget(); dirty = true }
-      else if (data.type === 'answered') { see(data.view); news(data.city); budget(); dirty = true; tick() }
+      else if (data.type === 'bought') { Object.assign(mine!.rows.at(-1) ?? {}, data.purse); if (data.ok) { marks.push({ month: month(), mine: true, text: 'Bought land' }); tile = -1 } see(data.view); budget(); dirty = true }
+      else if (data.type === 'answered') { Object.assign(mine!.rows.at(-1) ?? {}, data.purse); see(data.view); news(data.city); budget(); dirty = true; tick() }
       else if (data.type === 'plot') { if (data.plot === picked) showPlot(data.lines) }
       else if (data.type === 'journal') { if (main) journal?.(data) }
       else if (data.type === 'error') { playing = false; $('status').textContent = data.text; buttons() }
@@ -459,7 +460,9 @@ const wishes = () => {
     : p.kind === VOCATIONAL && p.cap < 1 ? 'People learn trades on the job. A school would make it up to 40% quicker.'
     : p.kind === UNIVERSITY && p.cap < 1 ? 'There is no research here without a university: firms import what they need to know, and nobody can study.'
     : p.pop * 1.08 > p.cap || p.far < 100 ? `The city has ${num(p.pop)} ${per(p.kind)}, and what it has is built for ${num(p.cap)}${p.pop < p.cap ? ', which will be too small in a few years' : ''}.${(mine?.rows.at(-1)?.expect ?? 1) > 1.1 ? ' People expect more per head than they used to, so everything serves fewer of them.' : ''}` : `${num(p.far)} ${per(p.kind)} live too far from what there is, or it is too crowded.`
-  const option = (p: PublicInfo['proposals'][number], s: SiteInfo, i: number) => `<button data-id="${p.id}" data-choice="${i}"${s.price <= cash + p.credit + s.fund ? `>${s.name}` : s.what === 'widen' ? ` disabled>${s.name}` : ` data-save="1">Save up for: ${s.name}`}: ${million(s.price)}</button><p>${i === p.pick ? p.doubt ? '<b>Not recommended.</b> ' : '<b>Recommended.</b> ' : ''}${about(s, p.kind)} ${s.what === 'depot' ? 'The depot is a small nuisance for those next door.' : s.what !== 'new' && s.what !== 'replace' ? '' : s.effect > 0 ? `A good neighbour for the ${num(s.near)} people around it.` : `${s.effect < -.2 ? 'Strong' : s.effect < -.06 ? 'Some' : 'Little'} nuisance for the ${num(s.near)} people around it.`}${s.price > cash + p.credit + s.fund ? ` Not enough in reserve.${city?.goal && s.what !== 'widen' ? ` Would take the place of what you save for now.` : ''}` : s.price > cash + s.fund ? ` Needs a loan of ${million(s.price - s.fund - Math.max(0, cash))}.` : s.price > cash ? ` Takes ${million(s.price - Math.max(0, cash))} from the savings.` : ''}</p>`
+  /** a loan leaves a third of a month's income in the purse */
+  const loan = (p: PublicInfo['proposals'][number], s: SiteInfo) => Math.max(0, Math.min(p.credit, s.price + .3 * (mine?.rows.at(-1)?.cityIncome ?? 0) - cash - s.fund))
+  const option = (p: PublicInfo['proposals'][number], s: SiteInfo, i: number) => `<button data-id="${p.id}" data-choice="${i}"${s.price <= cash + p.credit + s.fund ? `>${s.name}` : s.what === 'widen' ? ` disabled>${s.name}` : ` data-save="1">Save up for: ${s.name}`}: ${million(s.price)}</button><p>${i === p.pick ? p.doubt ? '<b>Not recommended.</b> ' : '<b>Recommended.</b> ' : ''}${about(s, p.kind)} ${s.what === 'depot' ? 'The depot is a small nuisance for those next door.' : s.what !== 'new' && s.what !== 'replace' ? '' : s.effect > 0 ? `A good neighbour for the ${num(s.near)} people around it.` : `${s.effect < -.2 ? 'Strong' : s.effect < -.06 ? 'Some' : 'Little'} nuisance for the ${num(s.near)} people around it.`}${s.price > cash + p.credit + s.fund ? ` Not enough in reserve.${city?.goal && s.what !== 'widen' ? ` Would take the place of what you save for now.` : ''}` : loan(p, s) > .01 * s.price ? ` Needs a loan of ${million(loan(p, s))}: ${million(loan(p, s) * annuity(p.rate, TERM))} a month for ${TERM} years, at ${(p.rate * 100).toFixed(1)}% interest.` : s.price > cash ? ` Takes ${million(s.price - Math.max(0, cash))} from the savings.` : ''}</p>`
   $('proposals').innerHTML = list.length ? `<p>${asking() ? 'The city waits for your answer.' : 'Life goes on meanwhile.'}</p>` + list.map(p => `<article><h3>${LETTER[p.kind]} · ${TOPIC[p.kind]}</h3><p>${why(p)}</p>${p.sites.map((s, i) => option(p, s, i)).join('')}<button data-id="${p.id}" data-choice="later">${p.kind === BUS ? 'Not for five years' : 'Not for two years'}</button></article>`).join('') : '<p>No proposal at the moment.</p>'
 }
 const news = (c: PublicInfo) => {
@@ -490,12 +493,12 @@ $('kind').innerHTML = '<option value="-1">Weakest of all nine</option>' + KINDS.
 $('kind').onchange = () => { $<HTMLInputElement>('l-services').checked = true; layer = 'services'; dirty = true }
 
 // ---------- city purse and land ----------
-const BOOKS: [keyof Stats, string][] = [['bTax', 'Taxes'], ['bGuests', 'Tourist tax'], ['bFares', 'Bus passes'], ['bStaff', 'Service staff'], ['bRunning', 'Energy and material'], ['bRepairs', 'Repairs'], ['bStreets', 'Streets'], ['bAdmin', 'Administration'], ['bSupport', 'Support and interest'], ['bBuild', 'Building, renewal, land']]
+const BOOKS: [keyof Stats, string][] = [['bTax', 'Taxes'], ['bGuests', 'Tourist tax'], ['bFares', 'Bus passes'], ['bStaff', 'Service staff'], ['bRunning', 'Energy and material'], ['bRepairs', 'Repairs'], ['bStreets', 'Streets'], ['bAdmin', 'Administration'], ['bSupport', 'Support'], ['bLoans', 'Loans: interest and repayment'], ['bBuild', 'Building, renewal, land']]
 const budget = () => {
   const x = mine?.rows.at(-1), top = view ? view.years.reduce((b, y, t) => view!.price[t] < Infinity && (b < 0 || y < view!.years[b]) ? t : b, -1) : -1
   if (!x || !view) return
   const t = tile >= 0 ? tile : top, price = t < 0 ? Infinity : view.price[t], years = t < 0 ? Infinity : view.years[t]
-  $('purse').innerHTML = [['Reserve', million(x.cityCash)], ['Set aside', million(x.fund)], ['Income a month', million(x.cityIncome)], ['Left over a month', million(x.cityNet)], ['Needed for renewal', `${million(x.provision)} a month`], ['Land', `${x.tiles} of ${view.open.length} tiles`]].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')
+  $('purse').innerHTML = [['Reserve', million(x.cityCash)], ['Set aside', million(x.fund)], ['Owed to banks', million(x.debt)], ['Income a month', million(x.cityIncome)], ['Left over a month', million(x.cityNet)], ['Needed for renewal', `${million(x.provision)} a month`], ['Land', `${x.tiles} of ${view.open.length} tiles`]].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')
   // a year's average, or single building bills would hide the rest
   const year = mine!.rows.slice(-12), mean = (k: keyof Stats) => year.reduce((s, r) => s + r[k], 0) / year.length, all = BOOKS.map(([k]) => mean(k)), top1 = Math.max(...all)
   $('books').innerHTML = BOOKS.map(([k, name], i) => `<tr><th scope="row">${name}</th><td>${million(all[i])}</td><td><i style="width:${Math.round(all[i] / top1 * 100)}%"${i < 3 ? ' class="in"' : ''}></i></td></tr>`).join('')
@@ -518,6 +521,7 @@ const series: { key: keyof Stats; label: string; show: (v: number) => string }[]
   { key: 'wellbeing', label: 'Well-being', show: v => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)}` },
   { key: 'busShare', label: 'Take the bus to work', show: v => `${(v * 100).toFixed(1)}%` },
   { key: 'cityCash', label: 'City reserve', show: million },
+  { key: 'debt', label: 'City owes to banks', show: million },
   { key: 'service', label: 'Public services', show: v => `${Math.round(Math.min(1, v) * 100)}%` },
   { key: 'woods', label: 'Trees standing', show: v => `${Math.round(v * 100)}%` },
   { key: 'expect', label: 'Services people expect', show: v => `${Math.round(v * 100)}%` },

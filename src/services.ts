@@ -133,7 +133,7 @@ export class Services {
   raise() {
     const { sim } = this
     if (!sim.o.rising || sim.month < 36) return
-    const idle = Math.max(0, sim.cityCash / Math.max(1, sim.cityIncome) - 2), poor = clamp(-sim.cityCash / Math.max(1, sim.cityIncome) / 2, 0, 1)
+    const idle = Math.max(0, sim.cityCash / Math.max(1, sim.cityIncome) - 2), poor = clamp((sim.bank.debt / Math.max(1, sim.cityIncome) - 6) / 6, 0, 1)
     // nobody expects more of a city deep in debt
     const aim = 1 + (clamp(Math.max(1, sim.level / 1.2) * (1 + .1 * idle), 1, 3) - 1) * (1 - poor)
     this.expect += (aim - this.expect) / (aim > this.expect ? 72 : 240 - 180 * poor)
@@ -311,6 +311,8 @@ export class Services {
   /** in years since it was as good as new */
   age(f: Facility) { return Math.max(0, this.sim.month - f.renewed) / 12 }
   /** as good as new for the first 70% of its life, then ever worse; works get in the way too */
+  /** repairs left undone: buildings age up to twice as fast, until they are past repair */
+  neglect(share: number) { for (const f of this.list) if (f.opens <= this.sim.month && this.age(f) < this.life(f) * 1.5) f.renewed -= share }
   condition(f: Facility) { return !this.sim.o.ageing ? 1 : clamp(1 - (this.age(f) / this.life(f) - .7) * 1.1, .35, 1) * (f.works > this.sim.month ? .8 : 1) }
   /** what it would cost to build today, without land */
   value(f: Facility) { return (f.mark < 0 ? spec(f.kind).cost * CLASSES[f.level].cost * f.size / CLASSES[f.level].size : LANDMARKS[f.mark].cost * f.size) * this.sim.publicPrice }
@@ -360,7 +362,7 @@ export class Services {
   /** every service people cannot do without has room for them and works tolerably: only then does the city turn to what is merely useful */
   get sound() {
     const { sim } = this
-    if (sim.cityCash < 0 || this.pressing.until > sim.month) return false
+    if (sim.cityCash < 0 || sim.bank.late || this.pressing.until > sim.month) return false
     for (let k = 0; k < ESSENTIAL; k++) {
       let cap = 0
       for (const f of this.list) if (f.kind === k && f.opens <= sim.month) cap += this.room(k, f.size)
@@ -730,10 +732,10 @@ export class Services {
   }
 
   /** carries out a site; the first ones come with the city */
-  /** `fund`: how much of the savings may be used, for whatever the purse cannot pay */
-  build(k: number, s: Site, free = false, fund = 0) {
+  /** `fund`: how much of the savings may be used, for whatever the purse cannot pay; a loan covers the rest */
+  build(k: number, s: Site, free = false, fund = 0, credit = this.credit(k)) {
     const { sim } = this, { month } = sim
-    if (!free) { const x = Math.min(fund, sim.fund, Math.max(0, s.price - Math.max(0, sim.cityCash - .3 * sim.cityIncome))); sim.fund -= x; sim.cityCash += x - s.price; sim.pool += s.price - s.land; this.spent += s.price }
+    if (!free) { const x = Math.min(fund, sim.fund, Math.max(0, s.price - Math.max(0, sim.cityCash - .3 * sim.cityIncome))); sim.fund -= x; sim.cityCash += x; sim.bank.borrow(Math.min(credit, s.price + .3 * sim.cityIncome - sim.cityCash)); sim.cityCash -= s.price; sim.pool += s.price - s.land; this.spent += s.price }
     if (s.what === 'bridge' || s.what === 'tunnel') { this.spans.push({ crossing: sim.map.crossing[s.links![0]], opens: month + (s.what === 'tunnel' ? 36 : 24) }); return }
     if (s.what === 'widen') { for (const e of s.links!) { sim.traffic.lanes[e]++; sim.traffic.lanes[e ^ 1]++ } return }
     if (s.what === 'line') { sim.buses.open(s.bus!.stops, month + 6, s.bus!.every); return }
@@ -784,8 +786,8 @@ export class Services {
     } else if (s.what === 'line') s = this.lineSite(s.bus!)
     else if (s.of) s = this.site(s.of, s.what)
     const fund = this.fundFor(p, s)
-    if (s.price > sim.cityCash + this.credit(p.kind) + fund) return false
-    this.build(p.kind, s, false, fund)
+    if (s.price > sim.cityCash + this.credit(p.kind, this.dire(p)) + fund) return false
+    this.build(p.kind, s, false, fund, this.credit(p.kind, this.dire(p)))
     if (p.kind === this.pressing.kind) this.pressing.until = 0
     const f = s.of
     this.log.push({ month: sim.month, text: s.what === 'new' || s.what === 'replace' ? `${s.name} approved` : f ? `${this.nameOf(f)}: ${{ extend: 'extension', patch: 'repairs', renew: 'renewal', cleaner: 'renewal' }[s.what as string]} approved` : `${s.what === 'widen' ? 'Wider street' : s.name} approved` }); drop()
@@ -819,7 +821,7 @@ export class Services {
   /** a city in debt gives up what it no longer needs since people left: the emptiest facility of a kind the others can stand in for */
   shed() {
     const { sim } = this
-    if (sim.cityCash > -sim.cityIncome || sim.month % 6) return
+    if (sim.cityCash >= 0 && !sim.bank.late && sim.month >= sim.bank.barred || sim.month % 6) return
     for (let k = 0; k < ESSENTIAL; k++) {
       const pop = this.users[k].reduce((s, x) => s + x, 0)
       const all = this.list.filter(f => f.kind === k && f.opens <= sim.month).sort((a, b) => a.load / a.size - b.load / b.size), f = all[0]
@@ -895,15 +897,15 @@ export class Services {
     const x = this.larger(k)
     if (x) this.proposals.push({ id: this.nextId++, kind: k, topic: 'replace', state: 1, month: this.sim.month, far: 0, pop: Math.round(x.gone!.reduce((s, f) => s + f.load, 0)), cap: this.room(k, x.size), sites: [x], pick: 0 })
   }
-  /** what banks lend for a project: a month's income for essential services, streets and bridges, nothing for parks and landmarks */
-  credit(kind: number) { return !luxury(kind) ? this.sim.cityIncome : 0 }
+  /** what banks lend for a project: most for essential services, less for streets and bridges, nothing for parks and landmarks */
+  credit(kind: number, dire = false) { return luxury(kind) ? 0 : this.sim.bank.limit(kind < ESSENTIAL, dire) }
   /** without an answer the executive decides by itself, within the budget: what it recommends, or else something cheaper */
   decide() {
     this.shed(); this.reach()
     const { sim } = this, { policy: P } = sim
     if (P.renew) for (const p of this.proposals.filter(x => x.topic === 'renew')) if (p.sites[p.pick].price < sim.cityCash - sim.cityIncome + this.fundFor(p, p.sites[p.pick])) this.answer(p.id, p.pick)
     // an offer nobody could pay for goes out of date
-    if (!P.wait) { this.proposals = this.proposals.filter(p => sim.month - p.month < (p.topic === 'replace' ? 36 : 12) || p.sites.some(s => s.price <= sim.cityCash + this.credit(p.kind) + this.fundFor(p, s))); return }
+    if (!P.wait) { this.proposals = this.proposals.filter(p => sim.month - p.month < (p.topic === 'replace' ? 36 : 12) || p.sites.some(s => s.price <= sim.cityCash + this.credit(p.kind, this.dire(p)) + this.fundFor(p, s))); return }
     for (const p of [...this.proposals].sort((a, b) => +luxury(a.kind) - +luxury(b.kind))) {
       if (sim.month - p.month < P.wait) continue
       const reserve = sim.cityCash - (p.topic === 'replace' ? .4 : !luxury(p.kind) ? .7 : p.kind === PARK && this.bare ? 1 : 2) * sim.cityIncome - (!luxury(p.kind) || p.kind === PARK && this.bare ? 0 : sim.saving)
@@ -912,8 +914,9 @@ export class Services {
       const urgent = p.topic === 'replace' ? false : p.topic === 'renew' ? p.state < .8 : p.kind < PARK && (p.far > p.pop * (sim.o.fair ? .05 : .15) || p.pop > p.cap)
       // waiting for the money would cost it the residents who pay for it
       // a jam at a bridge keeps the whole city from work within months
+      // left to itself it borrows for renewals before a service fails, but saves up for new buildings
       const jam = (p.kind === STREET || p.kind === CROSSING) && p.far > p.pop * JAM, dire = this.dire(p)
-      const spare = jam ? sim.cityCash + .3 * this.credit(p.kind) : dire ? sim.cityCash - .1 * sim.cityIncome : reserve
+      const spare = jam ? sim.cityCash + Math.min(this.credit(p.kind, this.dire(p)), .3 * sim.cityIncome) : dire ? sim.cityCash - .1 * sim.cityIncome + (p.topic === 'renew' ? this.credit(p.kind, true) : 0) : reserve
       while (i >= 0 && p.sites[i].price > spare + this.fundFor(p, p.sites[i])) i = urgent || p.kind >= PARK ? i - 1 : -1
       if (i >= 0) this.answer(p.id, i)
       // a good investment it cannot pay for yet becomes what it saves for
