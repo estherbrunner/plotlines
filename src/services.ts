@@ -55,6 +55,8 @@ const BUS_PEOPLE = 20000
 const SUBSIDY = 250
 /** hours a month lost in traffic per resident that cannot wait */
 const JAM = .05
+/** months of income a city left to itself borrows to clear one */
+const JAM_LOAN = 2
 /** most jams the transport minister works on at once, and residents for each beyond the first */
 const WAYS = 9, WAY_PEOPLE = 10000
 /** parks and landmarks wait until the city has money to spare */
@@ -424,11 +426,12 @@ export class Services {
   /** what the cheapest remedy for an essential service costs that cannot wait, and until when that counts */
   pressing = { kind: -1, price: 0, until: 0 }
   /** a service people cannot do without is failing */
-  dire(p: Proposal) { return p.kind < ESSENTIAL && (p.topic === 'renew' ? p.state < .6 : p.topic === 'build' && (p.pop > p.cap * 1.15 || p.far > p.pop * .25)) }
+  dire(p: Proposal) { return this.jammed(p) || p.kind < ESSENTIAL && (p.topic === 'renew' ? p.state < .6 : p.topic === 'build' && (p.pop > p.cap * 1.15 || p.far > p.pop * .25)) }
   /** What the savings may add to the purse: for services that cannot wait, and, unless they are meant for something else, for renewals and large projects of the essential services. Small ones have to do without, or they would eat it up. */
   fundFor(p: Proposal, s: Site) {
     const { sim } = this
     // while one service fails, everything saved is for that one, or the others would take it bit by bit
+    if (this.jammed(p)) return sim.fund
     if (sim.policy.wait && this.pressing.until > sim.month) return p.kind === this.pressing.kind && this.dire(p) ? sim.fund : 0
     if (useful(p.kind)) return !this.goal && (!sim.policy.wait || this.sound) ? sim.fund : 0
     // the executive drops what is merely useful for what the city needs
@@ -897,8 +900,10 @@ export class Services {
     const x = this.larger(k)
     if (x) this.proposals.push({ id: this.nextId++, kind: k, topic: 'replace', state: 1, month: this.sim.month, far: 0, pop: Math.round(x.gone!.reduce((s, f) => s + f.load, 0)), cap: this.room(k, x.size), sites: [x], pick: 0 })
   }
+  /** a jam that keeps people from work, and police and firefighters from them: it can empty a city within two years */
+  jammed(p: Proposal) { return (p.kind === STREET || p.kind === CROSSING) && p.far > p.pop * JAM }
   /** what banks lend for a project: most for essential services, less for streets and bridges, nothing for parks and landmarks */
-  credit(kind: number, dire = false) { return luxury(kind) ? 0 : this.sim.bank.limit(kind < ESSENTIAL, dire) }
+  credit(kind: number, dire = false) { return luxury(kind) ? 0 : this.sim.bank.limit(kind < ESSENTIAL || dire, dire) }
   /** without an answer the executive decides by itself, within the budget: what it recommends, or else something cheaper */
   decide() {
     this.shed(); this.reach()
@@ -915,15 +920,15 @@ export class Services {
       // waiting for the money would cost it the residents who pay for it
       // a jam at a bridge keeps the whole city from work within months
       // left to itself it borrows for renewals before a service fails, but saves up for new buildings
-      const jam = (p.kind === STREET || p.kind === CROSSING) && p.far > p.pop * JAM, dire = this.dire(p)
-      const spare = jam ? sim.cityCash + Math.min(this.credit(p.kind, this.dire(p)), .3 * sim.cityIncome) : dire ? sim.cityCash - .1 * sim.cityIncome + (p.topic === 'renew' ? this.credit(p.kind, true) : 0) : reserve
+      const jam = this.jammed(p), dire = this.dire(p)
+      const spare = jam ? sim.cityCash + Math.min(this.credit(p.kind, true), JAM_LOAN * sim.cityIncome) : dire ? sim.cityCash - .1 * sim.cityIncome + (p.topic === 'renew' ? this.credit(p.kind, true) : 0) : reserve
       while (i >= 0 && p.sites[i].price > spare + this.fundFor(p, p.sites[i])) i = urgent || p.kind >= PARK ? i - 1 : -1
       if (i >= 0) this.answer(p.id, i)
       // a good investment it cannot pay for yet becomes what it saves for
       else if (p.topic === 'replace') this.answer(p.id, this.goal ? 'later' : 0, !this.goal)
       else if (useful(p.kind) && p.topic === 'build') { this.answer(p.id, this.goal ? 'later' : p.pick, !this.goal); this.retry[p.kind] = sim.month + 12 }
       else {
-        if (dire && (this.pressing.until <= sim.month || p.kind === this.pressing.kind || KINDS[p.kind].weight > KINDS[this.pressing.kind].weight)) this.pressing = { kind: p.kind, price: Math.min(...p.sites.filter(s => s.what !== 'replace').map(s => s.price)), until: sim.month + 12 }
+        if (dire && !jam && (this.pressing.until <= sim.month || p.kind === this.pressing.kind || KINDS[p.kind].weight > KINDS[this.pressing.kind].weight)) this.pressing = { kind: p.kind, price: Math.min(...p.sites.filter(s => s.what !== 'replace').map(s => s.price)), until: sim.month + 12 }
         this.answer(p.id, 'later'); const f = p.sites[0].of; if (p.topic === 'renew' && f) f.ask = sim.month + 6; else this.retry[p.kind] = sim.month + (urgent || p.kind === STREET || p.kind === CROSSING ? 3 : 12)
       }
     }
