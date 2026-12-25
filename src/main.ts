@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { KINDS, ESSENTIAL, PARK, LANDMARK, STREET, CROSSING, BUS } from './services.ts'
+import { KINDS, ESSENTIAL, PARK, LANDMARK, STREET, CROSSING, BUS, VOCATIONAL, UNIVERSITY } from './services.ts'
 import type { FromWorker, PlotInfo, PublicInfo, SiteInfo, ToWorker, View } from './worker.ts'
 import type { CityScene } from './city-scene.ts'
 import { CLIMATES } from './climate.ts'
@@ -24,7 +24,7 @@ let zoom = 1, panX = 0, panY = 0
 const num = (x: number) => Math.round(x).toLocaleString('en-GB')
 const million = (x: number) => `${x < 0 ? '−' : ''}${(Math.abs(x) / 1e6).toFixed(Math.abs(x) < 1e7 ? 1 : 0)} m`
 
-const SERVICE = { police: 'Police', fire: 'Firefighters', school: 'Schools', hospital: 'Hospitals', water: 'Water', power: 'Power', waste: 'Waste', sewage: 'Sewage', park: 'Parks' }
+const SERVICE = { police: 'Police', fire: 'Firefighters', school: 'Primary schools', secondary: 'Secondary schools', vocational: 'Vocational schools', university: 'University', hospital: 'Hospitals', water: 'Water', power: 'Power', waste: 'Waste', sewage: 'Sewage', park: 'Parks' }
 const TOPIC = [...KINDS.map(k => SERVICE[k.id]), 'Landmark', 'Streets', 'Bridge or tunnel', 'Buses']
 
 // ---------- rules ----------
@@ -422,7 +422,7 @@ const showPlot = (i: PlotInfo | null) => {
 }
 
 // ---------- proposals ----------
-const LETTER = ['P', 'F', 'S', 'H', 'W', 'E', 'G', 'D', 'K', '★', '↔', 'B', 'O']
+const LETTER = ['P', 'F', '1', 'H', 'W', 'E', 'G', 'D', '2', 'K', 'V', 'U', '★', '↔', 'B', 'O']
 /** the city stops for a question only when there is a choice the reserve can pay for */
 const asking = () => $<HTMLSelectElement>('r-wait').value === 'ask' && !!city?.proposals.some(p => p.sites.some(s => s.price <= (mine?.rows.at(-1)?.cityCash ?? 0) + p.credit + s.fund))
 let listed = ''
@@ -443,20 +443,23 @@ const wishes = () => {
   if (key === listed) return
   $('ask').hidden = !asking(); $('ask').textContent = list.length > 1 ? `Answer ${list.length} proposals` : 'Answer the proposal'
   listed = key
-  const about = (s: SiteInfo) => s.bus ? `A bus every ${s.bus.every} minutes for about ${num(s.bus.riders)} commuters, ${s.bus.drivers ? `${num(s.bus.drivers)} of whom drive today` : 'none of whom drive today'}. Costs ${num(s.monthly)} a month, and passes bring in ${num(s.bus.riders * val('fare'))}.` : s.what === 'extend' && s.name.includes('depot') ? 'Room for more buses, so that another line can follow.' : s.what === 'bridge' || s.what === 'tunnel' ? `${s.opens > 5000 ? `Opens up ${num(s.opens / 10000)} hectares to build on` : `Saves about ${num(s.gain)} hours of travel a month`} and opens in ${s.what === 'tunnel' ? 'three' : 'two'} years. Upkeep ${num(s.monthly)} a month.` : s.what === 'widen' ? `Saves drivers about ${num(s.gain * .5)} hours a month. Upkeep ${num(s.monthly)} a month.`
+  const per = (k: number) => KINDS[k]?.users ?? 'people'
+  const about = (s: SiteInfo, k: number) => s.bus ? `A bus every ${s.bus.every} minutes for about ${num(s.bus.riders)} commuters, ${s.bus.drivers ? `${num(s.bus.drivers)} of whom drive today` : 'none of whom drive today'}. Costs ${num(s.monthly)} a month, and passes bring in ${num(s.bus.riders * val('fare'))}.` : s.what === 'extend' && s.name.includes('depot') ? 'Room for more buses, so that another line can follow.' : s.what === 'bridge' || s.what === 'tunnel' ? `${s.opens > 5000 ? `Opens up ${num(s.opens / 10000)} hectares to build on` : `Saves about ${num(s.gain)} hours of travel a month`} and opens in ${s.what === 'tunnel' ? 'three' : 'two'} years. Upkeep ${num(s.monthly)} a month.` : s.what === 'widen' ? `Saves drivers about ${num(s.gain * .5)} hours a month. Upkeep ${num(s.monthly)} a month.`
     : s.what === 'patch' ? 'Buys a few more years.' : s.what === 'renew' ? 'As good as new.' : s.what === 'cleaner' ? 'As good as new, cleaner and cheaper to run.'
     : s.what === 'replace' ? `Room for ${num(s.room)}, about ${num(s.monthly / s.room * 1000)} a month to run per 1,000 people. The old ones close when it opens, and their land is sold.`
     : s.what === 'extend' && !s.draw ? `Room for ${num(s.room)} more on the same site. Every extension costs more than the last.`
-    : s.draw ? `Draws up to ${num(s.draw)} hotel nights a month and costs ${num(s.monthly)} a month to run.` : `Room for ${num(s.room)}, about ${num(s.monthly / s.room * 1000)} a month to run per 1,000 people.`
+    : s.draw ? `Draws up to ${num(s.draw)} hotel nights a month and costs ${num(s.monthly)} a month to run.` : `Room for ${num(s.room)}${KINDS[k]?.users ? ` ${per(k)}` : ''}, about ${num(s.monthly / s.room * 1000)} a month to run per 1,000 ${per(k)}.`
   const why = (p: PublicInfo['proposals'][number]) => p.topic === 'renew' ? `${p.name}: condition ${Math.round(p.state * 100)}% and getting worse, and the reserve is too low to renew everything as a matter of course.${p.pop ? ` ${num(p.pop)} people depend on it.` : ''}`
-    : p.topic === 'replace' ? `Several small ones serve ${num(p.pop)} people. A larger one would cost less over fifteen years, counting repairs, land and trouble for the neighbours.`
+    : p.topic === 'replace' ? `Several small ones serve ${num(p.pop)} ${per(p.kind)}. A larger one would cost less over fifteen years, counting repairs, land and trouble for the neighbours.`
     : p.kind === LANDMARK ? `${p.sites[0].what === 'extend' ? 'All landmarks stand, and the city can afford to extend one.' : 'The city can afford something to be proud of.'} Visitors spend their money in hotels, restaurants and shops, so little of it reaches the city itself.`
     : p.kind === STREET ? `Drivers lose about ${num(p.far)} hours a month ${p.cap > 1 ? `in these ${num(p.cap)} jams` : 'on this stretch'}.`
     : p.kind === BUS ? `The minister of transport sees where a bus would be quicker than walking or driving.${p.doubt ? ' It costs more than it brings: ways are short, and driving is cheap. Cheaper passes or a charge on commuting by car would fill it, see Taxes and rules.' : ''}`
     : p.kind === CROSSING ? (p.sites[0].what === 'tunnel' ? 'A hill stands in the way of many commuters.' : p.sites[0].opens > 5000 ? 'Little land is left on this side of the water.' : 'Many people take a long way round to the next bridge, or work on their own side of the water because of it.')
     : p.kind === PARK ? `${num(p.far)} people have no park within a short walk.`
-    : p.pop * 1.08 > p.cap || p.far < 100 ? `The city has ${num(p.pop)} people, and what it has is built for ${num(p.cap)}${p.pop < p.cap ? ', which will be too small in a few years' : ''}.${(mine?.rows.at(-1)?.expect ?? 1) > 1.1 ? ' People expect more per head than they used to, so everything serves fewer of them.' : ''}` : `${num(p.far)} people live too far from what there is, or it is too crowded.`
-  const option = (p: PublicInfo['proposals'][number], s: SiteInfo, i: number) => `<button data-id="${p.id}" data-choice="${i}"${s.price <= cash + p.credit + s.fund ? `>${s.name}` : s.what === 'widen' ? ` disabled>${s.name}` : ` data-save="1">Save up for: ${s.name}`}: ${million(s.price)}</button><p>${i === p.pick ? p.doubt ? '<b>Not recommended.</b> ' : '<b>Recommended.</b> ' : ''}${about(s)} ${s.what === 'depot' ? 'The depot is a small nuisance for those next door.' : s.what !== 'new' && s.what !== 'replace' ? '' : s.effect > 0 ? `A good neighbour for the ${num(s.near)} people around it.` : `${s.effect < -.2 ? 'Strong' : s.effect < -.06 ? 'Some' : 'Little'} nuisance for the ${num(s.near)} people around it.`}${s.price > cash + p.credit + s.fund ? ` Not enough in reserve.${city?.goal && s.what !== 'widen' ? ` Would take the place of what you save for now.` : ''}` : s.price > cash + s.fund ? ` Needs a loan of ${million(s.price - s.fund - Math.max(0, cash))}.` : s.price > cash ? ` Takes ${million(s.price - Math.max(0, cash))} from the savings.` : ''}</p>`
+    : p.kind === VOCATIONAL && p.cap < 1 ? 'People learn trades on the job. A school would make it up to 40% quicker.'
+    : p.kind === UNIVERSITY && p.cap < 1 ? 'There is no research here without a university: firms import what they need to know, and nobody can study.'
+    : p.pop * 1.08 > p.cap || p.far < 100 ? `The city has ${num(p.pop)} ${per(p.kind)}, and what it has is built for ${num(p.cap)}${p.pop < p.cap ? ', which will be too small in a few years' : ''}.${(mine?.rows.at(-1)?.expect ?? 1) > 1.1 ? ' People expect more per head than they used to, so everything serves fewer of them.' : ''}` : `${num(p.far)} ${per(p.kind)} live too far from what there is, or it is too crowded.`
+  const option = (p: PublicInfo['proposals'][number], s: SiteInfo, i: number) => `<button data-id="${p.id}" data-choice="${i}"${s.price <= cash + p.credit + s.fund ? `>${s.name}` : s.what === 'widen' ? ` disabled>${s.name}` : ` data-save="1">Save up for: ${s.name}`}: ${million(s.price)}</button><p>${i === p.pick ? p.doubt ? '<b>Not recommended.</b> ' : '<b>Recommended.</b> ' : ''}${about(s, p.kind)} ${s.what === 'depot' ? 'The depot is a small nuisance for those next door.' : s.what !== 'new' && s.what !== 'replace' ? '' : s.effect > 0 ? `A good neighbour for the ${num(s.near)} people around it.` : `${s.effect < -.2 ? 'Strong' : s.effect < -.06 ? 'Some' : 'Little'} nuisance for the ${num(s.near)} people around it.`}${s.price > cash + p.credit + s.fund ? ` Not enough in reserve.${city?.goal && s.what !== 'widen' ? ` Would take the place of what you save for now.` : ''}` : s.price > cash + s.fund ? ` Needs a loan of ${million(s.price - s.fund - Math.max(0, cash))}.` : s.price > cash ? ` Takes ${million(s.price - Math.max(0, cash))} from the savings.` : ''}</p>`
   $('proposals').innerHTML = list.length ? `<p>${asking() ? 'The city waits for your answer.' : 'Life goes on meanwhile.'}</p>` + list.map(p => `<article><h3>${LETTER[p.kind]} · ${TOPIC[p.kind]}</h3><p>${why(p)}</p>${p.sites.map((s, i) => option(p, s, i)).join('')}<button data-id="${p.id}" data-choice="later">${p.kind === BUS ? 'Not for five years' : 'Not for two years'}</button></article>`).join('') : '<p>No proposal at the moment.</p>'
 }
 const news = (c: PublicInfo) => {
@@ -483,7 +486,7 @@ for (const type of ['pointerover', 'focusin']) $('proposals').addEventListener(t
 $('r-wait').addEventListener('change', () => { listed = ''; wishes(); tick() })
 $('taste').innerHTML = LIKES.map((x, i) => `<option value="${i}">${x}</option>`).join('')
 $('taste').onchange = () => { $<HTMLInputElement>('l-taste').checked = true; layer = 'taste'; dirty = true }
-$('kind').innerHTML = '<option value="-1">Weakest of all eight</option>' + KINDS.map((k, i) => `<option value="${i}">${SERVICE[k.id]}</option>`).join('')
+$('kind').innerHTML = '<option value="-1">Weakest of all nine</option>' + KINDS.map((k, i) => `<option value="${i}">${SERVICE[k.id]}</option>`).join('')
 $('kind').onchange = () => { $<HTMLInputElement>('l-services').checked = true; layer = 'services'; dirty = true }
 
 // ---------- city purse and land ----------

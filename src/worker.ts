@@ -124,10 +124,10 @@ const describe = (s: Sim, p: number): PlotInfo => {
   if (own) {
     const v = s.services, ready = own.opens <= s.month, name = v.nameOf(own)
     info.title = ready ? own.works > s.month ? `${name}, works for ${own.works - s.month} more months` : name : `${name}, opens in ${own.opens - s.month} months`
-    f.push(own.kind === BUS ? ['Room for', `${Math.round(DEPOT_ROOM * own.size)} buses`] : own.mark < 0 ? ['Built for', `${money(s.services.room(own.kind, own.size))} people`] : ['Draws', `${money(LANDMARKS[own.mark].draw * own.size * v.condition(own))} hotel nights a month`], ['Building it today', money(v.value(own))])
+    f.push(own.kind === BUS ? ['Room for', `${Math.round(DEPOT_ROOM * own.size)} buses`] : own.mark < 0 ? ['Built for', `${money(s.services.room(own.kind, own.size))} ${KINDS[own.kind].users ?? 'people'}`] : ['Draws', `${money(LANDMARKS[own.mark].draw * own.size * v.condition(own))} hotel nights a month`], ['Building it today', money(v.value(own))])
     if (ready) f.push(['Last renewed', `${Math.round(v.age(own))} years ago, lasts about ${v.life(own)}`], ['Condition', `${Math.round(v.condition(own) * 100)}%`])
     if (ready && own.kind === BUS) f.push(['Out on the streets', `${Math.round(v.busesAt(own))} buses`])
-    if (ready && own.mark < 0) f.push(['Serves', `${money(own.load)} ${own.kind === BUS ? 'commuters' : 'people'}`], ['Quality', `${Math.round(Math.min(1, own.quality) * 100)}%`])
+    if (ready && own.mark < 0) f.push(['Serves', `${money(own.load)} ${own.kind === BUS ? 'commuters' : KINDS[own.kind].users ?? 'people'}`], ['Quality', `${Math.round(Math.min(1, own.quality) * 100)}%`])
     if (own.firm >= 0) f.push(['Staff', `${s.fHeads[own.firm]}, ${s.fVac[own.firm]} jobs open`], ['Pay', `${money(s.fWage[own.firm])} a month`])
     return info
   }

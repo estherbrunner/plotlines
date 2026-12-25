@@ -16,8 +16,8 @@ export interface Look { map: Mapping; view: View; city?: PublicInfo; /** in the 
 
 const FLOOR = 3.1, DECK = 3.5
 /** height in metres of each kind of public building, and of each landmark */
-const TALL = [10, 9, 11, 22, 8, 32, 14, 6, 0, 0, 0, 0, 7], PRIDE = [18, 8, 28, 110, 20, 34, 36, 24]
-const LETTERS = 'PFSHWEGDK★↔BO'
+const TALL = [10, 9, 11, 22, 8, 32, 14, 6, 14, 0, 12, 20, 0, 0, 0, 7], PRIDE = [18, 8, 28, 110, 20, 34, 36, 24]
+const LETTERS = 'PF1HWEGD2KVU★↔BO'
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x
 
 /** everything drawn for one land tile */

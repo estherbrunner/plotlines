@@ -13,6 +13,7 @@ const SIDE = 66
 const lands: { name: string; seed: number; land?: Partial<Setup> }[] = [{ name: 'flat', seed: 1 }, { name: 'hilly', seed: 1, land: {} }, { name: 'coast', seed: 3, land: { relief: .2, coast: 'south' } }]
 interface Job { city: number; years: number; run: number }
 
+const skill = (s: Sim) => { let x = 0, n = 0; for (let i = 0; i < s.pTop; i++) if (s.pHh[i] >= 0 && s.pAge[i] >= 228) { x += s.pSkill[i]; n++ } return x / n }
 const figures = (s: Sim) => {
   const m = s.map, x = s.history.at(-1)!, last = s.history.slice(-36), mean = (f: (y: typeof x) => number) => last.reduce((a, y) => a + f(y), 0) / last.length
   const factory = new Set<number>(), people = s.services.residents, zone = (n: number) => s.zone(n)
@@ -36,12 +37,14 @@ const figures = (s: Sim) => {
     streets++; if (Math.max(t.T[e] / t.free[e], t.T[e ^ 1] / t.free[e ^ 1]) > 1.6) jams++
     for (const q of [e, e ^ 1]) { lost += Math.max(0, t.T[q] - t.free[q]) * t.flow[q] * 28 / 3600; hours += t.T[q] * t.flow[q] * 28 / 3600 }
   }
+  const school = s.services.list.filter(f => ['school', 'secondary'].includes(KINDS[f.kind]?.id))
   air.sort((a, b) => a[0] - b[0])
   const at = (q: number) => { let k = 0; for (const [v, w] of air) if ((k += w) >= q * all) return v; return 0 }
   return {
     people: x.pop, tiles: s.openTiles, 'm² per person': city / x.pop, unemployment: mean(y => y.unemployment), 'homes empty': mean(y => y.vacancy), rent: mean(y => y.rent), 'land value': mean(y => y.land), wellbeing: mean(y => y.wellbeing), 'minutes to work': mean(y => y.commute),
     drive: mean(y => y.carShare), factories: x.factories, facilities: x.facilities, 'cash, months': mean(y => y.cityCash / Math.max(1, y.cityIncome)), 'outskirts empty': empty / area, 'outskirts homes': homes / area, 'live by factory': by / all, 'sides with factories': land.filter((a, k) => beside[k] > a / 2).length, 'fumes, cleanest tenth': at(.1), 'fumes, middle': at(.5), 'fumes, worst tenth': at(.9),
     'streets jammed': jams / Math.max(1, streets), 'driving time lost': lost / hours, 'street works': s.services.log.filter(l => l.text.startsWith('Wider')).length, 'widened streets': t.lanes.reduce((a, x) => a + +(x > 0), 0) / 2,
+    'research firms': x.labs, 'trades learned a month': mean(y => y.trained), 'skill of adults': skill(s), schools: school.length, 'small schools in a cluster': school.filter(f => f.level === 0 && school.some(g => g !== f && g.kind === f.kind && Math.hypot(m.nx[f.node] - m.nx[g.node], m.ny[f.node] - m.ny[g.node]) < 400)).length, 'school quality': mean(y => y.school),
     'plants outside outskirts': plants.filter(f => zone(f.node) < 2).length / Math.max(1, plants.length), 'small ones replaced': s.services.log.filter(l => l.text.includes('instead of')).length, 'plots per facility': s.services.list.reduce((a, f) => a + f.plots.length, 0) / s.services.list.length,
   } as Record<string, number>
 }
