@@ -6,6 +6,8 @@ export interface Ground {
   height(x: number, y: number): number
   /** metres to the nearest water as it is drawn, 0 on water, at most 60 */
   shore(x: number, y: number): number
+  /** metres to the sea, 0 on it, at most 240; rivers and lakes do not count */
+  sea(x: number, y: number): number
   /** rise per metre, averaged over about a building plot */
   slope(x: number, y: number): number
   /** share of the ground under trees */
@@ -24,10 +26,12 @@ export const groundOf = (l: Land, size: number): Ground => {
     return (a[c] * (1 - s) + a[c + 1] * s) * (1 - t) + (a[c + n] * (1 - s) + a[c + n + 1] * s) * t
   }
   const height_ = (x: number, y: number) => mix(height, x, y), D = 15
-  const W = Math.ceil(size / FINE), near = shores(l, W, shift, height_)
+  const W = Math.ceil(size / FINE), near = shores(l, W, shift, height_), coast = l.water.includes(1) ? seaside(l, W, shift, height_) : undefined
+  const cell_ = (x: number, y: number) => clamp(y / FINE | 0, 0, W - 1) * W + clamp(x / FINE | 0, 0, W - 1)
   return {
     height: height_,
-    shore: (x, y) => near[clamp(y / FINE | 0, 0, W - 1) * W + clamp(x / FINE | 0, 0, W - 1)] / 4,
+    shore: (x, y) => near[cell_(x, y)] / 4,
+    sea: (x, y) => coast ? coast[cell_(x, y)] : 240,
     slope: (x, y) => Math.hypot(height_(x + D, y) - height_(x - D, y), height_(x, y + D) - height_(x, y - D)) / (2 * D),
     woods: (x, y) => clamp(mix(trees, x, y), 0, 1),
   }
@@ -54,7 +58,22 @@ const shores = ({ n, cell, water, level, rivers }: Land, W: number, shift: numbe
       for (let j = Math.max(0, cj - R); j <= Math.min(W - 1, cj + R); j++) for (let i = Math.max(0, ci - R); i <= Math.min(W - 1, ci + R); i++) if (i === ci && j === cj || Math.hypot((i + .5) * FINE - x, (j + .5) * FINE - y) <= w) d[j * W + i] = 0
     }
   }
-  const side = FINE * 4, across = Math.round(side * Math.SQRT2), spread = (c: number, i: number, back: number) => {
+  return widen(d, W, FINE * 4)
+}
+
+/** the distance to the sea alone, in metres */
+const seaside = ({ n, cell, water, level }: Land, W: number, shift: number, height: (x: number, y: number) => number) => {
+  const d = new Uint8Array(W * W).fill(240)
+  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
+    const x = (i + .5) * FINE, y = (j + .5) * FINE, c = ((y + shift) / cell | 0) * n + ((x + shift) / cell | 0)
+    for (const k of [c, c + 1, c + n, c + n + 1]) if (water[k] === 1 && height(x, y) < level[k]) d[j * W + i] = 0
+  }
+  return widen(d, W, FINE)
+}
+
+/** fills in the distance to the nearest cell that is 0; `side` is the width of a cell in the unit of the distances */
+const widen = (d: Uint8Array, W: number, side: number) => {
+  const across = Math.round(side * Math.SQRT2), spread = (c: number, i: number, back: number) => {
     let m = Math.min(d[c], d[c - back * W] + side)
     if (i > 0) m = Math.min(m, d[c - back * W - 1] + across, back > 0 ? d[c - 1] + side : 255)
     if (i < W - 1) m = Math.min(m, d[c - back * W + 1] + across, back < 0 ? d[c + 1] + side : 255)

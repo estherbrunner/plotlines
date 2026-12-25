@@ -16,6 +16,8 @@ const STEP = 104, MAIN_EVERY = 5
 const CUT = 4
 /** longest bridge of a main street, in metres */
 const SPAN = 360
+/** the shore the tide reaches stays free of streets and buildings: metres from the sea. Only a road to a neighbouring city may cross it. */
+export const TIDAL = 60
 /** how far the roads out of town run beyond the city's region, in metres; the world ends there */
 const BEYOND = 3400
 
@@ -46,6 +48,7 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
   const G = 30, F = Math.ceil(size / G) + 1
   const raw = (x: number, y: number) => ground ? ground.height(x, y) : 0
   const wet = (x: number, y: number) => !!ground && ground.shore(x, y) < 5
+  const tidal = (x: number, y: number) => !!ground && ground.sea(x, y) < TIDAL
   // the lie of the land without its bumps
   let calm = new Float32Array(F * F)
   for (let j = 0; j < F; j++) for (let i = 0; i < F; i++) calm[j * F + i] = raw(i * G, j * G)
@@ -104,7 +107,7 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
     let best = 1e9
     for (let j = -10; j <= 10; j++) for (let i = -10; i <= 10; i++) {
       const px = mid + i * 40, py = mid + j * 40
-      if (wet(px, py)) continue
+      if (wet(px, py) || tidal(px, py)) continue
       let steep = 0, water = 0
       for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8, d = k % 2 ? 160 : 380, [gx, gy] = rise(px + d * Math.cos(a), py + d * Math.sin(a)); steep += Math.hypot(gx, gy) / 16; water += +wet(px + d * Math.cos(a), py + d * Math.sin(a)) / 16 }
       const bad = steep * 10 + water * 1.5 + Math.hypot(i, j) * .03
@@ -121,7 +124,7 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
       const a = px(c), b = py(c)
       h[c] = (raw(a, b) * 2 + raw(a + 25, b) + raw(a - 25, b) + raw(a, b + 25) + raw(a, b - 25)) / 6; water[c] = +wet(a, b); slow[c] = 1 + .5 * noise(nk, a / 700, b / 700)
     }
-    for (let c = 0; c < n * n; c++) { const i = c % n, j = c / n | 0; if (i && j && i < n - 1 && j < n - 1) { slow[c] += 4 * Math.hypot(h[c + 1] - h[c - 1], h[c + n] - h[c - n]) / (2 * Q); if (water[c + 1] || water[c - 1] || water[c + n] || water[c - n]) slow[c] += 2.5 } }
+    for (let c = 0; c < n * n; c++) { const i = c % n, j = c / n | 0; if (i && j && i < n - 1 && j < n - 1) { slow[c] += 4 * Math.hypot(h[c + 1] - h[c - 1], h[c + n] - h[c - n]) / (2 * Q); if (water[c + 1] || water[c - 1] || water[c + n] || water[c - n]) slow[c] += 2.5; if (tidal(px(c), py(c))) slow[c] += 2.5 } }
     const cost = new Float64Array(n * n).fill(1e18), back = new Int32Array(n * n).fill(-1), heap = new Heap()
     const ways = [[1, 0], [0, 1], [1, 1], [1, -1], [2, 1], [1, 2], [2, -1], [1, -2]].flatMap(([i, j]) => [[i, j], [-i, -j]])
     const first = oy * n + ox
@@ -248,6 +251,7 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
       h += clamp(bend(want, h), -.17, .17)
       const qx = px + D * Math.cos(h), qy = py + D * Math.sin(h)
       if (qx < 0 || qy < 0 || qx > size || qy > size) break
+      if (tidal(qx, qy)) break
       if (wet(qx, qy)) {
         if (!major || len > 50) break
         // a bridge, straight across
@@ -258,6 +262,7 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
         span = Math.max(20, d - 6); d += 8
         for (let k = 15; k < d; k += 15) path.push(px + k * Math.cos(h), py + k * Math.sin(h))
         px += d * Math.cos(h); py += d * Math.sin(h); path.push(px, py); len = d
+        if (tidal(px, py)) return -1
         break
       }
       for (const s of around(qx, qy, cells)) if (!own.has(s) || len > 45) {
@@ -297,7 +302,7 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
       let d = 0
       for (let k = 1; k < M; k++) {
         d += Math.hypot(path[k * 2] - path[k * 2 - 2], path[k * 2 + 1] - path[k * 2 - 1])
-        if (Math.abs(za + (zb - za) * d / L - raw(path[k * 2], path[k * 2 + 1])) > CUT || wet(path[k * 2], path[k * 2 + 1])) return -1
+        if (Math.abs(za + (zb - za) * d / L - raw(path[k * 2], path[k * 2 + 1])) > CUT || wet(path[k * 2], path[k * 2 + 1]) || tidal(path[k * 2], path[k * 2 + 1])) return -1
       }
     }
     // main streets keep their distance

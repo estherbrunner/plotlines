@@ -8,11 +8,8 @@ None open.
 
 ## Ready to test
 
-Nothing.
-
-## Cluster: The coast (changes the economy, new baseline)
-
-- [ ] T48 (taken) A protected shore (report `2026-12-25-072859`, city 5, year 167): factories, shops and streets stand on the beach, some streets end in the sea. Plots keep only 4 m from any water, sea and brook alike, and nobody looks at how high the ground lies above the tide. So: no plots or streets on low ground by the sea, except harbours and bridges if they ever come; rivers and lakes keep a narrower bank. Coastal cities lose land, so compare their size. Touches `map.ts` and `streets.ts`, like T15 and T20.
+- T48 A protected shore (report `2026-12-25-072859`): no plots and no streets within 60 m of the sea, except a road to a neighbouring city. Rivers and lakes keep their 4 m. Only new cities by the sea change; inland ones are exactly as before. Look at: a coastal city once it reaches the sea, whether the strip is wide enough. Picture: `inbox/T48-shore.png` (city 15, coast west).
+  In four coastal lands about 320 plots lay in that strip each, now none; altogether 0 to 7% of the plots are gone. After 40 years (three runs) a coastal city has 33,000 to 42,000 people instead of 40,000 to 43,000, lower rents (18 to 19 instead of 21 to 22) and higher well-being (.58 to .64 instead of .55 to .58).
 
 ## Cluster: Traffic (changes the economy, new baseline)
 
