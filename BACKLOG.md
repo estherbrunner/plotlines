@@ -48,8 +48,9 @@ Findings of 2026-12-24: too much industry still after T29; larger cities are pol
 
 Decided by Esther on 2026-12-25: lands differ in difficulty, but on none may a city be doomed from the start. Cities that grow more slowly than before are fine: reaching 100,000 people and surviving 100 years had become almost too easy.
 
-- [ ] T64 Is any choice of land doomed? The checks so far cover three climates. Found cities in every climate, on every relief, with and without a coast, and see which fail by themselves within 40 years.
-- [ ] T63 Water comes from somewhere. A water catchment needs fresh water nearby and a fairly clean plot; today a waterworks stands anywhere and pollution does it no harm. If fumes around it get too dense, the city limits pollution within a radius (a rule of the mayor) or builds a new catchment elsewhere. That makes a problem that follows from the player's decisions, as T7 wants. Deserts and other lands without a river near the middle need an oasis or a lake at the founding. Belongs with the pollution rules for zones and with T37. Best after T5 and T11a, so that both ways out have a price in the budget. Needs T64 to tell hard lands from doomed ones.
+Checked on 2026-12-25 (T64): 45 cities by themselves for 40 years, one draw each, in all nine climates, from gentle to mountainous. None failed: from 10,000 people they grew to between 23,000 and 50,000, and the deepest fall was 18%. The slowest was mountainous and continental without a coast. Deserts are no harder than other lands today (37,000 to 46,000), because water plays no part.
+
+- [ ] T63 Water comes from somewhere. A water catchment needs fresh water nearby and a fairly clean plot; today a waterworks stands anywhere and pollution does it no harm. If fumes around it get too dense, the city limits pollution within a radius (a rule of the mayor) or builds a new catchment elsewhere. That makes a problem that follows from the player's decisions, as T7 wants. Deserts and other lands without a river near the middle need an oasis or a lake at the founding. Belongs with the pollution rules for zones and with T37. Best after T5 and T11a, so that both ways out have a price in the budget. Repeat the check of all climates afterwards: it must stay true that none dooms a city.
 
 ## Milestone 2, Playable
 
