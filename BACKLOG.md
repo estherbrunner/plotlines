@@ -16,6 +16,7 @@ None open.
 - [ ] T15, T16 Streets. Report `2026-12-24-121711`. Needs a new city: running ones keep their plan only until the page reloads. Look at:
   - Main streets lead around the centre, about 950 and 2,000 m out, and stay open where the sea or a mountain is in the way. Do they look natural on your lands, or too round on flat ones?
   - Dead ends: 3 to 5% of the junctions after 40 years, before 9 to 15%. Streets go on to the next one where the land allows it, and the city closes gaps before it opens new sides.
+- [ ] T56 Roads to the neighbouring cities lead around lakes. Report `2026-12-25-120252`: the planner saw water only inside the city's region. On 29 lands the longest water crossed is now 307 m, before up to 4.6 km. Look at a new city on the same land (city 1, gentle, continental, coast in the north), zoomed out in 3D.
 - [ ] T20 No more broken plots. Nothing to look at.
 
 ## Cluster: Traffic (changes the economy, new baseline)

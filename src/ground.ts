@@ -6,6 +6,8 @@ export interface Ground {
   height(x: number, y: number): number
   /** metres to the nearest water as it is drawn, 0 on water, at most 60 */
   shore(x: number, y: number): number
+  /** a lake or the sea, anywhere in the world: also beyond the city's region, where `shore` knows nothing */
+  lake(x: number, y: number): boolean
   /** the shore within reach of the tide, which stays free of streets and buildings: 60 m from the sea, 15 m where the ground rises steeply */
   tidal(x: number, y: number): boolean
   /** rise per metre, averaged over about a building plot */
@@ -31,6 +33,7 @@ export const groundOf = (l: Land, size: number): Ground => {
   return {
     height: height_,
     shore: (x, y) => near[cell_(x, y)] / 4,
+    lake: (x, y) => { const k = cellAt(x + shift - WORLD / 2, y + shift - WORLD / 2, n, cell), w = l.water[k]; return (w === 1 || w === 2) && height_(x, y) < l.level[k] },
     tidal: (x, y) => !!coast && coast[cell_(x, y)] < (bold[cellAt(x + shift - WORLD / 2, y + shift - WORLD / 2, n, cell)] ? STEEP : FLAT),
     slope: (x, y) => Math.hypot(height_(x + D, y) - height_(x - D, y), height_(x, y + D) - height_(x, y - D)) / (2 * D),
     woods: (x, y) => clamp(mix(trees, x, y), 0, 1),

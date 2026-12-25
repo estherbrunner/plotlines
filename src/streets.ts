@@ -50,7 +50,7 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
   const r = new Rng(seed, 1, 0, 0), nk = key(seed, 91)
   const G = 30, F = Math.ceil(size / G) + 1
   const raw = (x: number, y: number) => ground ? ground.height(x, y) : 0
-  const wet = (x: number, y: number) => !!ground && ground.shore(x, y) < 5
+  const wet = (x: number, y: number) => !!ground && (x < 0 || y < 0 || x > size || y > size ? ground.lake(x, y) : ground.shore(x, y) < 5)
   // only a road to a neighbouring city may cross the shore
   const tidal = (x: number, y: number) => !!ground && ground.tidal(x, y)
   // the lie of the land without its bumps
@@ -137,6 +137,13 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
     return level
   }
 
+  /** the parts of a grid of n by n cells of Q metres that lie so far out on the water that no bridge gets there */
+  const open = (water: Uint8Array, n: number, Q: number) => {
+    let far = water
+    for (let d = Q; d < SPAN / 3; d += Q) far = far.map((w, c) => w && far[c - 1] !== 0 && far[c + 1] !== 0 && far[c - n] !== 0 && far[c + n] !== 0 ? 1 : 0)
+    return far
+  }
+
   // ---------- where the city starts, and the roads to its neighbours ----------
   const mid = size / 2
   let cx = mid, cy = mid
@@ -162,6 +169,8 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
       h[c] = (raw(a, b) * 2 + raw(a + 25, b) + raw(a - 25, b) + raw(a, b + 25) + raw(a, b - 25)) / 6; water[c] = +wet(a, b); slow[c] = 1 + .5 * noise(nk, a / 700, b / 700)
     }
     for (let c = 0; c < n * n; c++) { const i = c % n, j = c / n | 0; if (i && j && i < n - 1 && j < n - 1) { slow[c] += 4 * Math.hypot(h[c + 1] - h[c - 1], h[c + n] - h[c - n]) / (2 * Q); if (water[c + 1] || water[c - 1] || water[c + n] || water[c - n]) slow[c] += 2.5; if (tidal(px(c), py(c))) slow[c] += 2.5 } }
+    // around a lake rather than through it
+    const lake = open(water, n, Q)
     const cost = new Float64Array(n * n).fill(1e18), back = new Int32Array(n * n).fill(-1), heap = new Heap()
     const ways = [[1, 0], [0, 1], [1, 1], [1, -1], [2, 1], [1, 2], [2, -1], [1, -2]].flatMap(([i, j]) => [[i, j], [-i, -j]])
     const first = oy * n + ox
@@ -174,7 +183,7 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
         const a = i + di, b = j + dj
         if (a < 0 || b < 0 || a >= n || b >= n) continue
         const k = b * n + a, len = Math.hypot(di, dj) * Q, g = Math.abs(h[k] - h[c]) / len
-        const w = d + len * (slow[k] + (g / .05) ** 2 + Math.max(0, g - INCLINE) * 150 + (water[k] || water[c] ? 9 : 0))
+        const w = d + len * (slow[k] + (g / .05) ** 2 + Math.max(0, g - INCLINE) * 150 + (water[k] || water[c] ? 9 : 0) + (lake[k] ? 300 : 0))
         if (w < cost[k]) { cost[k] = w; back[k] = c; heap.push(w, k) }
       }
     }
@@ -186,6 +195,8 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
       }
       // across the sea there is no road
       if (water[end]) return []
+      // nor across a lake that leaves no way around
+      for (let c = end; c >= 0; c = back[c]) if (lake[c]) return []
       let line: [number, number][] = []
       for (let c = end; c >= 0; c = back[c]) line.push([px(c), py(c)])
       for (let k = 0; k < 4; k++) line = line.map((p, i) => i && i < line.length - 1 ? [(line[i - 1][0] + p[0] * 2 + line[i + 1][0]) / 4, (line[i - 1][1] + p[1] * 2 + line[i + 1][1]) / 4] : p)
@@ -248,6 +259,7 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
       slow[c] = a < 60 || b < 60 || a > size - 60 || b > size - 60 || tidal(a, b) ? 1e6 : 1 + 25 * d * d + 6 * Math.hypot(gx, gy) + (water[c] ? 9 : 0)
       for (const s of around(a, b, cells)) if (nearest(s, a, b).d < 90) { slow[c] += 6; break }
     }
+    open(water, n, Q).forEach((far, c) => { if (far) slow[c] = 1e6 })
     const ways = [[1, 0], [0, 1], [1, 1], [1, -1], [2, 1], [1, 2], [2, -1], [1, -2]].flatMap(([i, j]) => [[i, j], [-i, -j]]), spot = (k: number) => clamp(Math.round((y[k] - cy) / Q) + half, 0, n - 1) * n + clamp(Math.round((x[k] - cx) / Q) + half, 0, n - 1)
     stops.forEach(([from, a0], q) => {
       const [to, a1] = stops[(q + 1) % stops.length], turnBy = (a1 - a0 + 2 * Math.PI) % (2 * Math.PI)
