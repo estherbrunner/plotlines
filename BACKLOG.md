@@ -64,7 +64,11 @@ Decided on 2026-12-24:
 
 ### 1. First budget
 
-- [ ] T11a Budget day: choose investments, set each department's amount in money, next to what keeps today's service. An automatic mayor for `verify` goes through the same budget. Budgets go into the journal, so that reports can be replayed. The many kinds of facility and their proposals, with T45 also four kinds of school, have to become a manageable number of decisions, for example as programmes. Needs T5.
+- [ ] T11a Budget day. Sketch `T11a-sketch.png`, agreed with Esther: every New Year the city waits with a prepared budget, one click accepts it. Decided: proposals wait for that day unless an essential service is failing; income and land tax can be changed there; every proposal keeps its choice of options and shows where in the city it would stand. In steps:
+  1. The page: proposals of the year with options and place, taxes, what the departments cost, and the sum. The economy stays as it is.
+  2. An amount in money for each department, next to what keeps today's service. Budgets go into the journal, so that reports can be replayed.
+  3. An automatic mayor for `verify` goes through the same budget.
+  Later: open a department's line to see what its costs are made of (interest, staff, maintenance, energy); show where the interests of departments conflict (with T6); fewer, larger decisions, for example as programmes.
 - [ ] T11b Ministers spend their amount by themselves, renewals included, and cut service when it runs out. Needs T11a.
 - [ ] T11c The pace: a year lasts 3 seconds at 4 months a second, too short between two budgets. Needs T11a.
 - [ ] T50 Something to decide from the start. Left alone, three test cities approved at most one project a year in years 6 to 10 (measured before T39). Needs T11a.
