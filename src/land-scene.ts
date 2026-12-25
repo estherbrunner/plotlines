@@ -238,6 +238,9 @@ export class LandScene {
     for (const k of touched) { const g = (this.ground.children[k].children[0] as THREE.Mesh).geometry; g.getAttribute('position').needsUpdate = true; g.getAttribute('normal').needsUpdate = true }
   }
 
+  /** keeps these blocks of ground in full detail from afar: on a coarser one, a road along a slope would sink in here and there */
+  sharpen(blocks: Set<number>) { for (const k of blocks) { const lod = this.ground.children[k] as THREE.LOD; for (const x of lod.levels) if (x.distance) x.distance += 9000 } }
+
   /** land beyond the map out to the horizon: the edge carried outwards, ever smoother and lower, in the blurred colours of the edge */
   apron(l: LandData) {
     const n = l.n, step = 16, ring: number[] = []

@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { positionLocal, positionWorld, cameraPosition, vec3 } from 'three/tsl'
 import { LandScene } from './land-scene.ts'
+import { CHUNK } from './land-view.ts'
 import { WORLD } from './terrain.ts'
 import { unit } from './rng.ts'
 import { PARK, LANDMARK } from './services.ts'
@@ -208,10 +209,15 @@ export class CityScene {
   portals(m: Mapping, e: number, deck: number[], decks: number[]) {
     const s = this.shift, a = m.from[e], b = m.to[e], len = Math.hypot(m.nx[b] - m.nx[a], m.ny[b] - m.ny[a]), dx = (m.nx[b] - m.nx[a]) / len, dz = (m.ny[b] - m.ny[a]) / len
     for (const [k, way] of [[a, 1], [b, -1]]) {
-      const x = m.nx[k] - s + dx * way * 14, z = m.ny[k] - s + dz * way * 14, y = this.land.heightAt(x, z) - 1, o = deck.length / 3, w = HALF[1] + 2, d = 16 * way
-      for (const [p, q, h] of [[-w, 0, 0], [w, 0, 0], [w, 0, 9], [-w, 0, 9], [-w, d, 0], [w, d, 0], [w, d, 9], [-w, d, 9]]) deck.push(x - dz * p + dx * q, y + h, z + dx * p + dz * q)
-      for (const f of [[0, 1, 2, 3], [0, 3, 7, 4], [1, 5, 6, 2], [3, 2, 6, 7]]) decks.push(o + f[0], o + f[1], o + f[2], o + f[0], o + f[2], o + f[3])
+      const x = m.nx[k] - s + dx * way * 14, z = m.ny[k] - s + dz * way * 14
+      this.portal(x, this.land.heightAt(x, z) - 1, z, dx, dz, 16 * way, deck, decks)
     }
+  }
+  /** a mouth at this place, going d metres into the hill along dx, dz */
+  portal(x: number, y: number, z: number, dx: number, dz: number, d: number, deck: number[], decks: number[]) {
+    const o = deck.length / 3, w = HALF[1] + 2
+    for (const [p, q, h] of [[-w, 0, 0], [w, 0, 0], [w, 0, 9], [-w, 0, 9], [-w, d, 0], [w, d, 0], [w, d, 9], [-w, d, 9]]) deck.push(x - dz * p + dx * q, y + h, z + dx * p + dz * q)
+    for (const f of [[0, 1, 2, 3], [0, 3, 7, 4], [1, 5, 6, 2], [3, 2, 6, 7]]) decks.push(o + f[0], o + f[1], o + f[2], o + f[0], o + f[2], o + f[3])
   }
 
   /** street e as points x, height, z: its incline is the same all the way */
@@ -234,8 +240,9 @@ export class CityScene {
     for (let e = 0; e < m.from.length; e += 2) if (this.shown[e] === 1 && !m.over[e] && !this.levelled[e]) { this.levelled[e] = 1; fresh.push(this.course(m, e)) }
     if (fresh.length) this.shape(fresh, 17)
   }
-  shape(lines: number[][][], core: number) {
-    const l = this.data!, { n, cell } = l, L = this.lift ??= { height: l.height.slice(), most: new Float32Array(n * n), sum: new Float32Array(n * n), want: new Float32Array(n * n) }, moved = new Set<number>(), rim = 16, reach = core + rim
+  /** most: how far the banks may reach where the road lies deep in the ground or high above it */
+  shape(lines: number[][][], core: number, most = 16) {
+    const l = this.data!, { n, cell } = l, L = this.lift ??= { height: l.height.slice(), most: new Float32Array(n * n), sum: new Float32Array(n * n), want: new Float32Array(n * n) }, moved = new Set<number>(), reach = core + most
     for (const line of lines) {
       // per grid point the nearest place on this street
       const best = new Map<number, [number, number]>()
@@ -248,21 +255,33 @@ export class CityScene {
       }
       for (const [c, [d, h]] of best) {
         if (!Number.isNaN(l.level[c]) && l.level[c] > L.height[c]) continue
+        const rim = clamp(Math.abs(h - L.height[c]) * 1.5, 16, most)
+        if (d >= core + rim) continue
         const w = d < core ? 1 : 1 - (d - core) / rim, near = w * w / (4 + d)
         L.most[c] = Math.max(L.most[c], w * w * (3 - 2 * w)); L.sum[c] += near; L.want[c] += near * (h - .5); moved.add(c)
       }
     }
     for (const c of moved) l.height[c] = L.height[c] + (L.want[c] / L.sum[c] - L.height[c]) * L.most[c]
     this.land.reshape(moved)
+    return moved
   }
   /** the roads to the neighbouring cities, beyond the region */
   outside(m: Mapping) {
     const lines = m.roads.map(r => Array.from({ length: r.length / 3 }, (_, k) => [r[k * 3] - this.shift, r[k * 3 + 2], r[k * 3 + 1] - this.shift]))
-    this.shape(lines, 17)
+    const l = this.data!, { n, cell } = l, K = (n - 1) / CHUNK, moved = this.shape(lines, 13, 60), blocks = new Set<number>(), key = (i: number, j: number) => j * 4096 + i
+    for (const c of moved) blocks.add(Math.min(K - 1, (c / n | 0) / CHUNK | 0) * K + Math.min(K - 1, c % n / CHUNK | 0))
+    this.land.sharpen(blocks)
+    // no tree stands on the road or right beside it
+    const free = HALF[1] + 4, at = (v: number) => (v + WORLD / 2) / cell | 0, spots = new Map<number, number[][]>()
+    for (const line of lines) for (const [x, , z] of line) for (let j = at(z) - 1; j <= at(z) + 1; j++) for (let i = at(x) - 1; i <= at(x) + 1; i++) { const k = key(i, j), s = spots.get(k); if (s) s.push([x, z]); else spots.set(k, [[x, z]]) }
+    for (const k of blocks) { for (let t = l.trees.start[k]; t < l.trees.start[k + 1]; t++) { const x = l.trees.data[t * 4], z = l.trees.data[t * 4 + 2]; if (this.byNode[t] < 0 && spots.get(key(at(x), at(z)))?.some(([a, b]) => Math.hypot(a - x, b - z) < free)) this.state[t] = 0 } this.stale.add(k) }
     for (const line of lines) {
       const way: number[] = [], ways: number[] = [], deck: number[] = [], decks: number[] = []
       this.ribbon(line.map(([x, y, z]) => [x, Math.max(y, this.surface(x, z) + DECK), z]), HALF[1], way, ways)
       line.forEach(([x, y, z], k) => { if (k && (y < this.surface(x, z) + DECK || line[k - 1][1] < this.surface(line[k - 1][0], line[k - 1][2]) + DECK)) this.beam([line[k - 1], line[k]].map(([a, b, c]) => [a, Math.max(b, this.surface(a, c) + DECK), c]), HALF[1], deck, decks) })
+      // a road that ends within the world goes on in a tunnel
+      const [[x, y, z], [x1, , z1]] = line, long = Math.hypot(x - x1, z - z1)
+      if (Math.max(Math.abs(x), Math.abs(z)) < WORLD / 2 - 150) this.portal(x, y - 1, z, (x - x1) / long, (z - z1) / long, 16, deck, decks)
       for (const [pos, idx, mat] of [[way, ways, this.road], [deck, decks, this.bridge]] as [number[], number[], THREE.Material][]) if (idx.length) {
         const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere(); this.group.add(new THREE.Mesh(g, mat))
       }

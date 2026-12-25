@@ -18,6 +18,8 @@ const RINGS = [950, 2000]
 const LINK = 220
 /** how far a street may cut into the ground or stand above it, in metres */
 const CUT = 4
+/** what a metre of tunnel to a neighbouring city counts, in metres of easy road */
+const TUNNEL = 12
 /** longest bridge of a main street, in metres */
 const SPAN = 360
 /** what planners reckon for a bridge, in metres of ordinary street: its two ends, and every metre of water */
@@ -215,6 +217,43 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
         if (w < cost[k] && (!beyond(px(c), py(c)) && !beyond(px(k), py(k)) || (w += fords(px(c), py(c), px(k), py(k))) < cost[k])) { cost[k] = w; back[k] = c; heap.push(w, k) }
       }
     }
+    /** Through steep land beyond the region: from the edge of the region to the given edge of the world, rather longer than steeper, with hairpin bends. The search knows which way it is heading, so that a bend costs something. With `bore` it may end at the foot of a steep slope, where a tunnel leads on to the neighbour. From its far end inwards; null if there is no way. */
+    const pass = (from: [number, number], goal: number, bore: boolean): [number, number][] | null => {
+      const D = ways.map(([i, j]) => [i, j, Math.atan2(j, i)]).sort((a, b) => a[2] - b[2]), K = D.length, bounds = [from[1], size - from[0], size - from[1], from[0]], side = bounds.indexOf(Math.min(...bounds))
+      const cost = new Float64Array(n * n * K).fill(1e18), back = new Int32Array(n * n * K).fill(-1), heap = new Heap()
+      const start = (Math.round((from[1] - cy) / Q) + oy + [-1, 0, 1, 0][side]) * n + Math.round((from[0] - cx) / Q) + ox + [0, 1, 0, -1][side]
+      for (let a = 0; a < K; a++) if (D[a][0] * [0, 1, 0, -1][side] + D[a][1] * [-1, 0, 1, 0][side] > 0) { cost[start * K + a] = 0; heap.push(0, start * K + a) }
+      const [ox1, oy1] = [[0, -1], [1, 0], [0, 1], [-1, 0]][goal], trace = (v: number) => { const line: [number, number][] = []; for (let u = v; u >= 0; u = back[u]) line.push([px(u / K | 0), py(u / K | 0)]); line.push(from); return line }
+      let mouth = -1, least = 1e18
+      while (heap.size) {
+        const [d, v] = heap.pop()
+        if (d >= least) break
+        if (d > cost[v]) continue
+        const c = v / K | 0, a = v % K, i = c % n, j = c / n | 0
+        if ([!j, i === n - 1, j === n - 1, !i][goal]) {
+          if (water[c]) continue
+          return trace(v)
+        }
+        if (bore && c !== start) {
+          // straight into the hill, more or less towards the neighbour, and not out again on the other side of a mere ridge
+          const e = Math.hypot(D[a][0], D[a][1]), dx = D[a][0] / e, dy = D[a][1] / e, x0 = px(c), y0 = py(c), cover = (m: number) => raw(x0 + dx * m, y0 + dy * m) - h[c]
+          if (dx * ox1 + dy * oy1 > .5 && cover(50) > 10 && cover(100) > 25 && cover(200) > 45 && [300, 450, 600, 800].every(m => cover(m) > 45)) {
+            const w = d + TUNNEL * [y0 + B, size + B - x0, size + B - y0, x0 + B][goal]
+            if (w < least) { least = w; mouth = v }
+          }
+        }
+        for (let t = -4; t <= 4; t++) {
+          const b = (a + t + K) % K, [di, dj] = D[b], p = i + di, q = j + dj
+          if (p < 0 || q < 0 || p >= n || q >= n) continue
+          const k = q * n + p
+          if (lake[k] || !beyond(px(k), py(k))) continue
+          const len = Math.hypot(di, dj) * Q, g = Math.abs(h[k] - h[c]) / len, u = k * K + b
+          let w = d + len * (slow[k] + (g / .05) ** 2 + Math.max(0, g - INCLINE * .9) * 1500 + (water[k] || water[c] ? 9 : 0)) + 6 * t * t
+          if (w < cost[u] && (w += fords(px(c), py(c), px(k), py(k))) < cost[u]) { cost[u] = w; back[u] = v; heap.push(w, u) }
+        }
+      }
+      return mouth < 0 ? null : trace(mouth)
+    }
     const sides = [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([sx, sy]) => {
       let end = -1, best = 1e18
       for (let t = 0; t < n; t++) {
@@ -230,7 +269,7 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
       for (let k = 0; k < 4; k++) line = line.map((p, i) => i && i < line.length - 1 ? [(line[i - 1][0] + p[0] * 2 + line[i + 1][0]) / 4, (line[i - 1][1] + p[1] * 2 + line[i + 1][1]) / 4] : p)
       return fine(line, 12)
     })
-    for (const line of sides) if (line.length) {
+    for (const [goalSide, line] of sides.entries()) if (line.length) {
       // from the edge of the world towards the middle, until it meets the city or a road that is there already
       const inside = (p: [number, number]) => p[0] >= 0 && p[1] >= 0 && p[0] <= size && p[1] <= size
       let i = line.findIndex((p, k) => inside(p) && line.slice(k).every(inside))
@@ -251,10 +290,25 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
       const level = road(inner, -1, goal, true)
       // on beyond the region, at the same easy incline
       if (outer.length > 1) {
-        const far = outer.filter((_, k) => k % 4 === (outer.length - 1) % 4), d = [0]
-        for (let k = 1; k < far.length; k++) d.push(d[k - 1] + Math.hypot(far[k][0] - far[k - 1][0], far[k][1] - far[k - 1][1]))
-        const end = d[d.length - 1], e = level![0], lv = steady(d, far.map((p, k) => clamp(raw(...p), e - INCLINE * (end - d[k]), e + INCLINE * (end - d[k]))))
-        roads.push(far.flatMap((p, k) => [p[0], p[1], lv[k]]))
+        const e = level![0], graded = (far: [number, number][]) => {
+          const d = [0]
+          for (let k = 1; k < far.length; k++) d.push(d[k - 1] + Math.hypot(far[k][0] - far[k - 1][0], far[k][1] - far[k - 1][1]))
+          const end = d[d.length - 1], ground = far.map(p => raw(...p)), lv = steady(d, ground.map((g, k) => clamp(g, e - INCLINE * (end - d[k]), e + INCLINE * (end - d[k]))))
+          // metres dug and heaped up along the way, where that is more than a few
+          let dug = 0
+          for (let k = 1; k < far.length; k++) dug += (d[k] - d[k - 1]) * Math.max(0, Math.abs(lv[k] - ground[k]) - CUT)
+          return { line: far.flatMap((p, k) => [p[0], p[1], lv[k]]), dug }
+        }
+        let best = graded(outer)
+        for (const [bore, most] of [[false, 500], [true, 2500]] as const) if (best.dug > most) {
+          let turn = pass(outer[outer.length - 1], goalSide, bore)
+          if (turn) {
+            for (let k = 0; k < 2; k++) turn = turn.map((p, i) => i && i < turn!.length - 1 ? [(turn![i - 1][0] + p[0] * 2 + turn![i + 1][0]) / 4, (turn![i - 1][1] + p[1] * 2 + turn![i + 1][1]) / 4] : p)
+            const other = graded(fine(turn, 12))
+            if (other.dug < best.dug) best = other
+          }
+        }
+        roads.push(best.line)
       }
     }
   }
