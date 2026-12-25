@@ -49,7 +49,12 @@ export class Bank {
   repay(purse: number) {
     const due = this.due, share = due > 0 ? clamp(purse / due, 0, 1) : 1, { sim } = this
     let paid = 0
-    for (const l of this.loans) { const owed = l.left * (1 + l.rate / 12), x = Math.min(l.pay, owed) * share; l.left = owed - x; paid += x }
+    for (const l of this.loans) {
+      const owed = l.left * (1 + l.rate / 12), x = Math.min(l.pay, owed) * share
+      l.left = owed - x; paid += x
+      // what stays unpaid is spread over the full term again; otherwise the interest could outgrow the payments for ever
+      if (share < 1) l.pay = Math.max(l.pay, l.left * annuity(l.rate, l.gap ? BRIDGE : TERM))
+    }
     this.loans = this.loans.filter(l => l.left > 1)
     sim.cityCash -= paid; sim.fromOutside(-paid)
     this.late = share < .99 ? this.late + 1 : 0

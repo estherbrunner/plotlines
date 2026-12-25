@@ -552,13 +552,16 @@ const chart = () => {
     const smooth = s.key === 'exports' ? 12 : 1
     const at = (r: Stats[], i: number) => { let t = 0, c = 0; for (let k = Math.max(0, i - smooth + 1); k <= i; k++) { t += r[k][s.key]; c += s.key === 'exports' ? r[k].imports : 1 } return t / c }
     const pts = (r: Stats[]) => { const o: [number, number][] = []; for (let i = from; i < Math.min(r.length, n); i += every) o.push([i, at(r, i)]); return o }
-    const p = pts(a), q = pts(b), all = [...p, ...q].map(v => v[1])
-    let lo = Math.min(...all), hi = Math.max(...all)
+    const p = pts(a), q = pts(b), own = p.map(v => v[1]), other = q.map(v => v[1])
+    let lo = Math.min(...own), hi = Math.max(...own)
+    // your city sets the scale: a twin far off leaves the chart instead of flattening your line
+    const room = hi - lo > Math.abs(hi) * .05 ? 2 * (hi - lo) : Infinity, low = Math.min(lo, ...other), high = Math.max(hi, ...other), off = q.length > 0 && (low < lo - room || high > hi + room)
+    lo = Math.max(low, lo - room); hi = Math.min(high, hi + room)
     if (hi - lo < Math.abs(hi) * .05 + 1e-6) { hi += Math.abs(hi) * .03 + .01; lo -= Math.abs(lo) * .03 }
     const X = (i: number) => (i - from) / Math.max(1, n - 1 - from) * 300, Y = (v: number) => 66 - (v - lo) / (hi - lo) * 62
     const line = (o: [number, number][]) => o.map(([i, v], k) => `${k ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join('')
     $(`c-${s.key}`).innerHTML = marks.filter(m => m.mine && m.month > from).map(m => `<path class="mark" d="M${X(m.month)} 0V70"/>`).join('') + (q.length ? `<path class="twin" d="${line(q)}"/>` : '') + `<path class="mine" d="${line(p)}"/>`
-    $(`v-${s.key}`).textContent = s.show(at(a, n - 1))
+    $(`v-${s.key}`).textContent = s.show(at(a, n - 1)) + (off ? ` (twin ${s.show(at(b, Math.min(b.length, n) - 1))})` : '')
   }
   $('log').textContent = marks.length ? marks.slice(-4).map(m => `Year ${1 + (m.month / 12 | 0)}: ${m.text}`).join(' · ') : 'Change a rule: a line marks the month, and the thin line shows the same city without it.'
 }

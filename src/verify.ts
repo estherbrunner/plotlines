@@ -45,6 +45,7 @@ const run = (c: City): Outcome => {
       const x = s.history.at(-1)!, bad = Object.entries(x).filter(([, v]) => !Number.isFinite(v)).map(([k]) => k), year = 1 + (m / 12 | 0)
       if (bad.length) { errors.push(`year ${year}: not a number: ${bad.join(', ')}`); break }
       if (Math.abs(x.ledger) > 1) { errors.push(`year ${year}: ${x.ledger} of money appeared or vanished`); break }
+      if (x.debt > 40 * Math.max(1, x.cityIncome)) { errors.push(`year ${year}: owes ${Math.round(x.debt / x.cityIncome)} months of its income`); break }
       peak = Math.max(peak, x.pop)
       if (x.pop / peak < low) { low = x.pop / peak; lowYear = year }
       // the first two years are untypical: everyone looks for a home and a job at once

@@ -8,11 +8,11 @@ None open.
 
 ## Ready to test
 
-- [ ] T49 Bank loans for the city. Look at: proposals beyond the reserve, which now name the loan, the monthly payment and the interest; "Owed to banks" in the purse, the loans in the monthly books, the chart "City owes to banks". Are the terms clear, and does borrowing feel like a real choice? A city left to itself borrows only for renewals: when it borrowed for new buildings too, well-being fell. The banks' own capital is left to T53.
+- [ ] T49 Bank loans for the city. Esther on 2026-12-25: loans work and their terms are clear, but the twin's debt grew without end. Fixed: unpaid interest was added to the debt while the payment stayed the same, so a city could owe ever more and still count as paying. Look at: a twin far off no longer flattens your line in the charts; its figure stands in brackets instead.
 - [ ] T41 Very long games. Two causes found:
   - Worn out and in debt together was a trap: a city lost 98% of its people within three years. With T49 it recovers: two test cities had 53,500 and 72,500 people 45 years after the same blow. Exports at 60% of the price for ten years cost them people too, but they came back.
   - The game stopped for good when a street opened in a very jammed city. Fixed. It hit two of six cities, in years 130 and 150.
-  - What first pushed the city of report `2026-12-24-191501` into debt is still unknown. Please report any city that slides into debt by itself.
+  - What first pushed the city of report `2026-12-24-191501` into debt may be the same as in T57.
 - [ ] T15, T16 Streets. Report `2026-12-24-121711`. Needs a new city: running ones keep their plan only until the page reloads. Look at:
   - Main streets lead around the centre, about 950 and 2,000 m out, and stay open where the sea or a mountain is in the way. Do they look natural on your lands, or too round on flat ones?
   - Dead ends: 3 to 5% of the junctions after 40 years, before 9 to 15%. Streets go on to the next one where the land allows it, and the city closes gaps before it opens new sides.
@@ -32,6 +32,10 @@ Findings of 2026-12-24: too much industry still after T29; larger cities are pol
 
 - [ ] T37 Only if factories close the city in: a zone for industry in one direction only, and rules that make cleaner technology mandatory. Esther wants to try without first.
 - [ ] T38 Cleaner plants for the city itself. In a test city after 40 years, before T31, its two power plants, landfill and sewage ponds caused 67% of all fumes and factories 6%, because it could only afford the cheapest and dirtiest class.
+- [ ] T57 Small cities that die out by themselves. Esther's twin of city 1 (5,000 people, gentle, continental, coast in the north) falls from 9,600 people in year 21 to 141 in year 50 and never recovers. With commit feedc93 `inbox/T57-twin.ts` repeats it. On the new streets of T15 the same city grows, so it takes little to tip it.
+  - Not caused by loans: it dies without them too (97% of its people lost). With loans five other small cities did as well or better, and none of them died.
+  - Before the fall the purse and the savings are empty (years 14 to 19), and police and fire reach only 20 to 60% of what is needed. Then people leave, wages rise from 5,100 to 7,900 although jobs are lost, and export firms go from 400 to 43. Why wages rise in a shrinking city is the first question. In a city emptied by the highest income tax they rise ninefold, and local costs with them.
+  - At the end 200 people live on nine tiles, and banks give up more than the city's income every month. A ghost town needs a floor: facilities have to close, or the game has to say that the city has failed.
 - [ ] T46 The economics of technology: what imported and local know-how cost and bring, what research firms sell and to whom, and what a city gains from its own university. Esther wants this apart from the schools (T45).
 - [ ] T35 Land prices, fine-tuning only. That land gets too dear for large cities is intended: it keeps them to a size that runs in a browser on an average computer of 2025. Esther finds it no longer a big issue. In report `2026-12-25-070734` (349,000 people, 39 quarters) a quarter cost 360 to 490 m, about two months' income, but would have paid for itself only after 94 to 99 years.
 
