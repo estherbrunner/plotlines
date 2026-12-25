@@ -268,6 +268,15 @@ export class CityScene {
   /** the roads to the neighbouring cities, beyond the region */
   outside(m: Mapping) {
     const lines = m.roads.map(r => Array.from({ length: r.length / 3 }, (_, k) => [r[k * 3] - this.shift, r[k * 3 + 2], r[k * 3 + 1] - this.shift]))
+    // up to a bridge and down again on a ramp of 4%, steeper only where a stream lies high above the road
+    for (const line of lines) {
+      const over = line.map(([x, y, z]) => this.surface(x, z) + DECK - y), own = line.map(p => p[1])
+      over.forEach((up, k) => {
+        if (up <= 0) return
+        const ramp = clamp(up / 200, .04, .1)
+        for (const way of [-1, 1]) for (let i = k, d = 0; i >= 0 && i < line.length && d * ramp < up; i += way) { if (i !== k) d += Math.hypot(line[i][0] - line[i - way][0], line[i][2] - line[i - way][2]); line[i][1] = Math.max(line[i][1], own[i] + up - d * ramp) }
+      })
+    }
     const l = this.data!, { n, cell } = l, K = (n - 1) / CHUNK, moved = this.shape(lines, 13, 60), blocks = new Set<number>(), key = (i: number, j: number) => j * 4096 + i
     for (const c of moved) blocks.add(Math.min(K - 1, (c / n | 0) / CHUNK | 0) * K + Math.min(K - 1, c % n / CHUNK | 0))
     this.land.sharpen(blocks)
