@@ -8,11 +8,6 @@ None open.
 
 ## Ready to test
 
-- [ ] T15, T16 Streets. Report `2026-12-24-121711`. Needs a new city: running ones keep their plan only until the page reloads. Look at:
-  - Main streets lead around the centre, about 950 and 2,000 m out, and stay open where the sea or a mountain is in the way. Do they look natural on your lands, or too round on flat ones?
-  - Dead ends: 3 to 5% of the junctions after 40 years, before 9 to 15%. Streets go on to the next one where the land allows it, and the city closes gaps before it opens new sides.
-- [ ] T57 A jam no longer kills a small city. Esther's twin of city 1 fell from 9,600 people to 141: its only bridge jammed in year 12, police and fire could not get through, a quarter of the people counted as without service, and over 4,000 left within two years. Widening cost 2.8 m, less than a month's income, but the city was broke and banks lent next to nothing for streets. Such a jam now counts like a failing service: savings and rescue loans are there for it. On the streets of that game (commit feedc93) all eight populations tried died, now eight of eight live. Look at: a jam at a bridge in a poor city, and whether the proposal to widen it offers a loan.
-- [ ] T56 Roads to the neighbouring cities lead around lakes. Report `2026-12-25-120252`: the planner saw water only inside the city's region. On 29 lands the longest water crossed is now 307 m, before up to 4.6 km. Look at a new city on the same land (city 1, gentle, continental, coast in the north), zoomed out in 3D.
 - [ ] T59 Finer terrain, asked for by Esther. Every land changes, so it needs a new city. Pictures `T59-*.png`. Look at, zoomed out in 3D, with 10,000 people:
   - City 4, mountainous, oceanic, coast in the west: a plain between the mountains and the sea, and a large delta. In mountains the ground within 500 m of the shore is now 65 m high, before 467 m (medians).
   - City 1, hilly, oceanic, coast in the north: a bay with a delta. Small rivers keep a single mouth.
@@ -63,6 +58,7 @@ Decided on 2026-12-24:
 
 ### 1. First budget
 
+- [ ] T60 The layout the budget will live in, asked for by Esther. 3D almost fills the window. A top bar shows year, population and money; a click on one opens a centred overlay of about 80% with three tabs: statistics over time (year), analysis with the map (population), finance and budget (money). The flat map becomes a tool in there, the first half of T8. (taken)
 - [ ] T5 Accounts per department: income, running costs, renewals and investments, instead of one share (`funded`) for all. Savings (T39) become the reserve of the finance department.
 - [ ] T11a Budget day: choose investments, set each department's amount in money, next to what keeps today's service. An automatic mayor for `verify` goes through the same budget. Budgets go into the journal, so that reports can be replayed. The many kinds of facility and their proposals, with T45 also four kinds of school, have to become a manageable number of decisions, for example as programmes. Needs T5.
 - [ ] T11b Ministers spend their amount by themselves, renewals included, and cut service when it runs out. Needs T11a.
