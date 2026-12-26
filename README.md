@@ -42,7 +42,7 @@ For each land `src/streets.ts` plans every street the city could ever need, from
 
 The terrain has a price. Levelling a building's ground costs more the steeper it is, and cars climb slowly. So do streets. Where a planned main street meets up to 360 m of water, the city can build a bridge; a new city lives on the bank it started on if that has enough land. Where a hill stands between two main streets it can dig a tunnel. It proposes the crossings that save commuters most time or open most land for their price, and pays their upkeep. People like to live where they have a view.
 
-Every building but a park pollutes: homes and shops a little, export firms four to five times as much per m² and less with better technology, power plants, waste and sewage works most, by class. Fumes thin out to a third every 250 m. Trees nearby die within years where they get too dense, and take decades to grow back. Building on a plot fells its trees. Living among trees makes a home nicer, so all this moves rents. The strengths are guesses.
+Every building but a park pollutes: homes and shops a little, export firms four to five times as much per m² and less with better technology, power plants, waste and sewage works most, by class. Fumes thin out to a third every 180 m. Trees nearby die within years where they get too dense, and take decades to grow back. Building on a plot fells its trees. Trees within a few hundred metres make a home nicer, those beyond the last houses and in parks included, and so do parks, schools, hospitals, landmarks and a view. All good neighbours together can do as much as the worst fumes or the noisiest street can harm. All this moves rents. The strengths are guesses.
 
 ## Run it
 

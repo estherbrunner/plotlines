@@ -1,6 +1,6 @@
 import { BUILDING, DEPARTMENTS, FINANCE, LEAST, allot, divide, INCOME, RENEWALS, TRANSPORT, inCharge } from './accounts.ts'
 import { WIDENINGS } from './streets.ts'
-import type { Sim } from './sim.ts'
+import { FUMES, NOISE, type Sim } from './sim.ts'
 import { Rng } from './rng.ts'
 import { BUS_COST, BUS_RUNNING, CREW, DEPOT_ROOM, STOP_COST, type Plan } from './buses.ts'
 
@@ -22,20 +22,20 @@ export interface Kind {
 export const KINDS: Kind[] = [
   { id: 'police', names: ['Police post', 'Police station', 'Police headquarters'], plots: 1, capacity: 15000, cost: 14e6, staff: 3, running: 4000, reach: 4, by: 'minutes', effect: .03, radius: 400, weight: .08 },
   { id: 'fire', names: ['Volunteer fire station', 'Fire station', 'Main fire station'], plots: 1, capacity: 15000, cost: 12e6, staff: 2, running: 3000, reach: 3, by: 'minutes', effect: -.05, radius: 200, weight: .06 },
-  { id: 'school', names: ['Small primary school', 'Primary school', 'Large primary school'], plots: 1, capacity: 300, cost: 7e6, staff: 105, running: 33000, reach: 900, by: 'metres', effect: .04, radius: 400, weight: .03, share: .06, users: 'pupils' },
-  { id: 'hospital', names: ['Clinic', 'Hospital', 'University hospital'], plots: 3, capacity: 40000, cost: 80e6, staff: 24, running: 20000, reach: 7, by: 'minutes', effect: -.06, radius: 250, weight: .1 },
+  { id: 'school', names: ['Small primary school', 'Primary school', 'Large primary school'], plots: 1, capacity: 300, cost: 7e6, staff: 105, running: 33000, reach: 900, by: 'metres', effect: .07, radius: 400, weight: .03, share: .06, users: 'pupils' },
+  { id: 'hospital', names: ['Clinic', 'Hospital', 'University hospital'], plots: 3, capacity: 40000, cost: 80e6, staff: 24, running: 20000, reach: 7, by: 'minutes', effect: .06, radius: 400, weight: .1 },
   { id: 'water', names: ['Well and pump', 'Waterworks', 'Lake waterworks'], plots: 2, capacity: 40000, cost: 36e6, staff: 1.5, running: 6000, reach: 3000, by: 'metres', effect: -.05, radius: 250, weight: .25 },
   { id: 'power', names: ['Coal plant', 'Gas plant', 'Solar and storage plant'], plots: 3, capacity: 50000, cost: 90e6, staff: 1.5, running: 14000, reach: 5000, by: 'metres', effect: -.35, radius: 700, weight: .25 },
   { id: 'waste', names: ['Landfill', 'Waste incinerator', 'Recycling and heating plant'], plots: 2, capacity: 30000, cost: 24e6, staff: 2, running: 6000, reach: 4000, by: 'metres', effect: -.28, radius: 600, weight: .12 },
   { id: 'sewage', names: ['Settling ponds', 'Sewage works', 'Biological sewage works'], plots: 2, capacity: 40000, cost: 32e6, staff: 1, running: 5000, reach: 4500, by: 'metres', effect: -.25, radius: 500, weight: .2 },
   // a longer way is no problem at this age, least of all by bus
-  { id: 'secondary', names: ['Small secondary school', 'Secondary school', 'Secondary school campus'], plots: 2, capacity: 600, cost: 17e6, staff: 120, running: 42000, reach: 1800, by: 'metres', effect: .02, radius: 400, weight: .03, share: .07, users: 'pupils' },
+  { id: 'secondary', names: ['Small secondary school', 'Secondary school', 'Secondary school campus'], plots: 2, capacity: 600, cost: 17e6, staff: 120, running: 42000, reach: 1800, by: 'metres', effect: .06, radius: 400, weight: .03, share: .07, users: 'pupils' },
   // pleasant or useful, not essential: nobody leaves for lack of one
-  { id: 'park', names: ['Pocket park', 'Neighbourhood park', 'City park'], plots: 3, spread: [1, 3, 6], capacity: 10000, cost: 5e6, staff: .8, running: 2500, reach: 450, by: 'metres', effect: .09, radius: 500, weight: .06 },
+  { id: 'park', names: ['Pocket park', 'Neighbourhood park', 'City park'], plots: 3, spread: [1, 3, 6], capacity: 10000, cost: 5e6, staff: .8, running: 2500, reach: 450, by: 'metres', effect: .14, radius: 500, weight: .06 },
   // trades are learned on the job; a school makes it quicker
-  { id: 'vocational', names: ['Vocational school', 'Higher vocational school', 'Technical college'], plots: 2, capacity: 400, cost: 14e6, staff: 75, running: 35000, reach: 12, by: 'minutes', effect: .02, radius: 400, weight: .05, share: .014, users: 'learners' },
+  { id: 'vocational', names: ['Vocational school', 'Higher vocational school', 'Technical college'], plots: 2, capacity: 400, cost: 14e6, staff: 75, running: 35000, reach: 12, by: 'minutes', effect: .05, radius: 400, weight: .05, share: .014, users: 'learners' },
   // without one there is no research in the city, and firms import what they need to know
-  { id: 'university', names: ['Small university', 'University', 'Large university'], plots: 3, capacity: 600, cost: 42e6, staff: 130, running: 70000, reach: 15, by: 'minutes', effect: .05, radius: 600, weight: .05, share: .012, users: 'students' },
+  { id: 'university', names: ['Small university', 'University', 'Large university'], plots: 3, capacity: 600, cost: 42e6, staff: 130, running: 70000, reach: 15, by: 'minutes', effect: .1, radius: 600, weight: .05, share: .012, users: 'students' },
 ]
 const K = KINDS.length
 export const SCHOOL = 2, HOSPITAL = 3, SECONDARY = 8, PARK = 9, ESSENTIAL = 9, VOCATIONAL = 10, UNIVERSITY = 11, LANDMARK = 12, STREET = 13, CROSSING = 14, BUS = 15
@@ -113,8 +113,12 @@ export interface Proposal { id: number; kind: number; topic: 'build' | 'renew' |
 /** more staff than this changes nothing */
 export const MOST = 1.3
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x
-/** effect of living among trees on well-being */
-const WOODS = .04
+/** effect of trees nearby on well-being, at best, and the share of the land around that has to be under trees for it */
+const WOODS = .15, WOODED = .5
+/** effect of a landmark next door */
+const PRIDE = .12
+/** all good neighbours together never do more than this, as much as the worst fumes */
+const BEST = .3
 /** on the well-being of those next door */
 const effectOf = (kind: number, level: number) => { const e = spec(kind).effect, c = CLASSES[level]; return e < 0 ? e * c.harm * (.5 + .5 * Math.min(1, c.size)) : e * (.5 + .5 * c.size) }
 
@@ -282,23 +286,30 @@ export class Services {
     this.mean[k] = w ? s / w : 1
   }
 
-  /** noise of streets and sirens, fumes, and good neighbours */
+  /** nuisance from the city's own plants and sirens, good neighbours, trees and views */
   surroundings() {
-    const { map: m, traffic: t, nodeOpen } = this.sim, { ext } = this
+    const { map: m, traffic: t, nodeOpen, nearStart, nearNode, air } = this.sim, { ext } = this
     const trees = new Float32Array(m.nodes), ground = new Float32Array(m.nodes)
-    for (let p = 0; p < m.plots; p++) { trees[m.pnode[p]] += this.sim.woods[p] * m.area[p]; ground[m.pnode[p]] += m.area[p] }
+    for (let p = 0; p < m.plots; p++) { trees[m.pnode[p]] += (this.sim.bPub[p] === PARK + 1 ? 1 : this.sim.woods[p]) * m.area[p]; ground[m.pnode[p]] += m.area[p] }
     for (let n = 0; n < m.nodes; n++) {
       if (!nodeOpen[n]) { ext[n] = 0; continue }
       let cars = 0
       for (let j = m.inStart[n]; j < m.inStart[n + 1]; j++) cars += t.flow[m.inLink[j]]
-      ext[n] = (this.sim.o.noise ? -.08 * (1 - Math.exp(-cars / 600)) : -.12 * Math.min(1.5, cars / 1500))
+      // with noise, each plot has that of its own street, see `loud` in `sim.ts`
+      ext[n] = (this.sim.o.noise ? 0 : -.12 * Math.min(1.5, cars / 1500))
       ext[n] += OUTLOOK * m.view[n]
-      if (trees[n]) ext[n] += WOODS * trees[n] / ground[n]
+      let good = 0, wood = 0, land = 0
+      for (let k = nearStart[n]; k < nearStart[n + 1]; k++) { const b = nearNode[k], w = air.near[k]; wood += trees[b] * w; land += ground[b] * w }
+      // woods beyond the last houses count as well
+      if (wood) good += WOODS * Math.min(1, wood / land / WOODED)
       for (const f of this.list) {
         if (f.opens > this.sim.month) continue
         const d = Math.hypot(m.nx[f.node] - m.nx[n], m.ny[f.node] - m.ny[n]), radius = f.mark < 0 ? spec(f.kind).radius : 600
-        if (d < radius) ext[n] += (f.mark < 0 ? effectOf(f.kind, f.level) * (spec(f.kind).effect < 0 ? 1 + .2 * f.steps : this.condition(f)) : .06 * this.condition(f)) * (1 - d / radius)
+        if (d >= radius) continue
+        const x = (f.mark < 0 ? effectOf(f.kind, f.level) * (spec(f.kind).effect < 0 ? 1 + .2 * f.steps : this.condition(f)) : PRIDE * this.condition(f)) * (1 - d / radius)
+        if (x > 0) good += x; else ext[n] += x
       }
+      ext[n] += BEST * (1 - Math.exp(-good / BEST))
     }
     // energy and material cost what they cost in this city, and old buildings need ever more repairs
     let run = 0, keep = 0, provision = 0, fame = 0, draw = 0
@@ -316,6 +327,8 @@ export class Services {
     keeps[TRANSPORT] += keep - kept
     this.running = run; this.keep = keep; this.provision = provision; this.draw = draw; this.fame = .07 * Math.sqrt(fame)
   }
+  /** all that surroundings do to the well-being of someone with average tastes on a plot: noise, fumes, neighbours, trees, and a park to go to */
+  around(p: number) { const { sim } = this, n = sim.map.pnode[p]; return this.ext[n] - NOISE * sim.loud[p] - FUMES * sim.air.stuffy[n] + KINDS[PARK].weight * this.cover[PARK * sim.map.nodes + n] }
   /** guest nights the landmarks draw, and what they add to everybody's well-being: pride, and somewhere to go */
   draw = 0; fame = 0
 
@@ -523,7 +536,7 @@ export class Services {
     const price = what === 'patch' ? v * .22 : what === 'renew' ? v * .65 : what === 'cleaner' ? v * .65 * (CLASSES[level].cost / CLASSES[level].size) / (c.cost / c.size) * 1.25
       : e ? e.cost * c.cost * .5 * sim.publicPrice * EXTEND_RISE ** (f.steps + 1) : this.landmarkPrice(f.mark) * .5
     const name = what === 'extend' ? `Extend the ${this.nameOf(f).toLowerCase()}` : what === 'patch' ? 'Patch it up' : what === 'renew' ? 'Renew it' : `Turn it into a ${e!.names[level].toLowerCase()}`
-    return { what, name, mark: f.mark, of: f, level, plots: f.plots, node: f.node, size, land: 0, price, gain: 0, harm: 0, near: 0, effect: e ? effectOf(f.kind, level) : .06,
+    return { what, name, mark: f.mark, of: f, level, plots: f.plots, node: f.node, size, land: 0, price, gain: 0, harm: 0, near: 0, effect: e ? effectOf(f.kind, level) : PRIDE,
       monthly: e ? v * UPKEEP * size / f.size + (e.staff * d.staff * sim.meanWageNow + e.running * d.running * sim.level) * e.capacity * size / 1000 : v * UPKEEP * size / f.size + (LANDMARKS[f.mark].running * sim.level + LANDMARKS[f.mark].staff * sim.meanWageNow) * size }
   }
   /** worn facilities: patch up, renew, or rebuild as the cleaner class */

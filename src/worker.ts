@@ -1,4 +1,4 @@
-import { Sim, type Merger, defaultOptions, CLASS_AREA, NOISE, FUMES, type Options, type Policy, type World, type Stats, TRADES, TASTES, KEEN, COOL } from './sim.ts'
+import { Sim, type Merger, defaultOptions, CLASS_AREA, type Options, type Policy, type World, type Stats, TRADES, TASTES, KEEN, COOL } from './sim.ts'
 import { BUS, KINDS, LANDMARKS, type Deed, type Site, type Move } from './services.ts'
 import { DEPOT_ROOM, type Plan } from './buses.ts'
 import { hash } from './rng.ts'
@@ -88,7 +88,7 @@ const view = (s: Sim): View => {
   v.price = Float64Array.from(s.tilePrices(edge)); v.years = Float64Array.from(s.tileYears(edge, v.price))
   for (let p = 0; p < n; p++) {
     for (let k = 0; k < KINDS.length; k++) v.cover[k * n + p] = s.services.cover[k * N + s.map.pnode[p]]
-    v.around[p] = s.services.ext[s.map.pnode[p]] - NOISE * s.loud[p] - FUMES * s.air.stuffy[s.map.pnode[p]]
+    v.around[p] = s.services.around(p)
     v.land[p] = s.bLand[p] / Math.max(1, s.map.area[p])
     let r = 0, a = 0, e = 0, homes = 0
     const like = new Float64Array(TASTES.length)

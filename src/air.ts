@@ -8,7 +8,7 @@ const STUFFY = 350, FOUL = 600
 /** fumes of a usual-sized plant, before what its class adds; any other public building counts as SHOPS for each 1,000 m² of its plots */
 const PLANT: Partial<Record<string, number>> = { power: 1000, waste: 700, sewage: 400 }
 /** metres after which fumes have thinned to a third */
-const DRIFT = 250
+const DRIFT = 180
 /** trees stand this much without harm, and none survives that much more */
 const HARMLESS = 150, DEADLY = 900
 /** months in which a wood loses, or regrows, about two thirds of the difference */

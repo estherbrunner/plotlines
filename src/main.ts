@@ -241,7 +241,7 @@ const legend: Record<string, string> = {
   taste: 'How much the residents of each building care: strong is a lot, pale is little. Grey: nobody lives there.',
   air: 'Fumes, most from power, waste and sewage plants, many from factories, few from homes and shops: pale does no harm, strong kills every tree. Residents move away from them, and shops, hotels and research lose business. Better technology and cleaner plants help.',
   use: 'Darker means taller. <i class="home"></i> homes <i class="firm"></i> workplaces <i class="shop"></i> with a shop, restaurant or hotel <i class="lab"></i> research <i class="civic"></i> public <i class="park"></i> park <i class="site"></i> building site',
-  rent: 'Rent per m²: pale is 5, strong is 35 or more a month', land: 'Land value per m²: pale is 20, strong is 1,500 or more', services: 'Quality of public services: strong is full quality, pale is out of reach. Letters mark facilities.', around: '<i class="good"></i> good neighbours such as a school <i class="bad"></i> traffic noise, sirens and fumes', empty: 'Share of homes or premises standing empty: strong is all',
+  rent: 'Rent per m²: pale is 5, strong is 35 or more a month', land: 'Land value per m²: pale is 20, strong is 1,500 or more', services: 'Quality of public services: strong is full quality, pale is out of reach. Letters mark facilities.', around: '<i class="good"></i> trees, parks, schools, hospitals, culture and views outweigh <i class="bad"></i> traffic noise, sirens and fumes. Both are equally strong at the same depth of colour', empty: 'Share of homes or premises standing empty: strong is all',
 }
 /** a building's colour in the layer chosen */
 const painter = (dark: boolean, ground: string, empty: string, civic: string) => {
@@ -265,7 +265,7 @@ const painter = (dark: boolean, ground: string, empty: string, civic: string) =>
     else if (layer === 'zones') c = strong[[20, 11, 3][view.zone[p]]]
     else if (layer === 'land') c = strong[step(Math.log(Math.max(20, view.land[p]) / 20) / Math.log(75))]
     else if (layer === 'services') c = strong[step(service(p))]
-    else if (layer === 'around') c = view.around[p] > 0 ? good[step(view.around[p] / .06)] : bad[step(-view.around[p] / .6)]
+    else if (layer === 'around') c = view.around[p] > 0 ? good[step(view.around[p] / .3)] : bad[step(-view.around[p] / .3)]
     else if (layer === 'air') c = bad[step(view.smog[map!.pnode[p]] / 1050)]
     else if (layer === 'taste') { const x = view.taste[+$<HTMLSelectElement>('taste').value * plots + p]; if (x >= 0) c = strong[step((x - .2) / .6)] }
     else if (u >= 0) {
