@@ -125,6 +125,8 @@ const KIDS_PER_CARER = 5, FOOD_K = 7500, FOOD_IMPORT = .35
 /** guest nights per month, supplies per night, what a hotel costs elsewhere, floor space per employee, and what guests spend in town: per night, and on a day trip */
 const HOTEL_K = 80, HOTEL_IMPORT = 35, ELSE_NIGHT = 170, HOTEL_AREA = 30, GUEST_SPEND = 85, TRIP_SPEND = 45
 /** street upkeep a month per resident, and per metre of extra lane */
+/** What levelling costs homes, commerce and halls, against each other: homes can step down a slope, a hall needs one floor. The wider the building, the higher the bank it has to cut, so the cost per m² grows with its width; LOT is the width in metres where it is as usual. */
+const LEVEL = [.7, 1, 1.5], LOT = 20
 /** minutes by which the ways of two firms next door to the same road out differ at most */
 const DETOUR = 6
 /** how many car commuters are in an accident each month on streets as good as usual, how many of those die, and what the others pay for the damage */
@@ -2011,7 +2013,7 @@ export class Sim {
           const share = !this.o.merge ? .85 : SHELL - (hall ? 0 : (CORE + CORE_RISE * f) / (A * cov)), units = A * cov * f * share / area | 0
           this.c.options++
           if (units < 1 || units > UNITS) continue
-          const net = units * area, k = net / share * BUILD_COST * (hall ? HALL_COST : 1) * (1 + .035 * (f - 1) ** 1.3) * this.buildPrice + A * cov * dig
+          const net = units * area, k = net / share * BUILD_COST * (hall ? HALL_COST : 1) * (1 + .035 * (f - 1) ** 1.3) * this.buildPrice + A * cov * dig * LEVEL[hall ? 2 : c < RES ? 0 : 1] * clamp(Math.sqrt(A * cov) / LOT, .5, 4)
           const bonus = 1 + (c < RES ? .25 * (.55 - cov) + (units < 3 ? .06 : 0) : 0)
           const v = 12 * (base * bonus - OPEX) * net / yieldNeed - k
           if (v > out.value) { out.value = v; out.cls = c; out.units = units; out.floors = f; out.cover = cov; out.cost = k }
