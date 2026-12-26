@@ -1,10 +1,11 @@
 /// <reference types="vite/client" />
-import { inCharge, BUILDING, DEPARTMENTS, FINANCE, INCOME, ITEMS, REPAID, REPAIRS, RENEWALS, RUNNING, STAFF, SUPPORT, CULTURE, EDUCATION, HEALTH, LEAST, SECURITY, SOCIAL, TRANSPORT, UTILITIES } from './accounts.ts'
+import { inCharge, BUILDING, DEPARTMENTS, FINANCE, INCOME, ITEMS, REPAID, REPAIRS, RENEWALS, RUNNING, STAFF, SUPPORT, CULTURE, EDUCATION, HEALTH, LEAST, PLANNING, SECURITY, SOCIAL, TRANSPORT, UTILITIES } from './accounts.ts'
 import { GOALS, KINDS, ESSENTIAL, PARK, LANDMARK, STREET, CROSSING, BUS, VOCATIONAL, UNIVERSITY } from './services.ts'
 import type { Move } from './services.ts'
 import type { FromWorker, PlotInfo, PublicInfo, SiteInfo, ToWorker, View } from './worker.ts'
 import type { CityScene } from './city-scene.ts'
 import { CLIMATES } from './climate.ts'
+import { hash, unit } from './rng.ts'
 import { TERM, annuity } from './bank.ts'
 import { defaultSetup, type Coast, type Setup } from './terrain.ts'
 import { defaultOptions, defaultPolicy, type Policy, type Stats, type World } from './sim.ts'
@@ -27,6 +28,21 @@ let zoom = 1, panX = 0, panY = 0
 const num = (x: number) => Math.round(x).toLocaleString('en-GB')
 const million = (x: number) => `${x <= -5e4 ? '−' : ''}${(Math.abs(x) / 1e6).toFixed(Math.abs(x) < 1e7 ? 1 : 0)} m`
 const small = (x: number) => x < 1e6 ? `${(x / 1e6).toFixed(2)} m` : million(x)
+/** how far off an estimate may be, as a share of it: nothing with enough people in Finance, a quarter with half of them */
+const blur = () => { const lack = 1 - (city?.skill[FINANCE] ?? 1); return lack < .02 ? 0 : lack * .55 }
+/** The range Finance gives for an estimate. The truth lies in it, but rarely in the middle; `key` keeps the range the same all year. `size` is what the error is a share of. */
+const range = (x: number, key: string, size = Math.abs(x)): [number, number] => {
+  let h = 7
+  for (const c of key) h = hash(h, c.charCodeAt(0), 0, 0)
+  const w = blur() * size, u = .1 + .8 * unit(h, Math.floor(month() / 12), run, 0)
+  return [x - 2 * w * u, x + 2 * w * (1 - u)]
+}
+/** an estimate as text, a range if Finance cannot do better */
+const span = (x: number, key: string, show: (x: number) => string, size?: number) => {
+  if (!blur()) return show(x)
+  const [a, b] = range(x, key, size).map(v => show(+v.toPrecision(2)))
+  return a === b ? a : `${a.replace(/ m$/, '')} to ${b}`
+}
 
 const SERVICE = { police: 'Police', fire: 'Firefighters', school: 'Primary schools', secondary: 'Secondary schools', vocational: 'Vocational schools', university: 'University', hospital: 'Hospitals', water: 'Water', power: 'Power', waste: 'Waste', sewage: 'Sewage', park: 'Parks' }
 const TOPIC = [...KINDS.map(k => SERVICE[k.id]), 'Landmark', 'Streets', 'Bridge or tunnel', 'Buses']
@@ -276,7 +292,7 @@ const painter = (dark: boolean, ground: string, empty: string, civic: string) =>
   }
 }
 /** what stands on a tile next to the city: price and payback, or why it is not for sale */
-const tag = (t: number) => view!.barred[t] ? ['Not for sale', view!.barred[t] === 1 ? 'no street yet' : 'no building land'] : [million(view!.price[t]), payback(view!.years[t])]
+const tag = (t: number) => view!.barred[t] ? ['Not for sale', ['no street yet', 'no building land', 'still being prepared'][view!.barred[t] - 1]] : [million(view!.price[t]), view!.years[t] < 99 ? span(view!.years[t], `tile ${t}`, x => `${Math.max(1, Math.round(x))}`) + ' years' : payback(view!.years[t])]
 const draw = () => {
   requestAnimationFrame(draw)
   if (!dirty) return
@@ -513,11 +529,11 @@ const saving = () => {
   $('goals-none').textContent = list.length ? 'The city saves for the first, then for the next. Building starts by itself once the money is there. How much the city sets aside is up to you, under “What else the city pays for”.' : 'Nothing at the moment. Choose “Save up for” at a proposal the city cannot pay for yet.'
 }
 const per = (k: number) => KINDS[k]?.users ?? 'people'
-const brings = (s: SiteInfo, k: number) => s.bus ? `A bus every ${s.bus.every} minutes for about ${num(s.bus.riders)} commuters, ${s.bus.drivers ? `${num(s.bus.drivers)} of whom drive today` : 'none of whom drive today'}. Costs ${num(s.monthly)} a month, and passes bring in ${num(s.bus.riders * val('fare'))}.` : s.what === 'extend' && s.name.includes('depot') ? 'Room for more buses, so that another line can follow.' : s.what === 'bridge' || s.what === 'tunnel' ? `${s.opens > 5000 ? `Opens up ${num(s.opens / 10000)} hectares to build on` : `Saves about ${num(s.gain)} hours of travel a month`} and opens in ${s.what === 'tunnel' ? 'three' : 'two'} years. Upkeep ${num(s.monthly)} a month.` : s.what === 'widen' ? `Saves drivers about ${num(s.gain * .5)} hours a month. Upkeep ${num(s.monthly)} a month.`
+const brings = (s: SiteInfo, k: number, est = (x: number, of: string) => span(x, `${of} ${s.name} ${s.plots[0] ?? s.links[0] ?? ''}`, num)) => s.bus ? `A bus every ${s.bus.every} minutes for about ${est(s.bus.riders, 'riders')} commuters, ${s.bus.drivers ? `${est(s.bus.drivers, 'riders')} of whom drive today` : 'none of whom drive today'}. Costs ${est(s.monthly, 'upkeep')} a month, and passes bring in ${est(s.bus.riders * val('fare'), 'riders')}.` : s.what === 'extend' && s.name.includes('depot') ? 'Room for more buses, so that another line can follow.' : s.what === 'bridge' || s.what === 'tunnel' ? `${s.opens > 5000 ? `Opens up ${num(s.opens / 10000)} hectares to build on` : `Saves about ${est(s.gain, 'gain')} hours of travel a month`} and opens in ${s.what === 'tunnel' ? 'three' : 'two'} years. Upkeep ${est(s.monthly, 'upkeep')} a month.` : s.what === 'widen' ? `Saves drivers about ${est(s.gain * .5, 'gain')} hours a month. Upkeep ${est(s.monthly, 'upkeep')} a month.`
   : s.what === 'patch' ? 'Buys a few more years.' : s.what === 'renew' ? 'As good as new.' : s.what === 'cleaner' ? 'As good as new, cleaner and cheaper to run.'
-  : s.what === 'replace' ? `Room for ${num(s.room)}, about ${num(s.monthly / s.room * 1000)} a month to run per 1,000 people. The old ones close when it opens, and their land is sold.`
+  : s.what === 'replace' ? `Room for ${num(s.room)}, about ${est(s.monthly / s.room * 1000, 'upkeep')} a month to run per 1,000 people. The old ones close when it opens, and their land is sold.`
   : s.what === 'extend' && !s.draw ? `Room for ${num(s.room)} more on the same site. Every extension costs more than the last.`
-  : s.draw ? `Draws up to ${num(s.draw)} hotel nights a month and costs ${num(s.monthly)} a month to run.` : `Room for ${num(s.room)}${KINDS[k]?.users ? ` ${per(k)}` : ''}, about ${num(s.monthly / s.room * 1000)} a month to run per 1,000 ${per(k)}.`
+  : s.draw ? `Draws up to ${est(s.draw, 'gain')} hotel nights a month and costs ${est(s.monthly, 'upkeep')} a month to run.` : `Room for ${num(s.room)}${KINDS[k]?.users ? ` ${per(k)}` : ''}, about ${est(s.monthly / s.room * 1000, 'upkeep')} a month to run per 1,000 ${per(k)}.`
 const why = (p: Proposal) => p.topic === 'renew' ? `${p.name}: condition ${Math.round(p.state * 100)}% and getting worse, and the reserve is too low to renew everything as a matter of course.${p.pop ? ` ${num(p.pop)} people depend on it.` : ''}`
   : p.topic === 'replace' ? `Several small ones serve ${num(p.pop)} ${per(p.kind)}. A larger one would cost less over fifteen years, counting repairs, land and trouble for the neighbours.`
   : p.kind === LANDMARK ? `${p.sites[0].what === 'extend' ? 'All landmarks stand, and the city can afford to extend one.' : 'The city can afford something to be proud of.'} Visitors spend their money in hotels, restaurants and shops, so little of it reaches the city itself.`
@@ -577,7 +593,8 @@ const service = (d: number, part: number) => { const n = city!.needs[d], g = 12 
 const total = (x: Record<number, number>) => x[STAFF] + x[RUNNING] + x[REPAIRS]
 /** what more and less than today do, by department */
 const EFFECT: Record<number, [string, string]> = {
-  [FINANCE]: ['Nobody feels it yet.', 'Nobody feels it yet.'],
+  [FINANCE]: ['Within a year figures become exact again, and proposals come sooner.', 'With less than 90% of the staff, figures become ranges within a year, and proposals come later or miss the best site.'],
+  [PLANNING]: ['Within a year building permits, new streets and land come sooner.', 'With less than 90% of the staff, building permits, new streets and the next purchase of land take longer.'],
   [TRANSPORT]: ['Over the next years streets get better: faster, and with fewer accidents.', 'Over the next years streets wear out: slower, and with more accidents.'],
   [SECURITY]: ['Within months people feel safer.', 'Within months people feel less safe.'],
   [UTILITIES]: ['Service gets better within months.', 'Service gets worse within months, and with less than 90% of the staff plants wear out faster.'],
@@ -646,22 +663,29 @@ const forecast = () => {
 }
 const renews = () => $<HTMLInputElement>('r-renew').checked
 const amount = (x: number) => Math.abs(x) < 5000 ? '–' : small(Math.abs(x))
+/** the same for the year ahead, as well as Finance can tell; `sure` is the part that is known */
+const guess = (x: number, key: string, sure = 0) => Math.abs(x) < 5000 ? '–' : span(Math.abs(x), key, small, Math.abs(Math.abs(x) - sure))
+/** what a department spends for certain: its chosen projects, and the amount the budget fixes for it */
+const sure = (d: number) => building(d) + (given.has(d) ? total(service(d, given.get(d)!)) : 0)
+const building = (d = -1) => chosen(d).reduce((s, y) => s + y.s.price, 0)
 /** the figures that follow a slider while it moves */
 const sum = () => {
   if (!city || !mine) return
   const f = forecast(), text = (id: string, s: string) => { const e = document.getElementById(id); if (e) e.textContent = s }
-  for (const id of TAXES) text(`do-${id}`, `${rules.find(r => r.id === id)!.show(val(id))}: ${million(f.est[id])}`)
-  text('do-urgent', `${val('urgent')}% of income: ${million(f.urgent)}`)
+  for (const id of TAXES) text(`do-${id}`, `${rules.find(r => r.id === id)!.show(val(id))}: ${span(f.est[id], id, million)}`)
+  text('do-urgent', `${val('urgent')}% of income: ${span(f.urgent, 'n-income', million)}`)
   const d = +line
   if (line && d >= 0 && document.getElementById('d-give')) {
-    const x = given.get(d), now = Math.round(today(d)), keep = small(total(service(d, now))), what = d === TRANSPORT ? 'of what good streets need' : 'of the staff it asks for'
+    const x = given.get(d), now = Math.round(today(d)), keep = span(total(service(d, now)), `keep ${d}`, small), what = d === TRANSPORT ? 'of what good streets need' : 'of the staff it asks for'
     text('do-give', x === undefined ? 'automatic' : `${x}% ${what}: ${small(total(service(d, x)))}`)
     text('give-means', `Keeping today's service, with ${now}% ${what}, takes about ${keep}. ${x === undefined ? `${d === TRANSPORT ? `Streets get ${val('streets')}% of taxes.` : 'It gets what it needs, as far as the money lasts.'} Move the slider to fix an amount.` : x === now ? '' : EFFECT[d]?.[x > now ? 0 : 1] ?? ''}`)
-    text(`n-${d}`, amount(costs(d) + (d === FINANCE ? f.w.pay * 12 : 0) - (renews() ? over([RENEWALS], d) : 0) + chosen(d).reduce((s, y) => s + y.s.price, 0)))
+    text(`n-${d}`, guess(costs(d) + (d === FINANCE ? f.w.pay * 12 : 0) - (renews() ? over([RENEWALS], d) : 0) + building(d), `n-${d}`, sure(d)))
   }
-  text('n-income', amount(f.inc)); text('n-urgent', amount(f.urgent)); text('n-spend', amount(f.spend))
+  text('n-income', guess(f.inc, 'n-income')); text('n-urgent', guess(f.urgent, 'n-income')); text('n-spend', guess(f.spend, 'n-spend', building()))
+  // the reserve is a small difference between two large figures: an error in those weighs more
+  const [worst, best] = range(f.end, 'end', f.inc * .3)
   const how = f.w.fromFund > 5000 ? f.w.lent > 5000 ? 'savings and loans' : 'savings' : 'loans'
-  $('day-sum').innerHTML = ([['Income', f.inc], ['Expenses', -f.spend], [`From ${how}`, f.w.fromFund + f.w.lent], [`Set aside, ${val('save')}% at most`, -f.aside]] as [string, number][]).filter(([, x], i) => i < 2 || Math.abs(x) > 5000).map(([a, x]) => `<dt>${a}</dt><dd>${million(x)}</dd>`).join('') + (f.end < 0 ? `<dt class="short"><b>Missing</b>: the city would have to borrow, or departments do with less staff</dt><dd class="short"><b>${million(-f.end)}</b></dd>` : `<dt><b>Reserve</b>, from ${million(f.start.cash)} to about</dt><dd><b>${million(f.end)}</b></dd>`)
+  $('day-sum').innerHTML = ([['Income', f.inc, f.inc], ['Expenses', -f.spend, f.spend - building()], [`From ${how}`, f.w.fromFund + f.w.lent, 0], [`Set aside, ${val('save')}% at most`, -f.aside, f.aside]] as [string, number, number][]).filter(([, x], i) => i < 2 || Math.abs(x) > 5000).map(([a, x, size], i) => `<dt>${a}</dt><dd>${x < 0 && blur() && size ? '−' : ''}${blur() && size ? span(Math.abs(x), ['n-income', 'n-spend', '', 'aside'][i], million, size).replace(' to ', x < 0 ? ' to −' : ' to ') : million(x)}</dd>`).join('') + (worst >= 0 || best < 0 ? '' : `<dt class="short"><b>Reserve</b>, from ${million(f.start.cash)} to anything from</dt><dd class="short"><b>${million(worst)} to ${million(best)}</b></dd>`) + (worst < 0 && best >= 0 ? '' : best < 0 ? `<dt class="short"><b>Missing</b>: the city would have to borrow, or departments do with less staff</dt><dd class="short"><b>${worst === best ? million(-f.end) : `${million(-best).replace(/ m$/, '')} to ${million(-worst)}`}</b></dd>` : `<dt><b>Reserve</b>, from ${million(f.start.cash)} to about</dt><dd><b>${worst === best ? million(f.end) : `${million(worst).replace(/ m$/, '')} to ${million(best)}`}</b></dd>`)
 }
 /** the open line of the overview */
 let line = ''
@@ -669,7 +693,7 @@ let line = ''
 const overview = () => {
   const c = city!, w = left(), on = document.activeElement as HTMLElement | null, was = on?.dataset.line
   const row = (id: string, name: string, last: string, next: string, cell = '') => `<tr><th scope="row"><button data-line="${id}" aria-expanded="${line === id}">${name}</button></th><td>${last}</td><td${cell ? ` id="${cell}"` : ''}>${next}</td></tr>`
-  const part = (name: string, last: number, next: number, attrs = '') => Math.abs(last) < 5000 && Math.abs(next) < 5000 ? '' : `<tr class="part"${attrs}><th scope="row">${name}</th><td>${amount(last)}</td><td>${amount(next)}</td></tr>`
+  const part = (name: string, last: number, next: number, attrs = '', key = '') => Math.abs(last) < 5000 && Math.abs(next) < 5000 ? '' : `<tr class="part"${attrs}><th scope="row">${name}</th><td>${amount(last)}</td><td>${key ? guess(next, key) : amount(next)}</td></tr>`
   const slider = (id: string) => { const r = rules.find(x => x.id === id)!; return `<label for="d-${id}"><span>${id === 'urgent' ? 'At most' : r.label}</span><output id="do-${id}"></output><input id="d-${id}" data-rule="${id}" type="range" min="${r.min}" max="${r.max}" step="${r.step}" value="${val(id)}"></label>` }
   const more = (inside: string) => `<tr class="part"><td colspan="3" class="set">${inside}</td></tr>`
   /** the amount a department gets, next to what keeps today's service */
@@ -680,8 +704,8 @@ const overview = () => {
   let html = row('income', 'Taxes and other income', amount(over([INCOME])), '', 'n-income') + (line === 'income' ? more(TAXES.map(slider).join('') + '<p>An estimate, as if people and wages changed as last year.</p>') : '')
   DEPARTMENTS.forEach((name, d) => {
     const pay = d === FINANCE ? w.pay * 12 : 0, plans = chosen(d), next = costs(d) + pay - (renews() ? over([RENEWALS], d) : 0) + plans.reduce((s, x) => s + x.s.price, 0)
-    html += row(`${d}`, name, amount(over([...COSTS, RENEWALS, BUILDING], d)), amount(next), `n-${d}`)
-    if (line === `${d}`) html += ((COSTS.map(i => part(ITEMS[i], over([i], d), item(i, d) + (i === REPAID ? pay : 0))).join('') + part(ITEMS[RENEWALS], over([RENEWALS], d), renews() ? over([RENEWALS], d) : 0) + part(ITEMS[BUILDING], over([BUILDING], d), 0)
+    html += row(`${d}`, name, amount(over([...COSTS, RENEWALS, BUILDING], d)), guess(next, `n-${d}`, sure(d)), `n-${d}`)
+    if (line === `${d}`) html += ((COSTS.map(i => part(ITEMS[i], over([i], d), item(i, d) + (i === REPAID ? pay : 0), '', given.has(d) && (i === STAFF || i === RUNNING || i === REPAIRS) ? '' : `n-${d}`)).join('') + part(ITEMS[RENEWALS], over([RENEWALS], d), renews() ? over([RENEWALS], d) : 0, '', `n-${d}`) + part(ITEMS[BUILDING], over([BUILDING], d), 0)
       + plans.map(({ p, s }) => part(`${TOPIC[p.kind]}: ${s.name}`, 0, s.price, ` data-of="${p.id}" data-site="${p.sites.indexOf(s)}"`)).join('')) || more('Nothing last year, and nothing planned.')) + (c.needs[d].staff + c.needs[d].streets > 5e3 / 12 ? more(dial(d)) : '')
   })
   const { spent, names } = c.rushed
@@ -693,7 +717,7 @@ const overview = () => {
   const n = c.proposals.length, k = chosen().length
   $('day-open').hidden = !n; $('day-open').textContent = `Review investment projects (${n})`
   const share = k === n ? n === 1 ? 'The proposed project is' : n === 2 ? 'Both proposed projects are' : `All ${n} proposed projects are` : k ? `${k} of ${n} proposed projects ${k > 1 ? 'are' : 'is'}` : n === 1 ? 'The proposed project is not' : `None of the ${n} proposed projects is`
-  $('day-planned').textContent = !n ? 'The departments propose no new projects this year.' : `${share} part of this budget.${k === n ? '' : n === 1 ? ' It would need savings or a loan, or is not recommended.' : k ? ' The others would need savings or a loan, or are not recommended.' : ' They would need savings or a loan, or are not recommended.'}`
+  $('day-planned').textContent = (blur() ? 'Finance has too few people, so it can only give ranges for the year ahead. ' : '') + (!n ? 'The departments propose no new projects this year.' : `${share} part of this budget.${k === n ? '' : n === 1 ? ' It would need savings or a loan, or is not recommended.' : k ? ' The others would need savings or a loan, or are not recommended.' : ' They would need savings or a loan, or are not recommended.'}`)
 }
 $('day-table').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-auto]'); if (b) { given.delete(+b.dataset.auto!); overview(); sum(); $('d-give').focus() } })
 $('day-table').addEventListener('input', e => { const i = e.target as HTMLInputElement; if (i.dataset.give) { given.set(+i.dataset.give, +i.value); sum() } })
@@ -823,9 +847,9 @@ const budget = () => {
   const t = tile >= 0 ? tile : top, price = t < 0 ? Infinity : view.price[t], years = t < 0 ? Infinity : view.years[t]
   $('purse').innerHTML = [['Income a month', million(x.cityIncome)], ['Left over a month', million(x.cityNet)], ['Needed for renewal', `${million(x.provision)} a month`], ['Land', `${x.tiles} of ${view.open.length} tiles`]].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')
   books(); daily()
-  const says = `${price === Infinity ? '' : `costs ${million(price)}. ${years < Infinity ? `Judging by land values and building next to it, it pays for itself in about ${num(Math.max(1, years))} years.` : 'The city spends more than it takes in, so new land would not pay for itself.'}`}`
+  const says = `${price === Infinity ? '' : `costs ${million(price)}. ${years < Infinity ? `Judging by land values and building next to it, it pays for itself in about ${span(years, `tile ${t}`, x => num(Math.max(1, x)))} years.` : 'The city spends more than it takes in, so new land would not pay for itself.'}`}`
   $('offer').textContent = `This tile ${says}`
-  $('best').textContent = top < 0 ? 'There is no more land to buy.' : tile >= 0 ? '' : `The most promising tile ${says} Pick a framed tile next to the city to buy it.`
+  $('best').textContent = city?.landIn ? `Planning has too few people and is still preparing the next purchase of land: about ${city.landIn} more months.` : top < 0 ? 'There is no more land to buy.' : tile >= 0 ? '' : `The most promising tile ${says} Pick a framed tile next to the city to buy it.`
   const b = $<HTMLButtonElement>('buy'), savings = city?.goals.length ? 0 : x.fund
   b.disabled = tile < 0 || price > x.cityCash + savings
   b.textContent = tile < 0 ? 'Pick a tile next to the city' : price > x.cityCash + savings ? 'Not enough in reserve' : `Buy for ${million(price)}`

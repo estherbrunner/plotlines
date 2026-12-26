@@ -13,7 +13,7 @@ export interface View { use: Int8Array; floors: Uint8Array; /** share of each pl
   /** per street and direction: how much longer drivers need than on an empty street, 1 = no delay */ slow: Float32Array
   /** 0 centre, 1 inner ring, 2 outskirts, per plot */ zone: Uint8Array
   /** plots merged since the last view, in order */ mergers: Merger[]
-  /** why a tile next to the city is not for sale: 1 no street can get there, 2 nothing can be built there */ barred: Uint8Array
+  /** why a tile next to the city is not for sale: 1 no street can get there, 2 nothing can be built there, 3 Planning is still preparing the purchase */ barred: Uint8Array
   /** service quality per kind at [kind * plots + plot], and the effect of streets and neighbours on well-being */
   cover: Float32Array; around: Float32Array; /** how often each street was widened */ lanes: Uint8Array
   /** per street: 0 not there, 1 open, 2 being built */ built: Uint8Array; /** plots with a street in front of them */ ready: Uint8Array
@@ -22,6 +22,7 @@ export interface View { use: Int8Array; floors: Uint8Array; /** share of each pl
 export interface PublicInfo {
   /** share of the wanted staff the budget pays for */
   /** per department: the part of the staff it asks for that the budget pays */ funded: Float64Array; /** per department: what all it asks for costs a month, and for streets as good as usual */ needs: { staff: number; running: number; repairs: number; streets: number }[]
+  /** how well Finance and Planning do their work, 1 with enough staff */ skill: number[]; /** months until Planning has prepared the next purchase of land */ landIn: number
   facilities: { kind: number; /** which landmark, or -1 */ mark: number; size: number; plots: number[]; ready: boolean; /** 1: as good as new */ state: number }[]
   /** bus lines: stops, streets, minutes between two buses, commuters who use it */ lines: { stops: number[]; links: number[]; every: number; riders: number; ready: boolean }[]
   /** per department and item of `accounts.ts`: what came in and, below zero, went out in an average month of the last year */ accounts: Float64Array; /** value of all land that pays land tax */ taxable: number; /** what ministers spent on urgent matters since the last budget day */ rushed: { spent: number; names: string[] }
@@ -78,7 +79,7 @@ const money = (x: number) => Math.round(x).toLocaleString('en-GB')
 const use = ['small flats', 'two-room flats', 'family flats', 'large homes', 'small premises', 'medium premises', 'large premises', 'halls', 'large halls']
 
 const view = (s: Sim): View => {
-  const n = s.map.plots, edge = s.frontier(), v: View = { use: s.bCls.slice(), floors: s.bFloors.slice(), foot: s.bCover.slice(), rent: new Float32Array(n), land: new Float32Array(n), empty: new Float32Array(n), busy: s.bBusy.slice(), flow: s.traffic.flow.slice(), open: s.open.slice(), price: new Float64Array(0), years: new Float64Array(0), slow: s.traffic.T.map((t, e) => t / s.traffic.free[e]), zone: Uint8Array.from(s.map.pnode, k => s.zone(k)), mergers: s.mergers.splice(0), barred: Uint8Array.from(edge.near, (x, t) => x < 0 ? 0 : !edge.area[t] ? 2 : !edge.linked[t] ? 1 : 0), cover: new Float32Array(n * KINDS.length), around: new Float32Array(n), lanes: s.traffic.lanes.slice(), built: s.traffic.built.slice(), ready: s.ready.slice(), taste: new Float32Array(n * TASTES.length).fill(-1), smog: s.air.smog.slice(), alive: new Float32Array(s.map.nodes), woods: s.woods.slice() }
+  const n = s.map.plots, edge = s.frontier(), v: View = { use: s.bCls.slice(), floors: s.bFloors.slice(), foot: s.bCover.slice(), rent: new Float32Array(n), land: new Float32Array(n), empty: new Float32Array(n), busy: s.bBusy.slice(), flow: s.traffic.flow.slice(), open: s.open.slice(), price: new Float64Array(0), years: new Float64Array(0), slow: s.traffic.T.map((t, e) => t / s.traffic.free[e]), zone: Uint8Array.from(s.map.pnode, k => s.zone(k)), mergers: s.mergers.splice(0), barred: Uint8Array.from(edge.near, (x, t) => x < 0 ? 0 : !edge.area[t] ? 2 : !edge.linked[t] ? 1 : s.landIn ? 3 : 0), cover: new Float32Array(n * KINDS.length), around: new Float32Array(n), lanes: s.traffic.lanes.slice(), built: s.traffic.built.slice(), ready: s.ready.slice(), taste: new Float32Array(n * TASTES.length).fill(-1), smog: s.air.smog.slice(), alive: new Float32Array(s.map.nodes), woods: s.woods.slice() }
   for (const w of s.services.spans) for (const e of s.map.crossings[w.crossing].links) v.built[e] = v.built[e ^ 1] = 2
   const once = new Float32Array(s.map.nodes)
   // trees felled for buildings do not count as withered
@@ -119,6 +120,7 @@ const culture = (s: Sim) => {
 const city = (s: Sim): PublicInfo => ({
   culture: culture(s),
   funded: s.services.funded.slice(), needs: s.services.needs(), accounts: s.accounts.mean(), taxable: taxable(s), rushed: s.services.rushed.year === ((s.month - 1) / 12 | 0) ? { spent: s.services.rushed.spent, names: s.services.rushed.names.slice() } : { spent: 0, names: [] },
+  skill: s.services.skill.slice(), landIn: s.landIn,
   facilities: s.services.list.map(f => ({ kind: f.kind, mark: f.mark, size: f.size, plots: f.plots, ready: f.opens <= s.month && f.works <= s.month, state: s.services.condition(f) })),
   proposals: s.services.proposals.map(p => ({ id: p.id, kind: p.kind, topic: p.topic, state: p.state, name: p.sites[0].of ? s.services.nameOf(p.sites[0].of) : '', far: p.far, pop: p.pop, cap: p.cap, credit: s.services.credit(p.kind, s.services.dire(p)), rate: s.bank.rate(p.sites[p.pick].price), sites: p.sites.map(x => ({ ...site(s, x, p.kind), ...now(s, p.kind, x), fund: s.services.fundFor(p, x) })), pick: p.pick, urgent: s.services.dire(p), doubt: !!p.doubt, ahead: !!p.ahead, late: p.late })),
   lines: s.buses.lines.map(l => ({ stops: l.stops, links: s.buses.way(l.stops), every: l.every, riders: Math.round(l.riders), ready: l.opens <= s.month })),

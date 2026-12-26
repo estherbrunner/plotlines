@@ -350,7 +350,8 @@ export class Sim {
     return { area, near, full, linked, land: land / city, built: built / city }
   }
   /** Farmers ask for more the dearer land in the city and next to theirs gets, and for more with every tile already sold. Infinity: not for sale. */
-  tilePrices(at = this.frontier()) {
+  tilePrices(at = this.frontier(), prepared = !this.landIn) {
+    if (!prepared) return new Float64Array(at.area.length).fill(Infinity)
     return Float64Array.from(at.area, (a, t) => at.near[t] < 0 || !a || !at.linked[t] ? Infinity : a * (FARMLAND + LAND_SHARE * (.25 * at.land + .75 * at.near[t])) * TILE_RISE ** (this.openTiles - 9))
   }
   /** yearly growth of the city's income, averaged over about ten years */
@@ -367,8 +368,8 @@ export class Sim {
     const price = this.tilePrices()[t]
     if (!(price <= this.cityCash + fund)) return false
     const x = Math.min(fund, Math.max(0, price - Math.max(0, this.cityCash - .3 * this.cityIncome)))
-    this.fund -= x; this.cityCash += x - price; this.fromOutside(-price); this.accounts.add(PLANNING, BUILDING, -price)
-    this.open[t] = 1; this.openTiles++
+    this.fund -= x; this.cityCash += x - price; this.fromOutside(-price); this.accounts.add(PLANNING, BUILDING, -price); this.begun += price
+    this.bought = this.month; this.open[t] = 1; this.openTiles++
     const { map: m } = this, old = Array.from({ length: m.nodes }, (_, k) => k).filter(k => this.nodeOpen[k])
     // the road to a neighbouring city may run through here already
     for (let e = 0; e < m.links; e++) if (m.ltile[e] === t && this.traffic.built[e] && !this.nodeOpen[m.from[e]]) {
@@ -422,8 +423,11 @@ export class Sim {
   filled = 0
   /** Where little is left to build on, the city lays the next streets: those that open the most valuable land for their price. The owners of that land pay a share. */
   streetworks() {
-    const { map: m, traffic: t, month } = this, N = m.nodes
+    const { map: m, traffic: t, month } = this, N = m.nodes, able = this.services.skill[PLANNING]
+    this.building += (this.begun - this.building) * .04; this.begun = 0
     if (month < 6) return
+    // too few planners: streets come late, and fewer at a time
+    if (month % (1 + Math.round(10 * (1 - able)))) { if (month % 12 === 0) this.distances(); return }
     const used = f64(N), all = f64(N), value = f64(N)
     let taken = 0, ready = 0, later = 0
     for (let p = 0; p < m.plots; p++) if (this.ready[p]) {
@@ -453,9 +457,9 @@ export class Sim {
     wish.sort((a, b) => b.worth - a.worth)
     for (const w of wish) {
       const share = Math.min(CHARGE * w.price, w.land * .3)
-      if (spare > ready * SPARE || w.worth < .04) break
+      if (spare > ready * SPARE * able || w.worth < .04) break
       if (this.cityCash - w.price + share < .3 * this.cityIncome) break
-      this.cityCash -= w.price - share; this.fromOutside(share); this.pool += w.price; this.accounts.add(PLANNING, BUILDING, share - w.price)
+      this.cityCash -= w.price - share; this.fromOutside(share); this.pool += w.price; this.accounts.add(PLANNING, BUILDING, share - w.price); this.begun += w.price
       this.openStreet(w.e); this.laid += m.len[w.e]
       for (let p = m.plotAt[w.e >> 1]; p < m.plotAt[(w.e >> 1) + 1]; p++) if (this.ready[p]) spare += m.area[p]
     }
@@ -474,6 +478,9 @@ export class Sim {
   tileYield() { return (this.cityNet - this.services.provision) * 12 / this.openTiles }
   /** what the city puts aside for the next tile, so parks and landmarks do not eat up every surplus first; after a purchase they have two years */
   saving = 0; bought = -99
+  /** what is built in a month, in money, averaged over about two years: private buildings, new streets and land */ building = 0; private begun = 0
+  /** months until Planning has prepared the next purchase of land: with half its staff, two years after the last */
+  get landIn() { return Math.max(0, this.bought + Math.round(60 * (1 - this.services.skill[PLANNING])) - this.month) }
   expansion() {
     const { policy: P } = this
     if (!P.expand) this.saving = 0
@@ -484,7 +491,7 @@ export class Sim {
     this.saving = wanted && this.month - this.bought > 24 ? prices[t] : 0
     // a full city needs land more than a larger hospital, but not more than a power plant that fails
     const fund = this.services.pressing.until > this.month || this.services.goal && this.month - this.bought < 36 ? 0 : this.fund
-    if (wanted && this.cityCash + fund - prices[t] > .4 * this.cityIncome && this.buyTile(t, fund)) { this.saving = 0; this.bought = this.month }
+    if (wanted && this.cityCash + fund - prices[t] > .4 * this.cityIncome && this.buyTile(t, fund)) this.saving = 0
   }
 
   offices: number[] = []
@@ -1950,7 +1957,7 @@ export class Sim {
   }
 
   land() {
-    const { map: m, month, o, policy: P, world } = this, yieldNeed = Math.max(.02, world.interest + RISK) + P.landTax * 0
+    const { map: m, month, o, policy: P, world } = this, yieldNeed = Math.max(.02, world.interest + RISK) + P.landTax * 0, able = this.services.skill[PLANNING]
     const kind = (c: number) => c < RES ? [0, RES] : [RES, CLASSES]
     // expected occupancy, counting what is empty or already being built: same size, and the whole market
     const occupancy = (c: number) => {
@@ -1977,7 +1984,8 @@ export class Sim {
       const join = dry || !o.merge ? undefined : this.joining(p, plan, old, luck, occ, yieldNeed), land = join ? join.price : 0
       if (join) plan = join.plan
       const { value: best, cost } = plan
-      if (!dry && best * luck > cost * .08 && best * luck - land > old * 1.1) {
+      // with too few planners a permit may take another year, or two
+      if (!dry && best * luck > cost * .08 && best * luck - land > old * 1.1 && (able === 1 || h01(o.seed, p, month, 73) < able ** 1.5)) {
         const equity = (cost + land) * .3
         let ok = true
         if (own >= 0) {
@@ -1989,7 +1997,7 @@ export class Sim {
           this.fromOutside(o2 < 0 ? cost + land : cost + land - equity)
           if (this.bCls[p] >= 0) this.demolish(p)
           if (join) for (const q of join.plots) { const v = this.bLand[q]; this.buyPlot(q, this.asks(q)); this.absorb(p, q, v) }
-          this.bDebt[p] += (cost + land) * .7; this.bBusy[p] = 1; this.classPipe[plan.cls] += plan.units; this.c.started++
+          this.bDebt[p] += (cost + land) * .7; this.bBusy[p] = 1; this.classPipe[plan.cls] += plan.units; this.c.started++; this.begun += cost
           for (let c = 0; c < CLASSES; c++) occ[c] = occupancy(c)
           this.projects.push({ plot: p, cls: plan.cls, units: plan.units, floors: plan.floors, cover: plan.cover, cost, left: cost, escrow: cost })
           continue
@@ -2151,7 +2159,7 @@ export class Sim {
       moves: c.moves, jobMoves: c.jobMoves, births: c.births, deaths: c.deaths, accidents: c.accidents, killed: c.killed, arrived: c.arrived, left: c.left, started: c.started,
       cityCash: this.cityCash, fund: this.fund, debt: this.bank.debt, cityIncome: this.cityIncome, exports: c.exports, imports: c.imports, netOutside: this.outsideNet - net, wellbeing: wb / Math.max(1, wbn), consumption: this.spent / Math.max(1, pop),
       decisions: c.decisions, options: c.options, trips: c.trips, fired: c.fired, service: this.service, unserved: c.unserved, restaurants: n[FOOD], carePlaces: small ? placed / small : 0, stayHome: home, learning, trained: c.trained, freeHours: hoursN ? hours / hoursN : 0, careFee: careN ? fee / careN : 0,
-      wageOther: this.tradeWage[0], wageTech: this.tradeWage[1], wageNurse: this.tradeWage[2], wageTeacher: this.tradeWage[3], wageBuilder: this.tradeWage[4], wageResearch: this.tradeWage[5], tech: this.meanTech, invested: c.invested, selfmade: c.selfmade, labs: n[LAB], exportShare: L[EXPORT] / Math.max(1, work), publicShare: L[CITY] / Math.max(1, work), localShare: this.localShare, openOther: this.tradeOpen[0], openTrade: this.tradeOpen[1] + this.tradeOpen[2] + this.tradeOpen[3] + this.tradeOpen[4] + this.tradeOpen[5], facilities: this.services.list.length, proposals: this.services.proposals.length, ...Object.fromEntries(KINDS.map((k, i) => [k.id, this.services.mean[i]])) as Record<'police' | 'fire' | 'school' | 'secondary' | 'vocational' | 'university' | 'hospital' | 'water' | 'power' | 'waste' | 'sewage' | 'park', number>, hotels: n[HOTEL], nights: this.nights, guestShare: L[HOTEL] / Math.max(1, work), landmarks: this.services.list.reduce((s, f) => s + +(f.mark >= 0), 0), level: this.level, provision: this.services.provision, woods: this.standing(), expect: this.services.expect, condition: this.services.list.reduce((s, f) => s + this.services.condition(f), 0) / Math.max(1, this.services.list.length), streetQuality: this.quality, lanes: this.traffic.lanes.reduce((s, x) => s + x, 0) / 2, bridges: this.services.spansOf(false), tunnels: this.services.spansOf(true), running: this.services.running, tiles: this.openTiles, filled: this.filled, roads: this.traffic.built.reduce((s, x, e) => s + (e & 1 || !x || !this.open[m.ltile[e]] ? 0 : m.len[e]), 0) / 1000, built: used / plots, tilePrice: this.month % 12 === 0 && this.o.tiles ? Math.min(...this.tilePrices()) : 0, cityNet: this.cityNet, slowFirms: moods[0], midFirms: moods[1], fastFirms: moods[2], slowLost: c.slowLost, midLost: c.midLost, fastLost: c.fastLost, ledger: this.month % 12 === 0 ? this.money() - this.ledger0 : 0,
+      wageOther: this.tradeWage[0], wageTech: this.tradeWage[1], wageNurse: this.tradeWage[2], wageTeacher: this.tradeWage[3], wageBuilder: this.tradeWage[4], wageResearch: this.tradeWage[5], tech: this.meanTech, invested: c.invested, selfmade: c.selfmade, labs: n[LAB], exportShare: L[EXPORT] / Math.max(1, work), publicShare: L[CITY] / Math.max(1, work), localShare: this.localShare, openOther: this.tradeOpen[0], openTrade: this.tradeOpen[1] + this.tradeOpen[2] + this.tradeOpen[3] + this.tradeOpen[4] + this.tradeOpen[5], facilities: this.services.list.length, proposals: this.services.proposals.length, ...Object.fromEntries(KINDS.map((k, i) => [k.id, this.services.mean[i]])) as Record<'police' | 'fire' | 'school' | 'secondary' | 'vocational' | 'university' | 'hospital' | 'water' | 'power' | 'waste' | 'sewage' | 'park', number>, hotels: n[HOTEL], nights: this.nights, guestShare: L[HOTEL] / Math.max(1, work), landmarks: this.services.list.reduce((s, f) => s + +(f.mark >= 0), 0), level: this.level, provision: this.services.provision, woods: this.standing(), expect: this.services.expect, condition: this.services.list.reduce((s, f) => s + this.services.condition(f), 0) / Math.max(1, this.services.list.length), streetQuality: this.quality, lanes: this.traffic.lanes.reduce((s, x) => s + x, 0) / 2, bridges: this.services.spansOf(false), tunnels: this.services.spansOf(true), running: this.services.running, tiles: this.openTiles, filled: this.filled, roads: this.traffic.built.reduce((s, x, e) => s + (e & 1 || !x || !this.open[m.ltile[e]] ? 0 : m.len[e]), 0) / 1000, built: used / plots, tilePrice: this.month % 12 === 0 && this.o.tiles ? Math.min(...this.tilePrices(undefined, true)) : 0, cityNet: this.cityNet, slowFirms: moods[0], midFirms: moods[1], fastFirms: moods[2], slowLost: c.slowLost, midLost: c.midLost, fastLost: c.fastLost, ledger: this.month % 12 === 0 ? this.money() - this.ledger0 : 0,
     }
     this.history.push(this.last)
   }
