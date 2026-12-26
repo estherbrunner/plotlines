@@ -4,11 +4,11 @@ Milestone 1, Trustworthy. Clusters and tasks are in priority order.
 
 ## Decisions
 
-None open.
+- T72: how too little staff in Finance shows. Recommended: figures become ranges that widen, and proposals come later, instead of figures that are secretly wrong.
+- T72: whether Planning gets staff too. Recommended: yes, with slower permits for private building when there are too few.
 
 ## Ready to test
 
-- [ ] T11a, step 2: an amount in money for each department. Open a department on the budget page and move the slider: it shows the amount, next to what keeps today's service. Untouched departments get what they need, as before. In tests departments spent within 2% of their amount, and quality followed. The forecast now counts growth, so it misses income by about 1% instead of 5%, and running costs by 3% instead of 6%. Look at: whether the amount and what it does are understandable, and whether cutting or adding feels worthwhile. Known: cutting Finance costs nothing yet (T51). Social security has no slider, because its spending follows from the rules.
 - [ ] T70 Good surroundings count for more. Trees within a few hundred metres, also outside the city and in parks, count now, and trees and good neighbours weigh more than before; hospitals became good neighbours. Street noise was counted twice, now once. Fumes thin out to a third in 180 m instead of 250 m, so factories spoil their own quarter rather than the whole city. Three cities, before and after: homes in good surroundings 5–22% → 43–57% after 40 years and 7–14% → 22–39% after 100; in bad ones 20–47% → 4–24% after 100 years. All ten test cities pass and are larger after 60 to 100 years, by 5% to 83%. Pictures `T70-before.png` and `T70-after.png` (city 1, year 41). Look at: the Surroundings layer in a new city, where both colours now share one scale and a park to go to counts; whether neighbourhoods now differ enough; and whether a large city still runs smoothly. Not solved: factories still stand on 12 to 15 of 16 sides of the city, as before (T37).
 
 ## Cluster: Traffic (changes the economy, new baseline)
@@ -65,13 +65,18 @@ Decided on 2026-12-24:
 
 - [ ] T11a Budget day. Sketch `T11a-sketch.png`, agreed with Esther: every New Year the city waits with a prepared budget, one click accepts it. Decided: proposals wait for that day unless an essential service is failing; income and land tax can be changed there; every proposal keeps its choice of options and shows where in the city it would stand. In steps:
   1. The page: done. Esther finds the overview and the projects right in detail, and 5% for urgent matters enough.
-  2. An amount in money for each department: built, see Ready to test.
+  2. An amount in money for each department: done, Esther likes the sliders.
   3. An automatic mayor for `verify` goes through the same budget.
   Later: bars in the departments table, which Esther misses since its lines open in place (T5); show where the interests of departments conflict (with T6); fewer, larger decisions, for example as programmes.
 - [ ] T11b Ministers spend their amount by themselves, renewals included, and cut service when it runs out. Needs T11a.
 - [ ] T11c The pace: a year lasts 3 seconds at 4 months a second, too short between two budgets. Needs T11a.
 - [ ] T50 Something to decide from the start. Left alone, three test cities approved at most one project a year in years 6 to 10 (measured before T39). Needs T11a.
-- [ ] T51 Administration has an effect. Today it only costs money, so cutting it is free. Needs T5.
+- [ ] T72 What too little staff does, by department, as Esther suggests. Already in the model: worn streets slow traffic and hold fewer cars, a poor hospital raises the death rate, poor schools lower skills, a poor vocational school lengthens training, a poor university stops new researchers, and any poor essential service lowers well-being. In steps, each its own task with its own check:
+  1. Small ones that need no new concept: social security gets staff, 4 to 5% of the benefits paid; utilities with too little staff wear out faster; parks and landmarks with too little staff wear out faster and please less; accidents on bad streets.
+  2. T51 Administration: with too little staff forecasts get less certain and proposals worse or later. The page must show how uncertain a figure is, or nobody can find the cause of a surprise.
+  3. Crime, from too little police, unemployment and too little social security: lowers well-being and rents and costs shops money.
+  4. Fires: chance decides where, drawn from the city number; firefighters decide how much burns. Damaged buildings, then insurance (T54).
+  Check for every step that it cannot start a spiral of less service, fewer people, less money.
 - [ ] T52 Autosave of the running city in the browser. Needs T11a.
 
 ### 2. Looking ahead
@@ -102,4 +107,4 @@ Decided on 2026-12-24:
 - [ ] T24 Several buildings on one plot.
 - [ ] T26 Merge plots back to back too, and split large ones again. Today plots merge along one street only, and for good.
 - [ ] T19 Traffic analysis for the planner: where traffic comes from and goes to, what only passes through, where time is lost. Needs T17.
-- [ ] T54 Insurance, together with crime and damage. Neither exists in the model yet.
+- [ ] T54 Insurance. Needs crime and fires (T72).
