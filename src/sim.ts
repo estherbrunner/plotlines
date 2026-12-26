@@ -13,6 +13,7 @@ const CHARGE = .75, SPARE = .12
 
 export interface Policy {
   /** if the player decides on the budget day (`wait` 0): share of a year's income the ministers may spend on urgent matters in between */ urgent?: number
+  /** money a month for the staff, energy and repairs of each department, Transport's streets included, as the budget says; null: what it needs, as far as the money lasts */ amounts?: (number | null)[]
   incomeTax: number; landTax: number; maxCoverage: number
   /** height limit in the centre, the inner ring and the outskirts; the rings grow with the city */
   floorsCentre: number; floorsInner: number; floorsOuter: number
@@ -239,7 +240,7 @@ export class Sim {
   /** what the city has set aside, on top of its purse */
   fund = 0
   bank = new Bank(this)
-  cityCash = 0; cityIncome = 0; cityPlan = 0; cityNet = 0; open!: Uint8Array; nodeOpen!: Uint8Array; openTiles = 0; service = 1; quality = 1
+  cityCash = 0; cityIncome = 0; cityPlan = 0; cityNet = 0; /** what streets as good as usual cost a month */ streetNeed = 0; open!: Uint8Array; nodeOpen!: Uint8Array; openTiles = 0; service = 1; quality = 1
   outsideNet = 0; ledger0 = 0
   uid = 1
   history: Stats[] = []; last?: Stats; timing: Record<string, number> = {}
@@ -1805,7 +1806,7 @@ export class Sim {
     }
     // the city's books
     const st = this.last, extra = P.works && st && this.cityCash > this.cityIncome * 3 ? P.works * Math.max(0, st.unemployment - .04) * st.workers * st.wage : 0
-    const { bank } = this, wanted = Math.max(0, this.cityIncome * P.streets) + extra, wear = S.keep, bill = bank.due
+    const { bank } = this, fixed = P.amounts?.[TRANSPORT], forStreets = fixed == null ? Math.max(0, this.cityIncome * P.streets) : S.streetMoney(fixed), wanted = forStreets + extra, wear = S.keep, bill = bank.due
     // what cannot wait: support, energy and material, and interest on wages paid from an empty purse
     const owed = Math.min(0, this.cityCash) * i12
     this.cityCash += tax - support - S.running + owed; this.fromOutside(owed - S.running); this.c.imports += S.running
@@ -1832,14 +1833,15 @@ export class Sim {
     this.cityIncome += (tax - was) * (month < 2 ? 1 : .1)
     if (month > 24) this.growth += (12 * Math.log(this.cityIncome / was) - this.growth) / Math.min(120, month - 24)
     // staff the city can afford: steady income less programmes, plus a slice of the reserve, so a slump does not mean dismissals at once
-    const afford = this.cityIncome * (1 - P.streets) - support - run - bill + this.cityCash / (this.cityCash < 0 ? 9 : 18)
+    const afford = (fixed == null ? this.cityIncome * (1 - P.streets) : this.cityIncome - forStreets) - support - run - bill + this.cityCash / (this.cityCash < 0 ? 9 : 18)
     // when the money runs out the cuts come at once
     this.cityPlan += (Math.max(0, afford) - this.cityPlan) * (month < 2 ? 1 : met < 1 ? .3 : .1)
     let pop = 0
     for (let h = 0; h < this.hTop; h++) pop += this.hSize[h]
     let lanes = 0
     for (let e = 0; e < this.map.links; e += 2) lanes += this.traffic.lanes[e] * this.map.len[e]
-    this.quality += (clamp(streets / ((pop * STREET_NEED + lanes * LANE_NEED) * this.level), 0, 2) - this.quality) * .03
+    this.streetNeed = (pop * STREET_NEED + lanes * LANE_NEED) * this.level
+    this.quality += (clamp(streets / this.streetNeed, 0, 2) - this.quality) * .03
     this.service = this.services.mean.reduce((a, x, k) => k < ESSENTIAL ? a + x : a, 0) / ESSENTIAL
     // people deep in debt are written off by outside banks and leave
     for (let h = 0; h < this.hTop; h++) if (this.hSize[h] && this.hCash[h] < -3 * (gross[h] + 1500) && month > 24) { this.c.left += this.hSize[h]; this.dissolve(h, -1) }

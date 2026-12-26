@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { inCharge, BUILDING, DEPARTMENTS, FINANCE, INCOME, ITEMS, REPAID, REPAIRS, RENEWALS, RUNNING, STAFF, SUPPORT } from './accounts.ts'
+import { inCharge, BUILDING, DEPARTMENTS, FINANCE, INCOME, ITEMS, REPAID, REPAIRS, RENEWALS, RUNNING, STAFF, SUPPORT, LEAST, TRANSPORT } from './accounts.ts'
 import { GOALS, KINDS, ESSENTIAL, PARK, LANDMARK, STREET, CROSSING, BUS, VOCATIONAL, UNIVERSITY } from './services.ts'
 import type { Move } from './services.ts'
 import type { FromWorker, PlotInfo, PublicInfo, SiteInfo, ToWorker, View } from './worker.ts'
@@ -62,7 +62,9 @@ $('public').innerHTML = sliders('public')
 $('spending').innerHTML = sliders('spending')
 $('rules').innerHTML = `<h3>Zones</h3>${sliders('zones')}<h3>Everywhere</h3>${sliders('rules')}`
 const val = (id: string) => +$<HTMLInputElement>(`r-${id}`).value
-const policy = (): Policy => ({ ...defaultPolicy(), ...Object.fromEntries(rules.map(r => [r.id, val(r.id) / (percent.has(r.id) ? 100 : 1)])), renew: $<HTMLInputElement>('r-renew').checked, expand: $<HTMLInputElement>('r-expand').checked ? val('horizon') : 0, wait: ({ ask: 0, year: 12, self: 6 } as Record<string, number>)[$<HTMLSelectElement>('r-wait').value] } as unknown as Policy)
+/** what the last budget gives each department a month, null: what it needs; undefined if that is so for all */
+let accepted: (number | null)[] | undefined
+const policy = (): Policy => ({ ...defaultPolicy(), ...Object.fromEntries(rules.map(r => [r.id, val(r.id) / (percent.has(r.id) ? 100 : 1)])), renew: $<HTMLInputElement>('r-renew').checked, expand: $<HTMLInputElement>('r-expand').checked ? val('horizon') : 0, wait: ({ ask: 0, year: 12, self: 6 } as Record<string, number>)[$<HTMLSelectElement>('r-wait').value], ...accepted && asks() ? { amounts: accepted } : {} } as unknown as Policy)
 const world = (): World => ({ exportPrice: +$<HTMLInputElement>('w-export').value / 100, interest: +$<HTMLInputElement>('w-interest').value / 100 })
 const showRules = () => {
   for (const r of rules) $(`o-${r.id}`).textContent = r.show(val(r.id))
@@ -94,7 +96,7 @@ const start = () => {
   const id = ++run, people = +$<HTMLSelectElement>('size').value, seed = +$<HTMLInputElement>('seed').value || 1
   mine?.w.terminate(); twin?.w.terminate(); home = landSetup(seed)
   const options = { ...defaultOptions(), seed, people, side: REGION, tiles: START_TILES[people] }
-  marks = []; view = undefined; city = shown = founded = undefined; mine = undefined; settled = opened = 0; plan.clear(); pending = []; showDay(false); wishes(); map = undefined; picked = tile = -1; zoom = 1; panX = panY = 0; showPlot(null)
+  marks = []; view = undefined; city = shown = founded = undefined; mine = undefined; settled = opened = 0; plan.clear(); given.clear(); accepted = undefined; pending = []; showDay(false); wishes(); map = undefined; picked = tile = -1; zoom = 1; panX = panY = 0; showPlot(null)
   startPolicy = policy()
   $('status').textContent = 'Founding the city…'
   const make = (main: boolean): City => {
@@ -564,6 +566,20 @@ let taxed = { incomeTax: 0, landTax: 0 }
 const TAXES = ['incomeTax', 'landTax'] as const
 /** first the overview by department, then, if you like, the projects next to a larger map */
 let review = false
+/** The part of the staff it asks for that the budget gives a department, in percent, and for Transport the part of what good streets cost. Those not in here get what they need. It stays from year to year while the amount follows the need. */
+const given = new Map<number, number>()
+/** how much more is earned and needed a year from now, if people and wages change as last year */
+const growth = () => { const r = mine!.rows, a = r.at(-13), b = r.at(-1); return a && b ? 1 + Math.max(-.1, Math.min(.2, b.pop * b.wage / (a.pop * a.wage) - 1)) : 1 }
+/** the same for the average month of the year ahead, seen from today */
+const ahead = () => (1 + growth()) / 2
+/** what a department's service costs in the year ahead, by item, at some part of what it asks for */
+const service = (d: number, part: number) => { const n = city!.needs[d], g = 12 * ahead(), street = d === TRANSPORT; return { [STAFF]: n.staff * g * (street ? city!.funded[d] : part / 100), [RUNNING]: n.running * g, [REPAIRS]: (n.repairs + (street ? n.streets * part / 100 : 0)) * g } as Record<number, number> }
+const total = (x: Record<number, number>) => x[STAFF] + x[RUNNING] + x[REPAIRS]
+/** the part a department has today */
+const today = (d: number) => d === TRANSPORT ? Math.max(0, Math.min(200, (-over([REPAIRS], d) / 12 - city!.needs[d].repairs) / Math.max(1, city!.needs[d].streets) * 100)) : city!.funded[d] * 100
+/** what an item costs in the year ahead: as the budget says, or as last year */
+const item = (i: number, d: number) => given.has(d) && (i === STAFF || i === RUNNING || i === REPAIRS) ? service(d, given.get(d)!)[i] : -over([i], d) * (i === REPAID ? 1 : growth())
+const costs = (d: number) => COSTS.reduce((s, i) => s + item(i, d), 0)
 const showDay = (on: boolean) => {
   const main = document.querySelector('main')!
   main.classList.toggle('review', on && review); $('day-overview').hidden = review; $('day-review').hidden = !review
@@ -606,12 +622,12 @@ const over = (items: number[], d = -1) => { const m = city?.accounts; let s = 0;
 const COSTS = [STAFF, RUNNING, REPAIRS, SUPPORT, REPAID]
 /** projects chosen to be built, by department or all */
 const chosen = (d = -1) => [...plan].flatMap(([id, c]) => { const p = city?.proposals.find(x => x.id === id); return p && c.choice !== 'later' && !c.save && (d < 0 || inCharge(p.kind) === d) ? [{ p, s: p.sites[c.choice] }] : [] })
-/** the year ahead, as if everyone went on as last year */
+/** the year ahead, as if people and wages changed as last year */
 const forecast = () => {
   const c = city!, land = c.taxable * taxed.landTax / 100, wages = Math.max(0, over([INCOME], FINANCE) - land)
-  const est = { incomeTax: wages * val('incomeTax') / Math.max(1, taxed.incomeTax), landTax: c.taxable * val('landTax') / 100 }
-  const inc = over([INCOME]) - land - wages + est.incomeTax + est.landTax, w = left(), start = purse()
-  const costs = -over(COSTS) + w.pay * 12, renew = renews() ? -over([RENEWALS]) : 0, urgent = inc * val('urgent') / 100, spend = costs + renew + w.spent + urgent
+  const g = growth(), est = { incomeTax: wages * g * val('incomeTax') / Math.max(1, taxed.incomeTax), landTax: c.taxable * val('landTax') / 100 }
+  const inc = (over([INCOME]) - land - wages) * g + est.incomeTax + est.landTax, w = left(), start = purse()
+  const costly = DEPARTMENTS.reduce((s, _, d) => s + costs(d), 0) + w.pay * 12, renew = renews() ? -over([RENEWALS]) : 0, urgent = inc * val('urgent') / 100, spend = costly + renew + w.spent + urgent
   // it sets aside only what is left once a third of a month's income is in the purse, see `sim.ts`
   const goal = c.goals[0]?.price ?? 0, before = start.cash + inc - spend + w.fromFund + w.lent
   const aside = Math.max(0, Math.min(inc * val('save') / 100, Math.max(inc / 4, goal * 1.1) - w.fund, before - .3 * inc / 12))
@@ -625,6 +641,13 @@ const sum = () => {
   const f = forecast(), text = (id: string, s: string) => { const e = document.getElementById(id); if (e) e.textContent = s }
   for (const id of TAXES) text(`do-${id}`, `${rules.find(r => r.id === id)!.show(val(id))}: ${million(f.est[id])}`)
   text('do-urgent', `${val('urgent')}% of income: ${million(f.urgent)}`)
+  const d = +line
+  if (line && d >= 0 && document.getElementById('d-give')) {
+    const x = given.get(d), now = Math.round(today(d)), keep = million(total(service(d, now))), what = d === TRANSPORT ? 'of what good streets need' : 'of the staff it asks for'
+    text('do-give', x === undefined ? 'automatic' : `${x}% ${what}: ${million(total(service(d, x)))}`)
+    text('give-means', `Keeping today's service, with ${now}% ${what}, takes about ${keep}. ${x === undefined ? `${d === TRANSPORT ? `Streets get ${val('streets')}% of taxes.` : 'It gets what it needs, as far as the money lasts.'} Move the slider to fix an amount.` : x === now ? '' : d === TRANSPORT ? `Streets get ${x > now ? 'better' : 'worse'} over the next years.` : `Service gets ${x > now ? 'better' : 'worse'} within months${d === FINANCE ? ', though nobody feels it yet' : ''}.`}`)
+    text(`n-${d}`, amount(costs(d) + (d === FINANCE ? f.w.pay * 12 : 0) - (renews() ? over([RENEWALS], d) : 0) + chosen(d).reduce((s, y) => s + y.s.price, 0)))
+  }
   text('n-income', amount(f.inc)); text('n-urgent', amount(f.urgent)); text('n-spend', amount(f.spend))
   const how = f.w.fromFund > 5000 ? f.w.lent > 5000 ? 'savings and loans' : 'savings' : 'loans'
   $('day-sum').innerHTML = ([['Income', f.inc], ['Expenses', -f.spend], [`From ${how}`, f.w.fromFund + f.w.lent], [`Set aside, ${val('save')}% at most`, -f.aside]] as [string, number][]).filter(([, x], i) => i < 2 || Math.abs(x) > 5000).map(([a, x]) => `<dt>${a}</dt><dd>${million(x)}</dd>`).join('') + (f.end < 0 ? `<dt class="short"><b>Missing</b>: the city would have to borrow, or departments do with less staff</dt><dd class="short"><b>${million(-f.end)}</b></dd>` : `<dt><b>Reserve</b>, from ${million(f.start.cash)} to about</dt><dd><b>${million(f.end)}</b></dd>`)
@@ -638,12 +661,17 @@ const overview = () => {
   const part = (name: string, last: number, next: number, attrs = '') => Math.abs(last) < 5000 && Math.abs(next) < 5000 ? '' : `<tr class="part"${attrs}><th scope="row">${name}</th><td>${amount(last)}</td><td>${amount(next)}</td></tr>`
   const slider = (id: string) => { const r = rules.find(x => x.id === id)!; return `<label for="d-${id}"><span>${id === 'urgent' ? 'At most' : r.label}</span><output id="do-${id}"></output><input id="d-${id}" data-rule="${id}" type="range" min="${r.min}" max="${r.max}" step="${r.step}" value="${val(id)}"></label>` }
   const more = (inside: string) => `<tr class="part"><td colspan="3" class="set">${inside}</td></tr>`
-  let html = row('income', 'Taxes and other income', amount(over([INCOME])), '', 'n-income') + (line === 'income' ? more(TAXES.map(slider).join('') + '<p>An estimate, as if everyone went on as last year.</p>') : '')
+  /** the amount a department gets, next to what keeps today's service */
+  const dial = (d: number) => {
+    const now = Math.round(today(d)), x = given.get(d)
+    return `<label for="d-give"><span>${d === TRANSPORT ? 'For streets' : 'For staff'}</span><output id="do-give"></output><input id="d-give" data-give="${d}" type="range" min="${LEAST[d] * 100}" max="${d === TRANSPORT ? 200 : 130}" step="5" value="${x ?? now}"></label><p id="give-means"></p>${x === undefined ? '' : `<button data-auto="${d}">Back to automatic</button>`}`
+  }
+  let html = row('income', 'Taxes and other income', amount(over([INCOME])), '', 'n-income') + (line === 'income' ? more(TAXES.map(slider).join('') + '<p>An estimate, as if people and wages changed as last year.</p>') : '')
   DEPARTMENTS.forEach((name, d) => {
-    const pay = d === FINANCE ? w.pay * 12 : 0, plans = chosen(d), next = -over(COSTS, d) + pay - (renews() ? over([RENEWALS], d) : 0) + plans.reduce((s, x) => s + x.s.price, 0)
-    html += row(`${d}`, name, amount(over([...COSTS, RENEWALS, BUILDING], d)), amount(next))
-    if (line === `${d}`) html += (COSTS.map(i => part(ITEMS[i], over([i], d), -over([i], d) + (i === REPAID ? pay : 0))).join('') + part(ITEMS[RENEWALS], over([RENEWALS], d), renews() ? over([RENEWALS], d) : 0) + part(ITEMS[BUILDING], over([BUILDING], d), 0)
-      + plans.map(({ p, s }) => part(`${TOPIC[p.kind]}: ${s.name}`, 0, s.price, ` data-of="${p.id}" data-site="${p.sites.indexOf(s)}"`)).join('')) || more('Nothing last year, and nothing planned.')
+    const pay = d === FINANCE ? w.pay * 12 : 0, plans = chosen(d), next = costs(d) + pay - (renews() ? over([RENEWALS], d) : 0) + plans.reduce((s, x) => s + x.s.price, 0)
+    html += row(`${d}`, name, amount(over([...COSTS, RENEWALS, BUILDING], d)), amount(next), `n-${d}`)
+    if (line === `${d}`) html += ((COSTS.map(i => part(ITEMS[i], over([i], d), item(i, d) + (i === REPAID ? pay : 0))).join('') + part(ITEMS[RENEWALS], over([RENEWALS], d), renews() ? over([RENEWALS], d) : 0) + part(ITEMS[BUILDING], over([BUILDING], d), 0)
+      + plans.map(({ p, s }) => part(`${TOPIC[p.kind]}: ${s.name}`, 0, s.price, ` data-of="${p.id}" data-site="${p.sites.indexOf(s)}"`)).join('')) || more('Nothing last year, and nothing planned.')) + (c.needs[d].staff + c.needs[d].streets > 5e3 / 12 ? more(dial(d)) : '')
   })
   const { spent, names } = c.rushed
   html += row('urgent', 'Urgent matters', '', '', 'n-urgent') + (line === 'urgent' ? more(slider('urgent') + `<p>During the year ministers deal with failing services and heavy jams by themselves, up to this amount. What costs more waits for the next budget.</p><p>${names.length ? `Last year: ${million(spent)}, booked with the departments. ${names.map(esc).join(', ')}.` : 'Last year nothing was spent on this.'}</p>`) : '')
@@ -656,6 +684,10 @@ const overview = () => {
   const share = k === n ? n === 1 ? 'The proposed project is' : n === 2 ? 'Both proposed projects are' : `All ${n} proposed projects are` : k ? `${k} of ${n} proposed projects ${k > 1 ? 'are' : 'is'}` : n === 1 ? 'The proposed project is not' : `None of the ${n} proposed projects is`
   $('day-planned').textContent = !n ? 'The departments propose no new projects this year.' : `${share} part of this budget.${k === n ? '' : n === 1 ? ' It would need savings or a loan, or is not recommended.' : k ? ' The others would need savings or a loan, or are not recommended.' : ' They would need savings or a loan, or are not recommended.'}`
 }
+$('day-table').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-auto]'); if (b) { given.delete(+b.dataset.auto!); overview(); sum(); $('d-give').focus() } })
+$('day-table').addEventListener('input', e => { const i = e.target as HTMLInputElement; if (i.dataset.give) { given.set(+i.dataset.give, +i.value); sum() } })
+// the lines below the slider follow once it stands still
+$('day-table').addEventListener('change', e => { if ((e.target as HTMLElement).dataset.give) { overview(); sum(); $('d-give').focus({ preventScroll: true }) } })
 $('day-table').onclick = e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-line]'); if (b) { line = line === b.dataset.line ? '' : b.dataset.line!; daily() } }
 for (const type of ['input', 'change']) $('day-table').addEventListener(type, e => { const i = e.target as HTMLInputElement, r = i.dataset.rule && $<HTMLInputElement>(`r-${i.dataset.rule}`); if (!r) return; r.value = i.value; r.dispatchEvent(new Event(type, { bubbles: true })); sum() })
 const daily = () => {
@@ -695,6 +727,10 @@ $('day-close').onclick = () => { showDay(false); $('ask').focus() }
 $('day-accept').onclick = () => {
   if (!mine) return
   $<HTMLButtonElement>('day-accept').disabled = true; failed = []; pending = []
+  if (given.size || accepted) {
+    accepted = given.size ? DEPARTMENTS.map((_, d) => given.has(d) ? Math.round(total(service(d, given.get(d)!)) / 12) : null) : undefined
+    applyRules()
+  }
   // building first: what the city saves up for afterwards must not lock the savings
   const rank = (c: { choice: number | 'later'; save: boolean }) => c.choice === 'later' ? 2 : c.save ? 1 : 0
   for (const [id, c] of [...plan].sort((a, b) => rank(a[1]) - rank(b[1]))) {
@@ -745,7 +781,7 @@ $('proposals').addEventListener('click', e => {
   if (b && mine) { const p = city?.proposals.find(x => x.id === +b.dataset.id!), pick = b.dataset.choice!, s = p?.sites[+pick]; if (s) marks.push({ month: month(), mine: true, text: `${b.dataset.save ? 'You save for' : 'You chose'}: ${s.name}` }); for (const o of $('proposals').querySelectorAll('button')) o.disabled = true; listed = ''; post(mine.w, { type: 'answer', id: +b.dataset.id!, choice: pick === 'later' ? 'later' : +pick, save: !!b.dataset.save }) }
 })
 $('goals').onclick = e => { const b = (e.target as HTMLElement).closest('button'); if (b && mine) post(mine.w, { type: 'goal', id: +b.dataset.goal!, move: b.dataset.move as Move }) }
-$('r-wait').addEventListener('change', () => { settled = month(); listed = ''; wishes(); daily(); tick() })
+$('r-wait').addEventListener('change', () => { if (!asks()) { given.clear(); accepted = undefined }; settled = month(); listed = ''; wishes(); daily(); tick() })
 $('taste').innerHTML = LIKES.map((x, i) => `<option value="${i}">${x}</option>`).join('')
 $('taste').onchange = () => { setLayer('taste') }
 $('kind').innerHTML = '<option value="-1">Weakest of all nine</option>' + KINDS.map((k, i) => `<option value="${i}">${SERVICE[k.id]}</option>`).join('')

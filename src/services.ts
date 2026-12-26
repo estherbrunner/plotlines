@@ -1,4 +1,4 @@
-import { BUILDING, DEPARTMENTS, FINANCE, divide, INCOME, RENEWALS, TRANSPORT, inCharge } from './accounts.ts'
+import { BUILDING, DEPARTMENTS, FINANCE, LEAST, allot, divide, INCOME, RENEWALS, TRANSPORT, inCharge } from './accounts.ts'
 import { WIDENINGS } from './streets.ts'
 import type { Sim } from './sim.ts'
 import { Rng } from './rng.ts'
@@ -110,6 +110,8 @@ export type Deed = 'new' | 'replace' | 'extend' | 'patch' | 'renew' | 'cleaner' 
 export interface Site { what: Deed; name: string; mark: number; of?: Facility; /** the ones it stands in for, which are closed and sold once it opens */ gone?: Facility[]; links?: number[]; /** stops of a new bus line, and its buses, riders and those of them who drive today */ bus?: Plan; level: number; plots: number[]; node: number; size: number; land: number; price: number; monthly: number; gain: number; /** m² of land a bridge or tunnel makes reachable */ opens?: number; /** neighbours disturbed, relative to those served */ harm: number; /** users to expect there, for a school */ want?: number; /** residents within its radius, and its effect on them */ near: number; effect: number }
 export interface Proposal { id: number; kind: number; topic: 'build' | 'renew' | 'replace'; /** condition of the facility, for a renewal */ state: number; month: number; far: number; pop: number; cap: number; sites: Site[]; /** index of the one the executive recommends */ pick: number; /** it would not decide so by itself: costs more than it brings */ doubt?: boolean; /** `cap` counts places that are not open yet */ ahead?: boolean; /** what the city saves up for would come too late */ late?: string }
 
+/** more staff than this changes nothing */
+export const MOST = 1.3
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x
 /** effect of living among trees on well-being */
 const WOODS = .04
@@ -341,9 +343,24 @@ export class Services {
     }
     const asked = new Float64Array(DEPARTMENTS.length), of = new Map([...want.keys()].map(f => [f, this.payer(f)]))
     for (const [f, x] of want) asked[of.get(f)!] += x
-    this.funded = divide(asked, plan)
+    this.asked = asked
+    const { amounts } = P, pay = amounts && this.pay()
+    // Transport's amount is for the streets, see `streetMoney`: drivers come first
+    this.funded = amounts ? allot(asked, plan, Array.from(asked, (x, d) => amounts[d] == null || !x || d === TRANSPORT ? -1 : clamp((amounts[d]! - this.runs[d] - this.keeps[d]) / (x * pay![d]), LEAST[d], MOST))) : divide(asked, plan)
     for (const [f, x] of want) { const share = this.funded[of.get(f)!]; sim.fTarget[f] += Math.max(-.05 * sim.fTarget[f] - .1, Math.min(Math.max(.1 * sim.fTarget[f] + 1, .15 * x), x * share - sim.fTarget[f])) }
   }
+
+  /** staff each department asks for */ asked = new Float64Array(DEPARTMENTS.length)
+  /** what a department pays an employee a month, on average */
+  pay() {
+    const { sim } = this, d = new Map(this.list.map(f => [f.firm, inCharge(f.kind)])), w = new Float64Array(DEPARTMENTS.length), n = new Float64Array(DEPARTMENTS.length)
+    for (let f = 0; f < sim.fTop; f++) if (sim.fSector[f] === 3 && sim.fL[f] > 0) { const k = d.get(f) ?? FINANCE; w[k] += sim.fWage[f] * sim.fL[f]; n[k] += sim.fL[f] }
+    return w.map((x, k) => n[k] ? x / n[k] : sim.meanWageNow)
+  }
+  /** what is left of Transport's amount for the streets */
+  streetMoney(amount: number) { return Math.max(0, amount - this.runs[TRANSPORT] - this.keeps[TRANSPORT] - this.asked[TRANSPORT] * this.funded[TRANSPORT] * this.pay()[TRANSPORT]) }
+  /** what each department needs a month for all it asks for */
+  needs() { const pay = this.pay(); return DEPARTMENTS.map((_, d) => ({ staff: this.asked[d] * pay[d], running: this.runs[d], repairs: this.keeps[d], streets: d === TRANSPORT ? this.sim.streetNeed : 0 })) }
 
   /** how a household feels about its services; every kind it lacks altogether hurts extra */
   feel(h: number, n: number) {

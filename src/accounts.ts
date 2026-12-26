@@ -10,7 +10,8 @@ const OF_KIND = [SECURITY, SECURITY, EDUCATION, HEALTH, UTILITIES, UTILITIES, UT
 export const inCharge = (kind: number) => OF_KIND[kind]
 
 /** How readily each department gives way when money for staff runs short, and the least it keeps. Nobody goes without water because a park needs its gardeners. */
-const GIVES = [1.6, 1, 1.2, .8, .5, .6, 1, 1, 2.5], LEAST = [.4, .4, .4, .4, .4, .4, .4, .4, .2]
+const GIVES = [1.6, 1, 1.2, .8, .5, .6, 1, 1, 2.5]
+export const LEAST = [.4, .4, .4, .4, .4, .4, .4, .4, .2]
 /** what part of the staff each department asks for it gets, so that all together cost no more than `plan` */
 export const divide = (asked: Float64Array, plan: number) => {
   const total = asked.reduce((a, x) => a + x, 0), at = (cut: number) => asked.map((_, d) => Math.max(LEAST[d], 1 - cut * GIVES[d]))
@@ -18,6 +19,14 @@ export const divide = (asked: Float64Array, plan: number) => {
   let low = 0, high = 2
   for (let k = 0; k < 40; k++) { const cut = (low + high) / 2; if (at(cut).reduce((a, s, d) => a + s * asked[d], 0) > plan) low = cut; else high = cut }
   return at(high)
+}
+
+/** The same where the budget fixes some departments' part of the staff (-1: not fixed). They get it before the others, unless those would be left with less than the least. */
+export const allot = (asked: Float64Array, plan: number, fixed: ArrayLike<number>) => {
+  const sum = (part: (d: number) => number) => asked.reduce((s, x, d) => s + x * part(d), 0), set = sum(d => fixed[d] < 0 ? 0 : fixed[d])
+  if (set + sum(d => fixed[d] < 0 ? LEAST[d] : 0) <= plan) return divide(asked.map((x, d) => fixed[d] < 0 ? x : 0), plan - set).map((x, d) => fixed[d] < 0 ? x : fixed[d])
+  const part = (d: number) => fixed[d] < 0 ? 1 : fixed[d]
+  return divide(asked.map((x, d) => x * part(d)), plan).map((x, d) => x * part(d))
 }
 
 const SIZE = DEPARTMENTS.length * ITEMS.length

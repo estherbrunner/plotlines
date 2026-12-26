@@ -8,10 +8,7 @@ None open.
 
 ## Ready to test
 
-
-
-
-- [ ] T11a, step 1, second version of the budget page after Esther's test. First an overview like in SimCity 2000: last year next to the year ahead, the recommended projects already included, taxes one click away. Then, if wanted, the review of the projects with a larger map. No more interruptions during the year: ministers have an amount for urgent matters, 5% of income to start with; what costs more waits. Tested by accepting every budget unseen for 50 years in two cities: no interruption, and urgent matters had to wait in about one year of fifteen. Look at: whether 5% is right, whether it is fine that failing services wait as well once the amount is used up, and whether the recommendations are too careful in the lean years 7 to 15, when hardly any project fits without a loan.
+- [ ] T11a, step 2: an amount in money for each department. Open a department on the budget page and move the slider: it shows the amount, next to what keeps today's service. Untouched departments get what they need, as before. In tests departments spent within 2% of their amount, and quality followed. The forecast now counts growth, so it misses income by about 1% instead of 5%, and running costs by 3% instead of 6%. Look at: whether the amount and what it does are understandable, and whether cutting or adding feels worthwhile. Known: cutting Finance costs nothing yet (T51). Social security has no slider, because its spending follows from the rules.
 
 ## Cluster: Traffic (changes the economy, new baseline)
 
@@ -24,6 +21,8 @@ Measured in six cities after 45 years (flat 1 and coast 3, three runs each). Wid
 
 Findings of 2026-12-24: too much industry still after T29; larger cities are polluted everywhere; without higher taxes the city cannot afford land.
 
+- [ ] T70 Good surroundings weigh too little against bad ones. Report `2026-12-26-142417` (city 1, year 293, 659,000 people): almost no neighbourhood is better than neutral, so wide areas are only good enough for industry, which drives residents away. Trees nearby, also outside the city's land, parks, culture, schools and hospitals should count for more. Found so far in the code: the worst noise and the worst fumes cost .3 each, while trees bring .04 at most, a view .04, a usual school .04 and a usual park .09 next door. Trees count only on the same crossing. A hospital counts as a nuisance. The map layer leaves out what a park brings its visitors. Measure how many homes have good surroundings before and after. Comes before T37, which may then not be needed.
+- [ ] T71 Ministers suggest larger and cleaner facilities sooner. Esther finds the first growth slow because upgrades come late. Together with T38: cleaner plants also improve the surroundings (T70). Against it: in years 7 to 15 the city has hardly any money for projects, so either loans become normal for upgrades that pay for themselves, or something else has to wait. Measure first when upgrades are proposed, and when they would pay.
 - [ ] T37 Only if factories close the city in: a zone for industry in one direction only, and rules that make cleaner technology mandatory. Esther wants to try without first.
 - [ ] T38 Cleaner plants for the city itself. In a test city after 40 years, before T31, its two power plants, landfill and sewage ponds caused 67% of all fumes and factories 6%, because it could only afford the cheapest and dirtiest class.
 - [ ] T58 The pay spiral in a shrinking city. Public employers raise pay by up to 2% a month while posts stay empty, however little money the city has; private firms hire less instead. In the dying twin of T57 wages rose from 5,100 to 7,900 while jobs were lost, in a city emptied by the highest income tax ninefold, and local costs with them. Holding public pay near private pay saved three of four populations of that city even without the cure of T57, but once a city shrinks fast, private pay rises too. Tried and left out, because it changes every city.
@@ -65,8 +64,8 @@ Decided on 2026-12-24:
 ### 1. First budget
 
 - [ ] T11a Budget day. Sketch `T11a-sketch.png`, agreed with Esther: every New Year the city waits with a prepared budget, one click accepts it. Decided: proposals wait for that day unless an essential service is failing; income and land tax can be changed there; every proposal keeps its choice of options and shows where in the city it would stand. In steps:
-  1. The page: built, see Ready to test.
-  2. An amount in money for each department, next to what keeps today's service. Budgets go into the journal, so that reports can be replayed.
+  1. The page: done. Esther finds the overview and the projects right in detail, and 5% for urgent matters enough.
+  2. An amount in money for each department: built, see Ready to test.
   3. An automatic mayor for `verify` goes through the same budget.
   Later: bars in the departments table, which Esther misses since its lines open in place (T5); show where the interests of departments conflict (with T6); fewer, larger decisions, for example as programmes.
 - [ ] T11b Ministers spend their amount by themselves, renewals included, and cut service when it runs out. Needs T11a.
