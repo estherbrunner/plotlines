@@ -950,11 +950,30 @@ export class Services {
   jammed(p: Proposal) { return (p.kind === STREET || p.kind === CROSSING) && p.far > p.pop * JAM }
   /** what banks lend for a project: most for essential services, less for streets and bridges, nothing for parks and landmarks */
   credit(kind: number, dire = false) { return luxury(kind) ? 0 : this.sim.bank.limit(kind < ESSENTIAL || dire, dire) }
+  /** what the ministers spent on urgent matters in a year, and on what */
+  rushed = { year: -1, spent: 0, names: [] as string[] }
+  /** between two budget days the ministers deal with what is urgent, up to the cap in the budget: as they recommend, or something cheaper. What exceeds it waits. */
+  rush() {
+    const { sim } = this, year = sim.month / 12 | 0, cap = (sim.policy.urgent ?? 0) * 12 * sim.cityIncome
+    // the budget day itself comes before anything else in the year
+    if (sim.month < 1 || cap <= 0) return
+    if (this.rushed.year !== year) this.rushed = { year, spent: 0, names: [] }
+    for (const p of this.proposals.filter(p => this.dire(p)).sort((a, b) => +this.jammed(b) - +this.jammed(a))) {
+      const cheaper = p.sites.map((_, i) => i).filter(i => i !== p.pick && p.sites[i].price < p.sites[p.pick].price).sort((a, b) => p.sites[b].price - p.sites[a].price)
+      for (const i of [p.pick, ...cheaper]) {
+        const s = this.today(p.kind, p.sites[i])
+        if (!s || this.rushed.spent + s.price > cap || !this.answer(p.id, i)) continue
+        this.rushed.spent += s.price; this.rushed.names.push(s.name)
+        break
+      }
+    }
+  }
   /** without an answer the executive decides by itself, within the budget: what it recommends, or else something cheaper */
   decide() {
     this.shed(); this.reach()
     const { sim } = this, { policy: P } = sim
     if (P.renew) for (const p of this.proposals.filter(x => x.topic === 'renew')) if (p.sites[p.pick].price < sim.cityCash - sim.cityIncome + this.fundFor(p, p.sites[p.pick])) this.answer(p.id, p.pick)
+    if (!P.wait) this.rush()
     // an offer nobody could pay for goes out of date
     if (!P.wait) { this.proposals = this.proposals.filter(p => sim.month - p.month < (p.topic === 'replace' ? 36 : 12) || p.sites.some(s => s.price <= sim.cityCash + this.credit(p.kind, this.dire(p)) + this.fundFor(p, s))); return }
     for (const p of [...this.proposals].sort((a, b) => +luxury(a.kind) - +luxury(b.kind))) {

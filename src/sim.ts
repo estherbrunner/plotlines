@@ -12,6 +12,7 @@ import { GROUNDWORK, STREET_COST, Services, KINDS, ESSENTIAL, SCHOOL, HOSPITAL, 
 const CHARGE = .75, SPARE = .12
 
 export interface Policy {
+  /** if the player decides on the budget day (`wait` 0): share of a year's income the ministers may spend on urgent matters in between */ urgent?: number
   incomeTax: number; landTax: number; maxCoverage: number
   /** height limit in the centre, the inner ring and the outskirts; the rings grow with the city */
   floorsCentre: number; floorsInner: number; floorsOuter: number
@@ -87,7 +88,7 @@ export const defaultOptions = (): Options =>
   ({ seed: 1, people: 10000, side: 18, days: 7, samples: 40, rentSpeed: 1, wageSpeed: 1, carCost: 1, staffCost: 1, temper: 1, trades: 1, patience: 1, invest: 1, startups: 1, local: 1, inflation: 1, noise: 1, cluster: 1, fair: 1, rising: 1, ageing: 1, luxury: 1, foresight: 1, openLabour: 1, purse: 5000, drive: 2, tastes: 1, pull: 1, inherit: .6, merge: 1, buses: 1, tiles: 0 })
 
 export const defaultPolicy = (): Policy =>
-  ({ incomeTax: .19, landTax: .01, maxCoverage: .55, floorsCentre: 20, floorsInner: 8, floorsOuter: 20, fumesCentre: 0, fumesInner: 1, fumesOuter: 2, streets: .15, save: .08, carTax: 0, fare: 30, bus: 1, services: 1, police: 1, fire: 1, school: 1, secondary: 1, vocational: 1, university: 1, hospital: 1, water: 1, power: 1, waste: 1, sewage: 1, park: 1, renew: true, touristTax: 0, wait: 6, support: 1300, pension: 0, retire: 65, childcare: 0, retrain: 0, works: 0, expand: 0 })
+  ({ incomeTax: .19, landTax: .01, maxCoverage: .55, floorsCentre: 20, floorsInner: 8, floorsOuter: 20, fumesCentre: 0, fumesInner: 1, fumesOuter: 2, streets: .15, save: .08, carTax: 0, fare: 30, bus: 1, services: 1, police: 1, fire: 1, school: 1, secondary: 1, vocational: 1, university: 1, hospital: 1, water: 1, power: 1, waste: 1, sewage: 1, park: 1, renew: true, urgent: .05, touristTax: 0, wait: 6, support: 1300, pension: 0, retire: 65, childcare: 0, retrain: 0, works: 0, expand: 0 })
 
 /** What people differ in. Everyone has a number from 0 to 1 for each: how much they care. */
 export const TASTES = ['quiet', 'green', 'space', 'lively', 'near', 'feet', 'public', 'venture', 'bold'] as const

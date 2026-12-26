@@ -11,9 +11,7 @@ None open.
 
 
 
-- [ ] T5 Accounts per department. Esther finds the information and the three columns understandable, but disliked details below the table: too much scrolling. Now a line opens in place, with its parts in the same three columns, also on the budget page.
-- [ ] T69 Bridges the city builds. Report `2026-12-25-225217` (city 22, year 4). A finished bridge opened only if that fell into every third month; otherwise the works vanished and the money was gone, for bridges and tunnels alike. While being built, its sides were twisted around the piers. Look at: city 22, oceanic, the bridge of 40 m proposed for year 4; it opens two years later and streets follow on the other side.
-- [ ] T11a, step 1: the budget page. Every New Year the city stops and shows the budget on the left, with the city still visible on the right. Look at: choosing an option (the camera flies there and marks plot or street), several choices at once (what no longer fits together says why), the sum at the bottom, the two taxes. During the year only failing services and heavy jams stop the city; the button counts what waits for the budget. The sum assumes that everyone goes on as last year; in two test cities it was mostly within a few million of the outcome, and short years end near zero, because staff is cut or the city borrows. The economy is unchanged. Open question: heavy jams interrupted the test cities up to twice a year.
+- [ ] T11a, step 1, second version of the budget page after Esther's test. First an overview like in SimCity 2000: last year next to the year ahead, the recommended projects already included, taxes one click away. Then, if wanted, the review of the projects with a larger map. No more interruptions during the year: ministers have an amount for urgent matters, 5% of income to start with; what costs more waits. Tested by accepting every budget unseen for 50 years in two cities: no interruption, and urgent matters had to wait in about one year of fifteen. Look at: whether 5% is right, whether it is fine that failing services wait as well once the amount is used up, and whether the recommendations are too careful in the lean years 7 to 15, when hardly any project fits without a loan.
 
 ## Cluster: Traffic (changes the economy, new baseline)
 
@@ -70,7 +68,7 @@ Decided on 2026-12-24:
   1. The page: built, see Ready to test.
   2. An amount in money for each department, next to what keeps today's service. Budgets go into the journal, so that reports can be replayed.
   3. An automatic mayor for `verify` goes through the same budget.
-  Later: open a department's line to see what its costs are made of (interest, staff, maintenance, energy); show where the interests of departments conflict (with T6); fewer, larger decisions, for example as programmes.
+  Later: bars in the departments table, which Esther misses since its lines open in place (T5); show where the interests of departments conflict (with T6); fewer, larger decisions, for example as programmes.
 - [ ] T11b Ministers spend their amount by themselves, renewals included, and cut service when it runs out. Needs T11a.
 - [ ] T11c The pace: a year lasts 3 seconds at 4 months a second, too short between two budgets. Needs T11a.
 - [ ] T50 Something to decide from the start. Left alone, three test cities approved at most one project a year in years 6 to 10 (measured before T39). Needs T11a.

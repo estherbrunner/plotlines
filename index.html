@@ -58,16 +58,15 @@ table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:ta
 @media(pointer:coarse),(max-width:600px){#help{display:none}}
 @media(max-width:1300px){#b-money small{display:none}}
 @media(max-width:900px){#board{width:96%;height:96%}#t-map:not([hidden]){display:block}#slot{height:50vh}#tabs [role=tab]{padding:4px 8px}.fact{padding:4px 8px}#side{top:auto;bottom:12px;max-height:45%}}
-#day{position:absolute;inset:0 auto 0 0;width:var(--day);background:var(--bg);display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);border-right:1px solid var(--rule);z-index:1}main{--day:min(900px,62%)}main.day #stage{left:var(--day)}
+#day{position:absolute;inset:0 auto 0 0;width:var(--day);background:var(--bg);display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);border-right:1px solid var(--rule);z-index:1}main{--day:min(560px,50%)}main.review{--day:min(420px,40%)}main.day #stage{left:var(--day)}
 #day>.top{padding:12px 20px 4px}#day h2{margin:0;font-size:22px}#day h2:focus{outline:0}#day h3{margin:8px 0 4px}#day .hint{font-size:14px;color:var(--soft);margin:0 0 10px}
-#day-main{overflow-y:auto;overscroll-behavior:contain;padding:0 20px 16px;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:8px 32px;align-content:start}#day-taxes label{display:grid;grid-template-columns:1fr auto;gap:0 10px}
-fieldset{border:0;border-top:1px solid var(--rule);margin:0;padding:10px 0 14px}legend{float:left;width:100%;padding:0;font-weight:600;font-size:17px}legend+*{clear:both}legend em{font-style:normal;font-size:14px;color:var(--debt);margin-left:6px}fieldset p{margin:0 0 6px;font-size:15px}
+#day-main{overflow-y:auto;overscroll-behavior:contain;padding:0 20px 16px}#day-table .set{white-space:normal;text-align:left;padding:2px 0 10px 16px}.set label{display:grid;grid-template-columns:1fr auto;gap:0 10px;color:var(--ink);font-size:15px}.set p{margin:4px 0 0}#day-overview{font-size:16px}#day-overview table{font-size:16px}#day-table tr:first-child>*{padding-bottom:10px}#day-overview thead th{text-align:right}#day-planned{margin:18px 0 8px}#day-back{margin:4px 0 10px;min-height:36px}
+fieldset{border:0;border-top:1px solid var(--rule);margin:0;padding:10px 0 14px}legend{float:left;width:100%;padding:0;font-weight:600;font-size:17px}legend+*{clear:both}:is(legend,li) em{font-style:normal;font-size:14px;color:var(--debt);margin-left:6px}fieldset p{margin:0 0 6px;font-size:15px}
 .choice{display:grid;grid-template-columns:20px 1fr;gap:10px;padding:6px 8px;margin:0 -8px;border-radius:6px;cursor:pointer;font-size:15px}.choice:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}.choice:has(:checked){background:color-mix(in srgb,var(--accent) 10%,transparent)}.choice span{display:grid;grid-template-columns:1fr auto;gap:0 10px}.choice small{grid-column:1/-1;font-size:14px;color:var(--soft)}.choice .cost{font-variant-numeric:tabular-nums}.off{cursor:default}.off b{opacity:.55}
-#day footer{border-top:1px solid var(--rule);padding:10px 20px;display:flex;gap:12px 32px;align-items:end}#day-sum{flex:1;margin:0;grid-template-columns:1fr auto}#day-sum dt{color:inherit}#day-sum dd{text-align:right;font-variant-numeric:tabular-nums}#day-accept{background:var(--accent);color:var(--bg);border-color:var(--accent)}.short{color:var(--debt)}
+#day footer{border-top:1px solid var(--rule);padding:10px 20px;display:flex;gap:12px 32px;align-items:end}#day-sum{flex:1;margin:0;grid-template-columns:1fr auto}#day-sum dt{color:inherit}#day-sum dd{text-align:right;font-variant-numeric:tabular-nums}main.review #day footer{flex-direction:column;align-items:stretch}main.review #day-sum{flex:none}#day-accept{background:var(--accent);color:var(--bg);border-color:var(--accent)}.short{color:var(--debt)}
 #day-main :is(td,thead th){padding-left:12px;white-space:nowrap}.ledger .all>*{border-top:1px solid var(--rule);font-weight:600}
 #proposals ul{list-style:none;margin:0;padding:0}#proposals li button{text-align:left}
-@media(max-width:1250px){#day-main{grid-template-columns:minmax(0,1fr)}#day-main>:last-child{order:-1}}
-@media(max-width:900px){main{--day:100%}#day{inset:auto 0 0;height:65%;border-top:1px solid var(--rule)}main.day #stage{left:0;bottom:65%}#day footer{flex-wrap:wrap}#day-accept{flex:1}}
+@media(max-width:900px){main,main.review{--day:100%}#day{inset:auto 0 0;height:65%;border-top:1px solid var(--rule)}main.day #stage{left:0;bottom:65%}#day footer{flex-wrap:wrap}#day-accept{flex:1}}
 </style>
 </head>
 <body>
@@ -94,9 +93,8 @@ fieldset{border:0;border-top:1px solid var(--rule);margin:0;padding:10px 0 14px}
   <section id="day" aria-labelledby="day-title" hidden>
     <div class="top"><h2 id="day-title" tabindex="-1">Budget</h2><button class="close" id="day-close" aria-label="Hide the budget and look at the city">×</button></div>
     <div id="day-main">
-      <div><h3>Taxes</h3><div id="day-taxes"></div><p class="hint">Estimates for the year, as if everyone went on as before.</p>
-        <h3>Departments last year</h3><table><thead><tr><td></td><th scope="col">Income</th><th scope="col">Costs</th><th scope="col">Invested</th></tr></thead><tbody id="day-departments" class="ledger"></tbody></table></div>
-      <div><h3>What to build</h3><p class="hint">Choose an option to see its place in the city. Nothing is final until you accept the budget.</p><div id="day-projects"></div></div>
+      <div id="day-overview"><table><thead><tr><td></td><th scope="col" id="day-last"></th><th scope="col" id="day-next"></th></tr></thead><tbody id="day-table" class="ledger"></tbody></table><p id="day-planned"></p><button id="day-open"></button></div>
+      <div id="day-review" hidden><button id="day-back">Back to the overview</button><p class="hint">What the ministers recommend is chosen as far as the reserve allows. Choose an option to see its place in the city.</p><div id="day-projects"></div></div>
     </div>
     <footer><dl id="day-sum" aria-live="polite"></dl><button id="day-accept">Accept and start the year</button></footer>
   </section>
@@ -139,7 +137,7 @@ fieldset{border:0;border-top:1px solid var(--rule);margin:0;padding:10px 0 14px}
     <section id="land"><h2>City purse</h2><div id="funds"></div><p>A full bar is the city's income of the last twelve months.</p><h3>Saving up for</h3><ol id="goals"></ol><p id="goals-none"></p><dl id="purse"></dl></section>
     <section id="accounts"><h2>Departments</h2><p>In and out in an average month of the last year. Open a line to see what for.</p><table><thead><tr><td></td><th scope="col">Income</th><th scope="col">Costs</th><th scope="col">Invested</th></tr></thead><tbody id="departments" class="ledger"></tbody></table></section>
     <section id="wishes"><h2>Proposals and land</h2>
-      <label for="r-wait"><span>When there is a proposal</span><select id="r-wait"><option value="ask">pause and ask me</option><option value="year">decide after a year without my answer</option><option value="self">let the city decide</option></select></label>
+      <label for="r-wait"><span>When there is a proposal</span><select id="r-wait"><option value="ask">wait for my budget at New Year</option><option value="year">decide after a year without my answer</option><option value="self">let the city decide</option></select></label>
       <label class="check" for="r-renew"><input id="r-renew" type="checkbox" checked><span>Renew worn buildings without asking while the reserve allows it</span></label>
       <p id="best"></p>
       <label class="check" for="r-expand"><input id="r-expand" type="checkbox"><span>Buy land by itself while it pays off in time</span></label>
