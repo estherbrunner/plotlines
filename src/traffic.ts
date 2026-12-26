@@ -159,5 +159,7 @@ export class Traffic {
     }
     sum.fill(0); cnt.fill(0)
     for (let d = month % 12; d < m.nodes; d += 12) this.route(d)
+    // every lorry uses a road out of the region, so a jam there is known at once
+    for (const d of m.exits) if (d % 12 !== month % 12) this.route(d)
   }
 }

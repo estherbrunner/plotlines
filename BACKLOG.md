@@ -4,12 +4,12 @@ Milestone 1, Trustworthy. Clusters and tasks are in priority order.
 
 ## Decisions
 
-- T72: how too little staff in Finance shows. Recommended: figures become ranges that widen, and proposals come later, instead of figures that are secretly wrong.
-- T72: whether Planning gets staff too. Recommended: yes, with slower permits for private building when there are too few.
+None open.
 
 ## Ready to test
 
-- [ ] T70 Good surroundings count for more. Trees within a few hundred metres, also outside the city and in parks, count now, and trees and good neighbours weigh more than before; hospitals became good neighbours. Street noise was counted twice, now once. Fumes thin out to a third in 180 m instead of 250 m, so factories spoil their own quarter rather than the whole city. Three cities, before and after: homes in good surroundings 5–22% → 43–57% after 40 years and 7–14% → 22–39% after 100; in bad ones 20–47% → 4–24% after 100 years. All ten test cities pass and are larger after 60 to 100 years, by 5% to 83%. Pictures `T70-before.png` and `T70-after.png` (city 1, year 41). Look at: the Surroundings layer in a new city, where both colours now share one scale and a park to go to counts; whether neighbourhoods now differ enough; and whether a large city still runs smoothly. Not solved: factories still stand on 12 to 15 of 16 sides of the city, as before (T37).
+- [ ] T72, step 1: what too little staff does. Plants, parks and landmarks with less than 90% of their staff wear out faster; landmarks with too few please less and draw fewer guests; bad streets have more accidents, which cost money and sometimes a life, and make people less happy. The slider says what will happen, and Transport shows last year's accidents. Social security has staff worth 4.5% of the benefits, so it has a slider too. Measured in three cities, half of all staff from year 6: 20,000 to 23,000 people after 25 years instead of 30,000, no collapse. Look at: whether the consequences come fast and strong enough. Known: without extra pensions, benefits are so small that Social security needs one or two people, and until crime exists nobody notices if they are missing.
+- [ ] T74 Roads out of the region no longer choke all exports at once. Cities of 120,000 people and more, old versions too, could lose three quarters of their exports within months, with up to 41% unemployment. Drivers learned only once a year how long a road out takes, all firms used the same one, and it was never widened because it lies outside the city. Now they learn it every month, spread over the roads and change over slowly, and the transport minister widens these roads too. Replayed in four 100-year cities: no such crash, against three in eight before.
 
 ## Cluster: Traffic (changes the economy, new baseline)
 
@@ -22,6 +22,7 @@ Measured in six cities after 45 years (flat 1 and coast 3, three runs each). Wid
 
 Findings of 2026-12-24: too much industry still after T29; larger cities are polluted everywhere; without higher taxes the city cannot afford land.
 
+- [ ] T73 Building on uneven ground costs more the larger the building: least for small homes, more for commerce, most for large industry. Esther's finding after testing T70, which is confirmed.
 - [ ] T71 Ministers suggest larger and cleaner facilities sooner. Esther finds the first growth slow because upgrades come late. Together with T38: cleaner plants also improve the surroundings (T70). Against it: in years 7 to 15 the city has hardly any money for projects, so either loans become normal for upgrades that pay for themselves, or something else has to wait. Measure first when upgrades are proposed, and when they would pay.
 - [ ] T37 Only if factories close the city in: a zone for industry in one direction only, and rules that make cleaner technology mandatory. Esther wants to try without first. After T70, factories still stand on 12 to 15 of 16 sides after 40 years, though they harm less.
 - [ ] T38 Cleaner plants for the city itself. In a test city after 40 years, before T31, its two power plants, landfill and sewage ponds caused 67% of all fumes and factories 6%, because it could only afford the cheapest and dirtiest class.
@@ -72,8 +73,9 @@ Decided on 2026-12-24:
 - [ ] T11c The pace: a year lasts 3 seconds at 4 months a second, too short between two budgets. Needs T11a.
 - [ ] T50 Something to decide from the start. Left alone, three test cities approved at most one project a year in years 6 to 10 (measured before T39). Needs T11a.
 - [ ] T72 What too little staff does, by department, as Esther suggests. Already in the model: worn streets slow traffic and hold fewer cars, a poor hospital raises the death rate, poor schools lower skills, a poor vocational school lengthens training, a poor university stops new researchers, and any poor essential service lowers well-being. In steps, each its own task with its own check:
-  1. Small ones that need no new concept: social security gets staff, 4 to 5% of the benefits paid; utilities with too little staff wear out faster; parks and landmarks with too little staff wear out faster and please less; accidents on bad streets.
-  2. T51 Administration: with too little staff forecasts get less certain and proposals worse or later. The page must show how uncertain a figure is, or nobody can find the cause of a surprise.
+  1. Social security staff, faster wear, landmarks, accidents: built, see Ready to test.
+  2. T51 Finance, decided by Esther: with too little staff its figures become ranges that widen, and good proposals come later or miss the best option. That it gets harder to find the cause of a surprise is wanted: it makes the game harder. The symptoms of bad planning must still show in the city, once visual clues for what does not work exist (T9).
+  Planning, decided by Esther: gets staff, 1 to 2% of the budget it is responsible for. Too few mean slower permits, later proposals to buy land and slower building of new streets. That budget is small and uneven today: in a test city between nothing and half a million a month, so 2% would often pay for nobody. Count what is built privately as well, or set a least number.
   3. Crime, from too little police, unemployment and too little social security: lowers well-being and rents and costs shops money.
   4. Fires: chance decides where, drawn from the city number; firefighters decide how much burns. Damaged buildings, then insurance (T54).
   Check for every step that it cannot start a spiral of less service, fewer people, less money.

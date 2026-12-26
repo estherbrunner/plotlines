@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { inCharge, BUILDING, DEPARTMENTS, FINANCE, INCOME, ITEMS, REPAID, REPAIRS, RENEWALS, RUNNING, STAFF, SUPPORT, LEAST, TRANSPORT } from './accounts.ts'
+import { inCharge, BUILDING, DEPARTMENTS, FINANCE, INCOME, ITEMS, REPAID, REPAIRS, RENEWALS, RUNNING, STAFF, SUPPORT, CULTURE, EDUCATION, HEALTH, LEAST, SECURITY, SOCIAL, TRANSPORT, UTILITIES } from './accounts.ts'
 import { GOALS, KINDS, ESSENTIAL, PARK, LANDMARK, STREET, CROSSING, BUS, VOCATIONAL, UNIVERSITY } from './services.ts'
 import type { Move } from './services.ts'
 import type { FromWorker, PlotInfo, PublicInfo, SiteInfo, ToWorker, View } from './worker.ts'
@@ -575,6 +575,17 @@ const ahead = () => (1 + growth()) / 2
 /** what a department's service costs in the year ahead, by item, at some part of what it asks for */
 const service = (d: number, part: number) => { const n = city!.needs[d], g = 12 * ahead(), street = d === TRANSPORT; return { [STAFF]: n.staff * g * (street ? city!.funded[d] : part / 100), [RUNNING]: n.running * g, [REPAIRS]: (n.repairs + (street ? n.streets * part / 100 : 0)) * g } as Record<number, number> }
 const total = (x: Record<number, number>) => x[STAFF] + x[RUNNING] + x[REPAIRS]
+/** what more and less than today do, by department */
+const EFFECT: Record<number, [string, string]> = {
+  [FINANCE]: ['Nobody feels it yet.', 'Nobody feels it yet.'],
+  [TRANSPORT]: ['Over the next years streets get better: faster, and with fewer accidents.', 'Over the next years streets wear out: slower, and with more accidents.'],
+  [SECURITY]: ['Within months people feel safer.', 'Within months people feel less safe.'],
+  [UTILITIES]: ['Service gets better within months.', 'Service gets worse within months, and with less than 90% of the staff plants wear out faster.'],
+  [HEALTH]: ['Care gets better within months, and people live a little longer.', 'Care gets worse within months, and people die sooner.'],
+  [EDUCATION]: ['Lessons get better within months; years later so do skills.', 'Lessons get worse within months; years later people are less skilled and fewer do research.'],
+  [SOCIAL]: ['Nobody feels it yet.', 'Nobody feels it yet.'],
+  [CULTURE]: ['Within months parks and landmarks please more.', 'Within months parks and landmarks please less and draw fewer visitors. With less than 90% of the staff they wear out faster.'],
+}
 /** the part a department has today */
 const today = (d: number) => d === TRANSPORT ? Math.max(0, Math.min(200, (-over([REPAIRS], d) / 12 - city!.needs[d].repairs) / Math.max(1, city!.needs[d].streets) * 100)) : city!.funded[d] * 100
 /** what an item costs in the year ahead: as the budget says, or as last year */
@@ -643,9 +654,9 @@ const sum = () => {
   text('do-urgent', `${val('urgent')}% of income: ${million(f.urgent)}`)
   const d = +line
   if (line && d >= 0 && document.getElementById('d-give')) {
-    const x = given.get(d), now = Math.round(today(d)), keep = million(total(service(d, now))), what = d === TRANSPORT ? 'of what good streets need' : 'of the staff it asks for'
-    text('do-give', x === undefined ? 'automatic' : `${x}% ${what}: ${million(total(service(d, x)))}`)
-    text('give-means', `Keeping today's service, with ${now}% ${what}, takes about ${keep}. ${x === undefined ? `${d === TRANSPORT ? `Streets get ${val('streets')}% of taxes.` : 'It gets what it needs, as far as the money lasts.'} Move the slider to fix an amount.` : x === now ? '' : d === TRANSPORT ? `Streets get ${x > now ? 'better' : 'worse'} over the next years.` : `Service gets ${x > now ? 'better' : 'worse'} within months${d === FINANCE ? ', though nobody feels it yet' : ''}.`}`)
+    const x = given.get(d), now = Math.round(today(d)), keep = small(total(service(d, now))), what = d === TRANSPORT ? 'of what good streets need' : 'of the staff it asks for'
+    text('do-give', x === undefined ? 'automatic' : `${x}% ${what}: ${small(total(service(d, x)))}`)
+    text('give-means', `Keeping today's service, with ${now}% ${what}, takes about ${keep}. ${x === undefined ? `${d === TRANSPORT ? `Streets get ${val('streets')}% of taxes.` : 'It gets what it needs, as far as the money lasts.'} Move the slider to fix an amount.` : x === now ? '' : EFFECT[d]?.[x > now ? 0 : 1] ?? ''}`)
     text(`n-${d}`, amount(costs(d) + (d === FINANCE ? f.w.pay * 12 : 0) - (renews() ? over([RENEWALS], d) : 0) + chosen(d).reduce((s, y) => s + y.s.price, 0)))
   }
   text('n-income', amount(f.inc)); text('n-urgent', amount(f.urgent)); text('n-spend', amount(f.spend))
@@ -664,7 +675,7 @@ const overview = () => {
   /** the amount a department gets, next to what keeps today's service */
   const dial = (d: number) => {
     const now = Math.round(today(d)), x = given.get(d)
-    return `<label for="d-give"><span>${d === TRANSPORT ? 'For streets' : 'For staff'}</span><output id="do-give"></output><input id="d-give" data-give="${d}" type="range" min="${LEAST[d] * 100}" max="${d === TRANSPORT ? 200 : 130}" step="5" value="${x ?? now}"></label><p id="give-means"></p>${x === undefined ? '' : `<button data-auto="${d}">Back to automatic</button>`}`
+    return `<label for="d-give"><span>${d === TRANSPORT ? 'For streets' : 'For staff'}</span><output id="do-give"></output><input id="d-give" data-give="${d}" type="range" min="${LEAST[d] * 100}" max="${d === TRANSPORT ? 200 : 130}" step="5" value="${x ?? now}"></label><p id="give-means"></p>${d === TRANSPORT && mine!.rows.length > 12 ? `<p>Accidents last year: ${num(mine!.rows.slice(-12).reduce((s, r) => s + r.accidents, 0))}, with ${num(mine!.rows.slice(-12).reduce((s, r) => s + r.killed, 0))} killed.</p>` : ''}${x === undefined ? '' : `<button data-auto="${d}">Back to automatic</button>`}`
   }
   let html = row('income', 'Taxes and other income', amount(over([INCOME])), '', 'n-income') + (line === 'income' ? more(TAXES.map(slider).join('') + '<p>An estimate, as if people and wages changed as last year.</p>') : '')
   DEPARTMENTS.forEach((name, d) => {
