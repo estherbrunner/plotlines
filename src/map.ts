@@ -2,7 +2,7 @@ import { Rng } from './rng.ts'
 import { plan, HALF, INCLINE, VERGE, type Place, type Street } from './streets.ts'
 import type { Ground } from './ground.ts'
 
-export const BLOCK = 90
+export const BLOCK = 99
 /** a land tile is this many times BLOCK wide */
 export const TILE = 6
 /** nobody builds on slopes above this */

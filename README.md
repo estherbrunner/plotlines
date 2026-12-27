@@ -74,7 +74,7 @@ Report in the top bar pauses the city, takes a picture of the map or the 3D view
 
 `land.html` makes the empty land a city will grow in, in 3D: hills or mountains, a main valley through the middle, rivers, lakes, woods and, if wanted, the sea at one edge. Players choose how hilly it is, the climate zone (nine of them, shifted warmer or colder, wetter or drier) and the coast; a slider runs through the months.
 
-The world is 12.8 km across on a grid of 12.5 m. The city may grow over the middle 5.94 km (yellow) and starts on the middle 1.62 km (white). Generation runs in a worker and takes about two seconds:
+The world is 12.8 km across on a grid of 12.5 m. The city may grow over the middle 6.53 km (yellow) and starts on the middle 1.78 km (white). Generation runs in a worker and takes about two seconds:
 
 1. Noise shapes a valley, hills or ridged mountains, and a ragged coast.
 2. Rivers cut down in proportion to the root of their catchment; small hollows fill with sediment; raindrops wash slopes down.
