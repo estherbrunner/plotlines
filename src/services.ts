@@ -5,10 +5,11 @@ import { Rng, unit } from './rng.ts'
 import { cellsOf } from './crime.ts'
 import { BUS_COST, BUS_RUNNING, CREW, DEPOT_ROOM, STOP_COST, type Plan } from './buses.ts'
 
+type Lots = [small: number, usual: number, large: number]
 export interface Kind {
-  id: 'police' | 'fire' | 'school' | 'hospital' | 'water' | 'power' | 'waste' | 'sewage' | 'secondary' | 'park' | 'vocational' | 'university'; names: [string, string, string]; plots: number
-  /** plots per class, where it is not one more or less than usual */
-  spread?: [number, number, number]
+  id: 'police' | 'fire' | 'school' | 'hospital' | 'water' | 'power' | 'waste' | 'sewage' | 'secondary' | 'park' | 'vocational' | 'university'; names: [string, string, string]
+  /** neighbouring plots each class takes, if it finds as many. The cheap plants need most room for their size: coal, landfill and ponds. Eight is about the most that lie side by side between streets. */
+  plots: Lots
   /** residents a full-size facility can serve, its price, staff and running costs (energy, material) per 1,000 residents */
   capacity: number; cost: number; staff: number; running: number
   /** how far it reaches at full quality; fades to nothing at twice that */
@@ -21,22 +22,22 @@ export interface Kind {
   share?: number; users?: string
 }
 export const KINDS: Kind[] = [
-  { id: 'police', names: ['Police post', 'Police station', 'Police headquarters'], plots: 1, capacity: 15000, cost: 14e6, staff: 3, running: 4000, reach: 4, by: 'minutes', effect: .03, radius: 400, weight: .08 },
-  { id: 'fire', names: ['Volunteer fire station', 'Fire station', 'Main fire station'], plots: 1, capacity: 15000, cost: 12e6, staff: 2, running: 3000, reach: 3, by: 'minutes', effect: -.05, radius: 200, weight: .06 },
-  { id: 'school', names: ['Small primary school', 'Primary school', 'Large primary school'], plots: 1, capacity: 300, cost: 7e6, staff: 105, running: 33000, reach: 900, by: 'metres', effect: .07, radius: 400, weight: .03, share: .06, users: 'pupils' },
-  { id: 'hospital', names: ['Clinic', 'Hospital', 'University hospital'], plots: 3, capacity: 40000, cost: 80e6, staff: 24, running: 20000, reach: 7, by: 'minutes', effect: .06, radius: 400, weight: .1 },
-  { id: 'water', names: ['Well and pump', 'Waterworks', 'Lake waterworks'], plots: 2, capacity: 40000, cost: 36e6, staff: 1.5, running: 6000, reach: 3000, by: 'metres', effect: -.05, radius: 250, weight: .25 },
-  { id: 'power', names: ['Coal plant', 'Gas plant', 'Solar and storage plant'], plots: 3, capacity: 50000, cost: 90e6, staff: 1.5, running: 14000, reach: 5000, by: 'metres', effect: -.35, radius: 700, weight: .25 },
-  { id: 'waste', names: ['Landfill', 'Waste incinerator', 'Recycling and heating plant'], plots: 2, capacity: 30000, cost: 24e6, staff: 2, running: 6000, reach: 4000, by: 'metres', effect: -.28, radius: 600, weight: .12 },
-  { id: 'sewage', names: ['Settling ponds', 'Sewage works', 'Biological sewage works'], plots: 2, capacity: 40000, cost: 32e6, staff: 1, running: 5000, reach: 4500, by: 'metres', effect: -.25, radius: 500, weight: .2 },
+  { id: 'police', names: ['Police post', 'Police station', 'Police headquarters'], plots: [1, 2, 4], capacity: 15000, cost: 14e6, staff: 3, running: 4000, reach: 4, by: 'minutes', effect: .03, radius: 400, weight: .08 },
+  { id: 'fire', names: ['Volunteer fire station', 'Fire station', 'Main fire station'], plots: [1, 2, 4], capacity: 15000, cost: 12e6, staff: 2, running: 3000, reach: 3, by: 'minutes', effect: -.05, radius: 200, weight: .06 },
+  { id: 'school', names: ['Small primary school', 'Primary school', 'Large primary school'], plots: [2, 5, 8], capacity: 300, cost: 7e6, staff: 105, running: 33000, reach: 900, by: 'metres', effect: .07, radius: 400, weight: .03, share: .06, users: 'pupils' },
+  { id: 'hospital', names: ['Clinic', 'Hospital', 'University hospital'], plots: [3, 8, 8], capacity: 40000, cost: 80e6, staff: 24, running: 20000, reach: 7, by: 'minutes', effect: .06, radius: 400, weight: .1 },
+  { id: 'water', names: ['Well and pump', 'Waterworks', 'Lake waterworks'], plots: [1, 4, 8], capacity: 40000, cost: 36e6, staff: 1.5, running: 6000, reach: 3000, by: 'metres', effect: -.05, radius: 250, weight: .25 },
+  { id: 'power', names: ['Coal plant', 'Gas plant', 'Solar and storage plant'], plots: [4, 8, 8], capacity: 50000, cost: 90e6, staff: 1.5, running: 14000, reach: 5000, by: 'metres', effect: -.35, radius: 700, weight: .25 },
+  { id: 'waste', names: ['Landfill', 'Waste incinerator', 'Recycling and heating plant'], plots: [6, 6, 8], capacity: 30000, cost: 24e6, staff: 2, running: 6000, reach: 4000, by: 'metres', effect: -.28, radius: 600, weight: .12 },
+  { id: 'sewage', names: ['Settling ponds', 'Sewage works', 'Biological sewage works'], plots: [6, 6, 8], capacity: 40000, cost: 32e6, staff: 1, running: 5000, reach: 4500, by: 'metres', effect: -.25, radius: 500, weight: .2 },
   // a longer way is no problem at this age, least of all by bus
-  { id: 'secondary', names: ['Small secondary school', 'Secondary school', 'Secondary school campus'], plots: 2, capacity: 600, cost: 17e6, staff: 120, running: 42000, reach: 1800, by: 'metres', effect: .06, radius: 400, weight: .03, share: .07, users: 'pupils' },
+  { id: 'secondary', names: ['Small secondary school', 'Secondary school', 'Secondary school campus'], plots: [4, 8, 8], capacity: 600, cost: 17e6, staff: 120, running: 42000, reach: 1800, by: 'metres', effect: .06, radius: 400, weight: .03, share: .07, users: 'pupils' },
   // pleasant or useful, not essential: nobody leaves for lack of one
-  { id: 'park', names: ['Pocket park', 'Neighbourhood park', 'City park'], plots: 3, spread: [1, 3, 6], capacity: 10000, cost: 5e6, staff: .8, running: 2500, reach: 450, by: 'metres', effect: .14, radius: 500, weight: .06 },
+  { id: 'park', names: ['Pocket park', 'Neighbourhood park', 'City park'], plots: [2, 6, 8], capacity: 10000, cost: 5e6, staff: .8, running: 2500, reach: 450, by: 'metres', effect: .14, radius: 500, weight: .06 },
   // trades are learned on the job; a school makes it quicker
-  { id: 'vocational', names: ['Vocational school', 'Higher vocational school', 'Technical college'], plots: 2, capacity: 400, cost: 14e6, staff: 75, running: 35000, reach: 12, by: 'minutes', effect: .05, radius: 400, weight: .05, share: .014, users: 'learners' },
+  { id: 'vocational', names: ['Vocational school', 'Higher vocational school', 'Technical college'], plots: [2, 4, 8], capacity: 400, cost: 14e6, staff: 75, running: 35000, reach: 12, by: 'minutes', effect: .05, radius: 400, weight: .05, share: .014, users: 'learners' },
   // without one there is no research in the city, and firms import what they need to know
-  { id: 'university', names: ['Small university', 'University', 'Large university'], plots: 3, capacity: 600, cost: 42e6, staff: 130, running: 70000, reach: 15, by: 'minutes', effect: .1, radius: 600, weight: .05, share: .012, users: 'students' },
+  { id: 'university', names: ['Small university', 'University', 'Large university'], plots: [4, 8, 8], capacity: 600, cost: 42e6, staff: 130, running: 70000, reach: 15, by: 'minutes', effect: .1, radius: 600, weight: .05, share: .012, users: 'students' },
 ]
 const K = KINDS.length
 export const SCHOOL = 2, HOSPITAL = 3, SECONDARY = 8, PARK = 9, ESSENTIAL = 9, VOCATIONAL = 10, UNIVERSITY = 11, LANDMARK = 12, STREET = 13, CROSSING = 14, BUS = 15, PRISON = 16
@@ -52,9 +53,9 @@ const useful = (k: number) => k === VOCATIONAL || k === UNIVERSITY || k === BUS 
 const FROM: Record<number, number> = { [VOCATIONAL]: 20000, [UNIVERSITY]: 12000 }
 const share = (k: number) => KINDS[k]?.share ?? 1
 /** a depot: its capacity is buses, not residents, and its staff and running costs depend on how many are out */
-const DEPOT = { names: ['Bus depot', 'Bus depot', 'Bus depot'], plots: 2, capacity: DEPOT_ROOM, cost: 9e6, staff: 0, running: 0, effect: -.08, radius: 200 }
+const DEPOT = { names: ['Bus depot', 'Bus depot', 'Bus depot'], plots: [4, 4, 4], capacity: DEPOT_ROOM, cost: 9e6, staff: 0, running: 0, effect: -.08, radius: 200 }
 /** Its capacity is cells, and it needs staff for those in them. Who lives next door does not like it. */
-const JAIL = { names: ['Small prison', 'Prison', 'Large prison'], plots: 2, capacity: 100, cost: 26e6, staff: 450, running: 900000, effect: -.14, radius: 400 }
+const JAIL = { names: ['Small prison', 'Prison', 'Large prison'], plots: [4, 8, 8], capacity: 100, cost: 26e6, staff: 450, running: 900000, effect: -.14, radius: 400 }
 const spec = (kind: number) => KINDS[kind] ?? (kind === PRISON ? JAIL : DEPOT)
 /** residents from which on a prison of its own is considered, and cells missing */
 const PRISON_PEOPLE = 15000, PRISON_LACK = 12
@@ -74,14 +75,14 @@ const luxury = (kind: number) => kind === PARK || kind === LANDMARK
 export interface Landmark { name: string; plots: number; cost: number; /** guest nights a month it draws while new and well kept */ draw: number; staff: number; running: number }
 /** Each can be built once. Every one already standing makes the next one dearer. */
 export const LANDMARKS: Landmark[] = [
-  { name: 'City museum', plots: 1, cost: 18e6, draw: 4800, staff: 14, running: 25000 },
-  { name: 'Botanical garden', plots: 4, cost: 24e6, draw: 6600, staff: 18, running: 30000 },
-  { name: 'Concert hall', plots: 2, cost: 45e6, draw: 9600, staff: 35, running: 60000 },
-  { name: 'Observation tower', plots: 1, cost: 55e6, draw: 13500, staff: 16, running: 45000 },
-  { name: 'Aquarium', plots: 2, cost: 70e6, draw: 15600, staff: 40, running: 110000 },
-  { name: 'Stadium', plots: 6, cost: 95e6, draw: 18000, staff: 45, running: 90000 },
-  { name: 'Opera house', plots: 3, cost: 130e6, draw: 24000, staff: 80, running: 160000 },
-  { name: 'Grand exhibition hall', plots: 6, cost: 160e6, draw: 30000, staff: 70, running: 180000 },
+  { name: 'City museum', plots: 3, cost: 18e6, draw: 4800, staff: 14, running: 25000 },
+  { name: 'Botanical garden', plots: 8, cost: 24e6, draw: 6600, staff: 18, running: 30000 },
+  { name: 'Concert hall', plots: 5, cost: 45e6, draw: 9600, staff: 35, running: 60000 },
+  { name: 'Observation tower', plots: 2, cost: 55e6, draw: 13500, staff: 16, running: 45000 },
+  { name: 'Aquarium', plots: 6, cost: 70e6, draw: 15600, staff: 40, running: 110000 },
+  { name: 'Stadium', plots: 8, cost: 95e6, draw: 18000, staff: 45, running: 90000 },
+  { name: 'Opera house', plots: 6, cost: 130e6, draw: 24000, staff: 80, running: 160000 },
+  { name: 'Grand exhibition hall', plots: 8, cost: 160e6, draw: 30000, staff: 70, running: 180000 },
 ]
 /** how much dearer a landmark gets with each one standing, a unit of capacity with every extension, a metre of street with every widening */
 const PRESTIGE_RISE = 1.22, EXTEND_RISE = 1.3, STREET_RISE = 1.7
@@ -107,12 +108,18 @@ const DITHER = 24
 const LIFE = [28, 38, 48], LANDMARK_LIFE = 40
 /** below this quality a home counts as not covered */
 export const COVERED = .3
-export interface Class { size: number; cost: number; plots: number; staff: number; running: number; harm: number }
+/** what having all the plots it wants is worth to a facility, as a share of what it costs to build */
+const SPACE = .25
+/** looks for a site with as many plots as wanted, and with half as many wherever there is none */
+const largest = <T>(plots: number, find: (plots: number) => T | null | undefined) => {
+  for (let n = plots; n > 0; n >>= 1) { const x = find(n); if (x) return x }
+}
+export interface Class { size: number; cost: number; staff: number; running: number; harm: number }
 /** Cheap to build but dirty and dear to run; the usual one; and the large one that costs more per head but runs cleaner and cheaper. Relative to the kind's figures. */
 export const CLASSES: Class[] = [
-  { size: .4, cost: .3, plots: -1, staff: 1.12, running: 1.35, harm: 1.6 },
-  { size: 1, cost: 1, plots: 0, staff: 1, running: 1, harm: 1 },
-  { size: 2, cost: 2.4, plots: 1, staff: .93, running: .8, harm: .3 },
+  { size: .4, cost: .3, staff: 1.12, running: 1.35, harm: 1.6 },
+  { size: 1, cost: 1, staff: 1, running: 1, harm: 1 },
+  { size: 2, cost: 2.4, staff: .93, running: .8, harm: .3 },
 ]
 const BUILD_MONTHS = 18, WORKS_MONTHS = 10, UPKEEP = .02 / 12
 
@@ -566,7 +573,7 @@ export class Services {
     if (s.of) return this.list.includes(s.of) && !s.of.closes && s.of.works <= sim.month && (s.what !== 'cleaner' || s.of.level < 2) ? this.site(s.of, s.what) : undefined
     if (s.what === 'replace') return this.larger(kind)
     if (s.what === 'bridge' || s.what === 'tunnel') return sim.traffic.built[s.links![0]] || this.spans.some(x => x.crossing === sim.map.crossing[s.links![0]]) ? undefined : { ...s, price: this.spanPrice(sim.map.crossing[s.links![0]]) }
-    if (s.mark >= 0) return this.list.some(f => f.mark === s.mark) ? undefined : this.landmarkSite(s.mark) ?? undefined
+    if (s.mark >= 0) return this.list.some(f => f.mark === s.mark) ? undefined : this.landmarkSite(s.mark)
     if (s.what === 'line') return this.lineSite(s.bus!)
     if (s.what === 'depot') return this.depotSite(s.bus!)
     if (kind === PRISON) return this.prisonSite(s.level)
@@ -629,7 +636,8 @@ export class Services {
   }
   landmarkPrice(i: number) { return LANDMARKS[i].cost * this.sim.publicPrice * PRESTIGE_RISE ** this.list.reduce((s, f) => s + (f.mark < 0 ? 0 : 1 + f.steps), 0) }
   /** central, near restaurants, and not on top of too many homes */
-  landmarkSite(i: number): Site | null {
+  landmarkSite(i: number) { return largest(LANDMARKS[i].plots, n => this.landmarkOn(i, n)) }
+  private landmarkOn(i: number, count: number): Site | null {
     const { sim } = this, { map: m } = sim, L = LANDMARKS[i], r = new Rng(sim.o.seed, i, sim.month, 91), cost = this.landmarkPrice(i)
     let best: Site | null = null, top = -1e18
     const town = this.town()
@@ -637,7 +645,7 @@ export class Services {
       const node = town[r.int(town.length)]
       if ( sim.centreDist[node] > .7 || this.list.some(f => f.mark >= 0 && Math.hypot(m.nx[f.node] - m.nx[node], m.ny[f.node] - m.ny[node]) < 300)) continue
       for (const p of this.nodePlots[node]) {
-        const plots = this.lot(p, L.plots)
+        const plots = this.lot(p, count)
         if (!plots) continue
         const land = plots.reduce((s, q) => s + sim.worth(q) * 1.1, 0), moved = plots.reduce((s, q) => s + sim.bUnits[q], 0)
         const score = cost * (.5 * sim.dine[node] - sim.centreDist[node]) - land - moved * 40000
@@ -700,7 +708,8 @@ export class Services {
     this.offer({ id: this.nextId++, kind: PRISON, topic: 'build', state: 1, month, far: Math.round(short), pop: Math.round(crime.wanted), cap: Math.round(this.cellsSoon()), sites, pick })
   }
   /** cheap land with few neighbours */
-  prisonSite(level: number): Site | undefined {
+  prisonSite(level: number) { return largest(JAIL.plots[level], n => this.prisonOn(level, n)) }
+  private prisonOn(level: number, count: number): Site | undefined {
     const { sim } = this, { map: m } = sim, c = CLASSES[level], r = new Rng(sim.o.seed, level, sim.month, 92), town = this.town(), cost = JAIL.cost * c.cost * sim.publicPrice, effect = effectOf(PRISON, level)
     let best: Site | undefined, top = -1e18
     for (let i = 0; i < 40 && town.length; i++) {
@@ -708,7 +717,7 @@ export class Services {
       let near = 0
       for (let n = 0; n < m.nodes; n++) if (this.residents[n] && Math.hypot(m.nx[n] - m.nx[node], m.ny[n] - m.ny[node]) < JAIL.radius) near += this.residents[n]
       for (const p of this.nodePlots[node]) {
-        const plots = this.lot(p, JAIL.plots + c.plots)
+        const plots = this.lot(p, count)
         if (!plots) continue
         const land = plots.reduce((s, q) => s + sim.worth(q) * 1.1, 0), price = cost + land + this.dig(plots), score = -price - plots.reduce((s, q) => s + sim.bUnits[q], 0) * 40000 + near * effect * 20000
         if (score > top) { top = score; best = { what: 'new', name: JAIL.names[level], mark: -1, level, plots, node, size: c.size, land, price, gain: 0, harm: 0, near, effect, monthly: cost * UPKEEP + (JAIL.staff * c.staff * sim.meanWageNow + JAIL.running * c.running * sim.level) * JAIL.capacity * c.size / 1000 } }
@@ -832,12 +841,15 @@ export class Services {
   /** a depot on cheap ground near one end of its first line */
   depotSite(b: Plan, keep?: number[]): Site | undefined {
     const { sim } = this, { map: m } = sim, ends = [b.stops[0], b.stops[b.stops.length - 1]]
-    let plots = keep, low = Infinity
-    if (!plots) for (const n of this.town()) {
-      const far = Math.min(...ends.map(e => Math.hypot(m.nx[e] - m.nx[n], m.ny[e] - m.ny[n])))
-      if (far > 700 || !sim.allows(n, 1)) continue
-      for (const p of this.nodePlots[n]) { const lot = this.lot(p, DEPOT.plots); if (!lot) continue; const x = lot.reduce((s, q) => s + sim.worth(q) * 1.1 + sim.bUnits[q] * 40000, 0) + this.dig(lot) + far * 2000; if (x < low) { low = x; plots = lot } }
-    }
+    const plots = keep ?? largest(DEPOT.plots[1], count => {
+      let best: number[] | undefined, low = Infinity
+      for (const n of this.town()) {
+        const far = Math.min(...ends.map(e => Math.hypot(m.nx[e] - m.nx[n], m.ny[e] - m.ny[n])))
+        if (far > 700 || !sim.allows(n, 1)) continue
+        for (const p of this.nodePlots[n]) { const lot = this.lot(p, count); if (!lot) continue; const x = lot.reduce((s, q) => s + sim.worth(q) * 1.1 + sim.bUnits[q] * 40000, 0) + this.dig(lot) + far * 2000; if (x < low) { low = x; best = lot } }
+      }
+      return best
+    })
     if (!plots) return
     const land = plots.reduce((s, q) => s + sim.worth(q) * 1.1, 0), line = this.lineSite(b)
     return { ...line, what: 'depot', name: `Bus depot and a line with ${b.stops.length} stops`, plots, node: m.pnode[plots[0]], land, price: DEPOT.cost * sim.publicPrice + land + this.dig(plots) + line.price, effect: DEPOT.effect, monthly: line.monthly + DEPOT.cost * sim.publicPrice * UPKEEP, near: 0 }
@@ -896,18 +908,20 @@ export class Services {
     }
     const out: Site[] = []
     for (const level of levels) {
-      const c = CLASSES[level], usual = this.room(k, c.size), count = e.spread?.[level] ?? Math.max(1, e.plots + c.plots), effect = effectOf(k, level)
+      const c = CLASSES[level], usual = this.room(k, c.size), effect = effectOf(k, level)
       // in money: one resident newly served is worth three times what a usual facility costs per head
       // more floors where many live near, as far as the zone allows
       const tall = (x: typeof spots[0]) => !teaches(k) || founding ? 1 : clamp(Math.ceil(x.want / usual - .3), 1, Math.min(STOREYS, 1 + (sim.maxFloors(x.node) >> 2)))
       const value = (x: typeof spots[0]) => (x.worth * Math.min(1, usual * tall(x) / Math.max(1, x.gain)) + x.stir * effect / e.weight) * e.cost / e.capacity * 3
       let best: Site | null = null, top = -1e18
-      for (const x of spots.filter(x => this.permitted(x.node, k, level)).sort((a, b) => value(b) - value(a)).slice(0, 16)) for (const p of this.nodePlots[x.node]) {
+      const good = spots.filter(x => this.permitted(x.node, k, level)).sort((a, b) => value(b) - value(a)).slice(0, 16)
+      // rather a little cramped in the right place than spacious in the wrong one
+      for (let count = e.plots[level]; count > 0; count >>= 1) for (const x of good) for (const p of this.nodePlots[x.node]) {
         const plots = this.lot(p, count)
         if (!plots) continue
         const high = tall(x), cap = usual * high, land = founding ? 0 : plots.reduce((s, q) => s + sim.worth(q) * 1.1, 0), price = land + e.cost * c.cost * high * (founding ? 1 : sim.publicPrice) + (founding ? 0 : this.dig(plots))
         // those who live or work there have to move
-        const moved = plots.reduce((s, q) => s + sim.bUnits[q], 0), score = value(x) - price - moved * 40000
+        const moved = plots.reduce((s, q) => s + sim.bUnits[q], 0), score = value(x) - price - moved * 40000 + SPACE * e.cost * c.cost * high * count / e.plots[level]
         if (score > top) { top = score; best = { what: 'new', name: e.names[level] + (high > 1 ? `, ${high === 2 ? 'twice' : 'three times'} as high` : ''), want: teaches(k) ? x.want : undefined, mark: -1, level, plots, node: x.node, size: c.size * high, land, price, gain: Math.round(Math.min(x.gain, cap)), harm: Math.max(0, -x.stir * effect / e.weight / Math.max(1, x.gain)), near: x.near, effect, monthly: e.cost * c.cost * high * sim.publicPrice * UPKEEP + (e.staff * c.staff * sim.meanWageNow + e.running * c.running * sim.level) * this.expect * Math.max(x.gain, cap * .4) / 1000 } }
       }
       if (best) out.push(best)
