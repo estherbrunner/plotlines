@@ -21,7 +21,11 @@ export class Air {
   /** from 0 to 1 per crossing: how much fumes bother residents; and how much more or less than in the average place in town they put off customers, guests and researchers */ stuffy: Float32Array; foul: Float32Array
   constructor(sim: Sim) {
     this.sim = sim; const N = sim.map.nodes; this.smog = new Float32Array(N); this.others = new Float32Array(N); this.stuffy = new Float32Array(N); this.foul = new Float32Array(N)
-    const { nx, ny, nodes } = sim.map
+    this.near = new Float32Array(0); this.nearby()
+  }
+  /** how much of the fumes at one crossing reaches the next */
+  nearby() {
+    const { sim } = this, { nx, ny, nodes } = sim.map
     this.near = new Float32Array(sim.nearNode.length)
     for (let n = 0; n < nodes; n++) for (let k = sim.nearStart[n]; k < sim.nearStart[n + 1]; k++) { const b = sim.nearNode[k]; this.near[k] = Math.exp(-Math.hypot(nx[n] - nx[b], ny[n] - ny[b]) / DRIFT) }
   }

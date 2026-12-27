@@ -2,7 +2,7 @@
 import { inCharge, BUILDING, DEPARTMENTS, FINANCE, INCOME, ITEMS, REPAID, REPAIRS, RENEWALS, RUNNING, STAFF, SUPPORT, CULTURE, EDUCATION, HEALTH, LEAST, PLANNING, SECURITY, SOCIAL, TRANSPORT, UTILITIES } from './accounts.ts'
 import { GOALS, KINDS, ESSENTIAL, PARK, LANDMARK, STREET, CROSSING, BUS, PRISON, VOCATIONAL, UNIVERSITY } from './services.ts'
 import type { Move } from './services.ts'
-import type { FromWorker, PlotInfo, PublicInfo, SiteInfo, ToWorker, View } from './worker.ts'
+import type { FromWorker, News, PlotInfo, PublicInfo, SiteInfo, ToWorker, View } from './worker.ts'
 import type { CityScene } from './city-scene.ts'
 import { CLIMATES } from './climate.ts'
 import { hash, unit } from './rng.ts'
@@ -80,7 +80,7 @@ $('rules').innerHTML = `<h3>Zones</h3>${sliders('zones')}<h3>Everywhere</h3>${sl
 const val = (id: string) => +$<HTMLInputElement>(`r-${id}`).value
 /** what the last budget gives each department a month, null: what it needs; undefined if that is so for all */
 let accepted: (number | null)[] | undefined
-const policy = (): Policy => ({ ...defaultPolicy(), ...Object.fromEntries(rules.map(r => [r.id, val(r.id) / (percent.has(r.id) ? 100 : 1)])), renew: $<HTMLInputElement>('r-renew').checked, hold: $<HTMLInputElement>('r-hold').checked, claim: $<HTMLInputElement>('r-claim').checked, early: $<HTMLInputElement>('r-early').checked, expand: $<HTMLInputElement>('r-expand').checked ? val('horizon') : 0, wait: ({ ask: 0, year: 12, self: 6 } as Record<string, number>)[$<HTMLSelectElement>('r-wait').value], ...accepted && asks() ? { amounts: accepted } : {} } as unknown as Policy)
+const policy = (): Policy => ({ ...defaultPolicy(), ...Object.fromEntries(rules.map(r => [r.id, val(r.id) / (percent.has(r.id) ? 100 : 1)])), renew: $<HTMLInputElement>('r-renew').checked, claim: $<HTMLInputElement>('r-claim').checked, early: $<HTMLInputElement>('r-early').checked, expand: $<HTMLInputElement>('r-expand').checked ? val('horizon') : 0, wait: ({ ask: 0, year: 12, self: 6 } as Record<string, number>)[$<HTMLSelectElement>('r-wait').value], ...accepted && asks() ? { amounts: accepted } : {} } as unknown as Policy)
 const world = (): World => ({ exportPrice: +$<HTMLInputElement>('w-export').value / 100, interest: +$<HTMLInputElement>('w-interest').value / 100 })
 const showRules = () => {
   for (const r of rules) $(`o-${r.id}`).textContent = r.show(val(r.id))
@@ -181,29 +181,43 @@ let dirty = true, scale = 1, ox = 0, oy = 0
 /** the land around the city, drawn once */
 let land: HTMLCanvasElement | undefined, water: HTMLCanvasElement | undefined
 const outline = () => {
-  map!.into = new Int32Array(map!.pnode.length).fill(-1); map!.grown = new Uint8Array(map!.pnode.length)
+  map!.into = new Int32Array(map!.pnode.length).fill(-1); map!.grown = new Uint8Array(map!.pnode.length); map!.fresh = { streets: new Set(), plots: new Set() }
   const { picture } = map!
   land = undefined
   if (picture) {
     const { side, pixels, wet } = picture, layer = (px: Uint8ClampedArray<ArrayBuffer>) => { const c = document.createElement('canvas'); c.width = c.height = side; c.getContext('2d')!.putImageData(new ImageData(px, side, side), 0, 0); return c }
     land = layer(pixels); water = layer(pixels.map((v, i) => i % 4 < 3 ? v : wet[i >> 2] * 255))
   }
-  const { poly } = map!
-  paths = Array.from({ length: poly.length / 8 }, (_, p) => border(p))
+  paths = Array.from({ length: map!.plots }, (_, p) => border(p))
   const { size, tiles } = map!, w = size / tiles
   tilePaths = []; tileMid = []
   for (let t = 0; t < tiles * tiles; t++) { const x = t % tiles * w, y = (t / tiles | 0) * w, q = new Path2D(); q.rect(x, y, w, w); tilePaths.push(q); tileMid.push([x + w / 2, y + w / 2]) }
-  streets = Array.from({ length: map!.pathAt.length - 1 }, (_, s) => {
-    const { path, pathAt } = map!, q = new Path2D()
-    for (let k = pathAt[s]; k < pathAt[s + 1]; k++) if (k > pathAt[s]) q.lineTo(path[k * 2], path[k * 2 + 1]); else q.moveTo(path[k * 2], path[k * 2 + 1])
-    return q
-  })
+  streets = Array.from({ length: map!.links / 2 }, (_, k) => middle(k))
   dirty = true
+}
+const middle = (s: number) => {
+  const { path, pathAt, pathTo } = map!, q = new Path2D()
+  for (let k = pathAt[s]; k < pathTo[s]; k++) if (k > pathAt[s]) q.lineTo(path[k * 2], path[k * 2 + 1]); else q.moveTo(path[k * 2], path[k * 2 + 1])
+  return q
 }
 const border = (p: number) => {
   const q = new Path2D(), o = p * 8, { poly } = map!
   q.moveTo(poly[o], poly[o + 1]); for (let k = 1; k < 4; k++) q.lineTo(poly[o + k * 2], poly[o + k * 2 + 1])
   q.closePath(); return q
+}
+/** new streets and plots, and changed ones */
+const extend = ({ links, plots, grid, streets: ways, lots, nodes }: News) => {
+  const m = map!
+  m.links = links; m.plots = plots; if (grid) m.grid = grid
+  for (const { n, x, y, z } of nodes) { m.nx[n] = x; m.ny[n] = y; m.nz[n] = z }
+  for (const { k, from, to, major, tile, len, at, line } of ways) {
+    const e = k * 2
+    m.from[e] = m.to[e + 1] = from; m.to[e] = m.from[e + 1] = to; m.major[e] = m.major[e + 1] = major; m.ltile[e] = m.ltile[e + 1] = tile; m.len[e] = m.len[e + 1] = len
+    m.path.set(line, at * 2); m.pathAt[k] = at; m.pathTo[k] = at + line.length / 2; streets[k] = middle(k); m.fresh!.streets.add(k)
+  }
+  for (const { p, quad, tile, node, link, woods } of lots) {
+    m.poly.set(quad, p * 8); m.ptile[p] = tile; m.pnode[p] = node; m.plink[p] = link; m.woods[p] = woods; m.grown![p]++; paths[p] = border(p); m.fresh!.plots.add(p)
+  }
 }
 /** takes over what the simulation sends, with the plots merged since the last time */
 const see = (v: View) => {
@@ -213,6 +227,7 @@ const see = (v: View) => {
     paths[plot] = border(plot); paths[gone] = new Path2D()
     if (picked === gone) picked = plot
   }
+  extend(v.news)
 }
 /** brown where fumes have killed the trees */
 const withered = document.createElement('canvas')
@@ -266,7 +281,7 @@ const painter = (dark: boolean, ground: string, empty: string, civic: string) =>
   const leafy = shades(empty, dark ? '#3b5a3a' : '#a9c795')
   const strong = shades(dark ? '#33313f' : '#f0ecf7', dark ? '#c9a2ff' : '#5b1fa8')
   const good = shades(ground, dark ? '#4cc9f0' : '#00708f'), bad = shades(ground, dark ? '#ff8a4c' : '#c2410c')
-  const plots = paths.length, kind = +$<HTMLSelectElement>('kind').value
+  const plots = view?.use.length ?? 0, kind = +$<HTMLSelectElement>('kind').value
   const service = (p: number) => { if (kind >= 0) return view!.cover[kind * plots + p]; let q = 1; for (let k = 0; k < ESSENTIAL; k++) q = Math.min(q, view!.cover[k * plots + p]); return q }
   const owned = new Set(city?.facilities.flatMap(f => f.ready ? f.plots : [])), green = new Set(city?.facilities.flatMap(f => f.kind === PARK ? f.plots : []))
   const step = (x: number) => Math.max(0, Math.min(23, x * 23 | 0))
@@ -349,7 +364,7 @@ const draw = () => {
     ctx.setLineDash([])
   }
   // the busiest streets last, so that they stay on top
-  if (view && layer === 'traffic') for (const e of Array.from({ length: major.length / 2 }, (_, k) => k * 2).filter(e => view!.built[e] === 1 && over[e] !== 2 && cars(e) >= 5).sort((a, b) => cars(a) - cars(b))) {
+  if (view && layer === 'traffic') for (const e of Array.from({ length: map!.links / 2 }, (_, k) => k * 2).filter(e => view!.built[e] === 1 && over[e] !== 2 && cars(e) >= 5).sort((a, b) => cars(a) - cars(b))) {
     ctx.strokeStyle = jam(e); ctx.lineWidth = Math.max(1.2 / scale, Math.min(34, 2 + Math.sqrt(cars(e)) * .7)); ctx.stroke(streets[e >> 1])
   }
   if (view && layer === 'traffic' && city?.lines.length) {

@@ -110,7 +110,7 @@ const DITHER = 24
 const LIFE = [28, 38, 48], LANDMARK_LIFE = 40
 /** below this quality a home counts as not covered */
 export const COVERED = .3
-/** a large site suits a building that would really take between so many times less and more; what the room around it is worth, as a share of what it costs to build; and what land nobody else may build on costs, against the land around it */
+/** a large site suits a building that would really take between so many times less and more; what the room around it is worth, as a share of what it costs to build; and what the city gets for a large plot, against the land around it */
 const FITS = [.55, 1.9], ROOMY = .6, SET_ASIDE = .25
 /** years a claim on land lasts if nothing comes of it */
 const CLAIM = 10
@@ -169,9 +169,7 @@ export class Services {
     this.sim = sim
     const N = sim.map.nodes
     this.cover = new Float32Array(K * N).fill(1); this.served = new Float32Array(K * N); this.ext = new Float32Array(N); this.residents = new Float64Array(N); this.users = KINDS.map(e => e.share ? new Float64Array(N) : this.residents); this.without = new Uint8Array(N)
-    this.nodePlots = Array.from({ length: N }, () => [])
-    for (let p = 0; p < sim.map.plots; p++) this.nodePlots[sim.map.pnode[p]].push(p)
-    this.wide = Array.from(sim.map.site.keys()).filter(p => sim.map.site[p])
+    this.nodePlots = sim.map.nodePlots
   }
 
   /** What residents take for granted, against the founding years: more teachers, beds and power per head as wages rise, and as they see the city hoard money. Slow to rise, slower to fall. */
@@ -527,7 +525,7 @@ export class Services {
       if (x.gone) {
         // it takes over the users of the old ones, and spares their costs and repairs
         const run = (l: number, n: number) => 12 * n / 1000 * this.expect * (e.staff * CLASSES[l].staff * sim.meanWageNow + e.running * CLASSES[l].running * sim.level), load = x.gone.reduce((s, f) => s + f.load, 0), more = Math.min(this.room(k, x.size) - load, later)
-        const land = x.gone.reduce((s, f) => s + f.plots.reduce((v, p) => v + this.ground(p), 0), 0)
+        const land = x.gone.reduce((s, f) => s + f.plots.reduce((v, p) => v + this.price(p), 0), 0)
         return more < 1 ? Infinity : ((x.price - land) * (sim.world.interest + .045) + run(x.level, load + more) - x.gone.reduce((s, f) => s + run(f.level, f.load) + this.value(f) * .045, 0)) / more * (1 + x.harm)
       }
       // a school is as large as those who live near it need, now and in some years
@@ -667,7 +665,7 @@ export class Services {
       if ( sim.centreDist[node] > .7 || !clear(node)) continue
       for (const p of this.nodePlots[node]) look(node, this.lot(p, count))
     }
-    for (const p of this.sites(L.wide)) if (sim.centreDist[m.pnode[p]] < 1.2 && clear(m.pnode[p])) look(m.pnode[p], [p], ROOMY)
+    if (L.wide) for (const node of this.roomy(r, 25, town)) if (sim.centreDist[node] < 1.2 && clear(node)) for (const p of this.sites(L.wide, node)) look(node, [p], ROOMY)
     if (best) for (let n = 0; n < m.nodes; n++) if (Math.hypot(m.nx[n] - m.nx[best.node], m.ny[n] - m.ny[best.node]) < 600) best.near += this.residents[n]
     return best
   }
@@ -682,19 +680,36 @@ export class Services {
     const away = (x: number, q: number) => off(q) * (sim.joins(x, q) ? .5 : 1)
     while (plots.length < count) {
       let best = -1, d = 220
-      for (const x of plots) for (const a of sim.parts.get(x) ?? [x]) for (let k = m.besideAt[a]; k < m.besideAt[a + 1]; k++) { const b = m.beside[k], q = sim.into[b] < 0 ? b : sim.into[b]; if (free(q) && !plots.includes(q) && away(x, q) < d) { d = away(x, q); best = q } }
+      for (const x of plots) for (const a of sim.parts.get(x) ?? [x]) for (const b of m.beside[a]) { const q = sim.into[b] < 0 ? b : sim.into[b]; if (free(q) && !plots.includes(q) && away(x, q) < d) { d = away(x, q); best = q } }
       if (best < 0) return null
       plots.push(best)
     }
     return plots
   }
 
-  /** all large sites */
-  wide: number[]
-  /** the large sites still free that suit a building which would really take so many hectares */
-  sites(wide: number) {
-    const { sim } = this, { map: m } = sim
-    return !wide ? [] : this.wide.filter(p => sim.ready[p] && sim.bCls[p] < 0 && !sim.bBusy[p] && !sim.bPub[p] && !sim.bHeld[p] && m.area[p] > wide * 1e4 * FITS[0] && m.area[p] < wide * 1e4 * FITS[1])
+  /** large plots laid out while ministers look around, for as long as one of them wants to build there */
+  trial = new Set<number>()
+  /** Large plots at a junction for a building that would really take so many hectares, laid out where there is room: on open land, or on plots nobody has built on. */
+  sites(wide: number, node: number): number[] {
+    const { sim } = this, { map: m, traffic: t } = sim, out: number[] = []
+    if (!wide) return out
+    for (const p of this.nodePlots[node]) if (this.trial.has(p) && !sim.bHeld[p] && m.area[p] > wide * 1e4 * FITS[0] && m.area[p] < wide * 1e4 * FITS[1]) out.push(p)
+    if (out.length) return out
+    for (let j = m.inStart[node]; j < m.inStart[node + 1]; j++) { const e = m.inLink[j] & ~1; if (t.built[e]) for (const l of m.sites(e, wide * 1e4, sim.fixed, k => sim.open[k])) { const p = sim.outline(l); m.pnode[p] === node || this.move(p, node); this.trial.add(p); out.push(p) } }
+    return out
+  }
+  /** a large plot faces a street between two junctions: it belongs to the one it was looked for at */
+  private move(p: number, node: number) { const { pnode } = this.sim.map, list = this.nodePlots[pnode[p]]; list.splice(list.indexOf(p), 1); pnode[p] = node; this.nodePlots[node].push(p) }
+  /** some junctions beside open land */
+  roomy(r: Rng, most: number, town: number[]) {
+    const { sim } = this, own = (k: number) => sim.open[k], out: number[] = []
+    for (let c = 0; c < most * 5 && out.length < most && town.length; c++) { const n = town[r.int(town.length)]; if (!out.includes(n) && sim.map.open(n, own)) out.push(n) }
+    return out
+  }
+  /** large plots nobody wants after all */
+  tidy() {
+    const { sim } = this, used = new Set([...this.goals.map(g => g.site), ...this.proposals.flatMap(p => p.sites), ...this.claims.map(c => c.site)].flatMap(s => settles(s) ? s.plots : []))
+    for (const p of this.trial) if (sim.bPub[p] || sim.bBusy[p]) continue; else if (!used.has(p) && !this.bought.has(p)) { this.trial.delete(p); sim.giveUp(p) }
   }
 
   // ---------- land for later ----------
@@ -721,10 +736,10 @@ export class Services {
     this.claims = policy.claim ? this.claims.filter(c => c.until > month && this.today(c.kind, c.site)) : []
     const needed = new Set([...plan, ...this.claims.map(c => c.site)].flatMap(s => settles(s) ? s.plots : []))
     bHeld.fill(0)
-    if (policy.claim) for (const p of needed) if (!sim.bPub[p] && !sim.bBusy[p]) bHeld[p] = 1
+    if (policy.claim) for (const p of needed) if (!sim.bPub[p] && !sim.bBusy[p]) { bHeld[p] = 1; for (const q of sim.map.under.get(p) ?? []) if (sim.map.area[q]) bHeld[q] = 1 }
     for (const p of this.bought) if (needed.has(p)) bHeld[p] = 2; else {
       this.bought.delete(p)
-      const v = this.ground(p)
+      const v = this.price(p)
       sim.bLand[p] = v; sim.cityCash += v; sim.fromOutside(v); sim.accounts.add(PLANNING, INCOME, v)
       this.log.push({ month, text: 'Land the city no longer needs is sold' })
     }
@@ -789,13 +804,13 @@ export class Services {
   /** cheap land with few neighbours */
   prisonSite(level: number) { return largest(JAIL.plots[level], n => this.prisonOn(level, n)) }
   private prisonOn(level: number, count: number): Site | undefined {
-    const { sim } = this, { map: m } = sim, c = CLASSES[level], r = new Rng(sim.o.seed, level, sim.month, 92), town = this.town(), cost = JAIL.cost * c.cost * sim.publicPrice, effect = effectOf(PRISON, level), wide = this.sites(JAIL.wide[level])
+    const { sim } = this, { map: m } = sim, c = CLASSES[level], r = new Rng(sim.o.seed, level, sim.month, 92), town = this.town(), cost = JAIL.cost * c.cost * sim.publicPrice, effect = effectOf(PRISON, level), wide = JAIL.wide[level] ? this.roomy(r, 25, town) : []
     let best: Site | undefined, top = -1e18
     for (let i = 0; i < 40 + wide.length && town.length; i++) {
-      const node = i < 40 ? town[r.int(town.length)] : m.pnode[wide[i - 40]]
+      const node = i < 40 ? town[r.int(town.length)] : wide[i - 40]
       let near = 0
       for (let n = 0; n < m.nodes; n++) if (this.residents[n] && Math.hypot(m.nx[n] - m.nx[node], m.ny[n] - m.ny[node]) < JAIL.radius) near += this.residents[n]
-      for (const plots of i < 40 ? this.nodePlots[node].map(p => this.lot(p, count)) : [[wide[i - 40]]]) {
+      for (const plots of i < 40 ? this.nodePlots[node].map(p => this.lot(p, count)) : this.sites(JAIL.wide[level], node).map(p => [p])) {
         if (!plots) continue
         const land = plots.reduce((s, q) => s + sim.worth(q) * 1.1, 0), price = cost + land + this.dig(plots), score = -price - plots.reduce((s, q) => s + sim.bUnits[q], 0) * 40000 + near * effect * 20000 + (i < 40 ? 0 : cost * ROOMY)
         if (score > top) { top = score; best = { what: 'new', name: JAIL.names[level], mark: -1, level, plots, node, size: c.size, land, price, gain: 0, harm: 0, near, effect, monthly: cost * UPKEEP + (JAIL.staff * c.staff * sim.meanWageNow + JAIL.running * c.running * sim.level) * JAIL.capacity * c.size / 1000 } }
@@ -968,10 +983,10 @@ export class Services {
     }
     const spots: { node: number; gain: number; /** users it should have room for, for a school */ want: number; /** the same as gain, with those who get least counting most */ worth: number; stir: number; near: number }[] = []
     const cleanest = Math.max(...levels), town = this.town().filter(n => this.permitted(n, k, cleanest))
-    // some places at random, and all large sites that suit it
-    const wide = levels.flatMap(l => this.sites(e.wide[l])).filter(p => this.permitted(m.pnode[p], k, cleanest))
+    // some places at random, and more where there is open land
+    const wide = levels.some(l => e.wide[l]) ? this.roomy(r, 40, town) : []
     for (let c = 0; c < 70 + wide.length && town.length; c++) {
-      const node = c < 70 ? town[r.int(town.length)] : m.pnode[wide[c - 70]]
+      const node = c < 70 ? town[r.int(town.length)] : wide[c - 70]
       if (spots.some(x => x.node === node)) continue
       let gain = 0, urge = 0, close = 0, stir = 0, around = 0, pool = 0
       for (const n of need) {
@@ -1004,7 +1019,7 @@ export class Services {
       const good = spots.filter(x => this.permitted(x.node, k, level)).sort((a, b) => value(b) - value(a))
       // rather a little cramped in the right place than spacious in the wrong one
       for (let count = e.plots[level]; count > 0; count >>= 1) for (const x of good.slice(0, 16)) for (const p of this.nodePlots[x.node]) look(x, this.lot(p, count), SPACE * count / e.plots[level])
-      for (const p of this.sites(e.wide[level])) { const x = good.find(x => x.node === m.pnode[p]); if (x) look(x, [p], ROOMY) }
+      if (e.wide[level]) for (const x of [...good.slice(0, 16), ...good.filter((x, i) => i > 15 && wide.includes(x.node)).slice(0, 12)]) for (const p of this.sites(e.wide[level], x.node)) look(x, [p], ROOMY)
       if (best) out.push(best)
     }
     return out
@@ -1124,19 +1139,21 @@ export class Services {
   close(f: Facility) {
     const { sim } = this
     if (f.firm >= 0) sim.closeFirm(f.firm)
-    for (const p of f.plots) { const v = this.ground(p); sim.bPub[p] = 0; sim.bBusy[p] = 0; sim.bLand[p] = v; sim.cityCash += v; sim.fromOutside(v); sim.accounts.add(inCharge(f.kind), INCOME, v) }
+    for (const p of f.plots) { const v = this.price(p); sim.bPub[p] = 0; sim.bBusy[p] = 0; sim.bLand[p] = v; sim.cityCash += v; sim.fromOutside(v); sim.accounts.add(inCharge(f.kind), INCOME, v) }
     this.list = this.list.filter(x => x !== f)
     this.proposals = this.proposals.filter(p => !p.sites.some(s => s.of === f || s.gone?.includes(f)))
     this.log.push({ month: sim.month, text: `${this.nameOf(f)} closed, its land sold` })
   }
-  /** what a plot of the city's would fetch: the usual price around it */
+  /** what a m² of a plot of the city's would fetch: the usual price around it */
   ground(p: number) {
     const { sim } = this, { map: m } = sim, n = m.pnode[p], near = [n]
     for (let j = m.inStart[n]; j < m.inStart[n + 1]; j++) near.push(m.from[m.inLink[j]])
     let v = 0, a = 0
     for (const k of near) for (const q of this.nodePlots[k]) if (sim.ready[q] && !sim.bPub[q] && !m.site[q] && !this.bought.has(q)) { v += sim.bLand[q]; a += m.area[q] }
-    return a ? v / a * m.area[p] * (m.site[p] && sim.policy.hold ? SET_ASIDE : 1) : 0
+    return a ? v / a : 0
   }
+  /** the same for all of it; a large plot becomes open land again */
+  price(p: number) { return this.ground(p) * this.sim.map.area[p] * (this.sim.map.site[p] ? SET_ASIDE : 1) }
   /** makes one large plot of those side by side along a street; returns what is left of them */
   unite(plots: number[]) {
     const { sim } = this, left = [...plots]
@@ -1176,7 +1193,7 @@ export class Services {
       if (worse > pop * .01) continue
       const run = (l: number) => (e.staff * CLASSES[l].staff * sim.meanWageNow + e.running * CLASSES[l].running * sim.level) * this.expect / 1000
       const harm = (f: { node: number; level: number }) => { let x = 0; for (let n = 0; n < N; n++) { const d = Math.hypot(sim.map.nx[n] - sim.map.nx[f.node], sim.map.ny[n] - sim.map.ny[f.node]); if (d < e.radius) x += this.residents[n] * share(k) * (1 - d / e.radius) } return x * effectOf(k, f.level) / e.weight * e.cost / e.capacity * 3 }
-      const saved = gone.reduce((x, f) => x + f.load * run(f.level) * 180 + this.value(f) * (.65 * Math.min(1, worn(f)) + UPKEEP * 180) + f.plots.reduce((v, p) => v + this.ground(p), 0) - harm(f), 0)
+      const saved = gone.reduce((x, f) => x + f.load * run(f.level) * 180 + this.value(f) * (.65 * Math.min(1, worn(f)) + UPKEEP * 180) + f.plots.reduce((v, p) => v + this.price(p), 0) - harm(f), 0)
       const spent = s.price + load * run(level) * 180 + s.price * UPKEEP * 180 - harm(s), gain = saved - spent
       if (gain > most) { most = gain; best = { ...s, what: 'replace', gone, name: `${s.name} instead of ${gone.length} smaller ones` } }
     }
@@ -1211,7 +1228,7 @@ export class Services {
   }
   /** without an answer the executive decides by itself, within the budget: what it recommends, or else something cheaper */
   decide() {
-    this.shed(); this.mark(); this.secure(); this.reach(); this.mark()
+    this.shed(); this.mark(); this.secure(); this.reach(); this.mark(); this.tidy()
     const { sim } = this, { policy: P } = sim
     if (P.renew) for (const p of this.proposals.filter(x => x.topic === 'renew')) if (p.sites[p.pick].price < sim.cityCash - sim.cityIncome + this.fundFor(p, p.sites[p.pick])) this.answer(p.id, p.pick)
     if (!P.wait) this.rush()

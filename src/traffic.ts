@@ -31,15 +31,14 @@ export class Traffic {
 
   constructor(m: CityMap, open: Uint8Array) {
     this.m = m; this.open = open
-    const { nodes: N, links: L } = m
+    const { nodes: N } = m, L = m.len.length
     this.time = new Float32Array(N * N); this.next = new Int32Array(N * N).fill(-1)
     this.T = new Float32Array(L); this.free = new Float32Array(L); this.headway = new Float32Array(L)
     this.sum = new Float64Array(L); this.cnt = new Float64Array(L); this.last = new Float64Array(L); this.flow = new Float32Array(L)
     this.lanes = new Uint8Array(L); this.built = m.trunk.slice()
-    this.climb = Float32Array.from(m.len, (l, e) => 1 + 6 * Math.min(.4, Math.abs(m.nz[m.from[e]] - m.nz[m.to[e]]) / l))
+    this.climb = new Float32Array(L)
     this.hk = new Float64Array(L + 4); this.hv = new Int32Array(L + 4); this.dist = new Float64Array(N)
-    this.setQuality(1)
-    this.T.set(this.free)
+    this.grow()
     for (let d = 0; d < N; d++) this.route(d)
   }
 
@@ -62,8 +61,40 @@ export class Traffic {
     for (const d of fresh) this.route(d)
   }
 
+  private quality = 1; private known = 0
+  /** takes in streets that are new on the map */
+  grow() {
+    const { m } = this
+    for (let e = this.known; e < m.links; e++) this.climb[e] = 1 + 6 * Math.min(.4, Math.abs(m.nz[m.from[e]] - m.nz[m.to[e]]) / m.len[e])
+    const old = this.known; this.known = m.links
+    this.setQuality(this.quality)
+    for (let e = old; e < m.links; e++) this.T[e] = this.free[e]
+  }
+  /** Another street now meets street e between its ends, at junction n: `tail` is the part beyond. Whoever drove along e drives along both. */
+  split(e: number, tail: number, n: number) {
+    const { m, T, next, time, open, built, lanes, flow, free } = this, a = m.from[e], b = m.to[tail], N = m.nodes
+    for (const d of [0, 1]) {
+      const p = e ^ d, q = tail ^ d, slow = T[p] / Math.max(.1, free[p])
+      this.climb[p] = this.climb[q]; lanes[q] = lanes[p]; flow[q] = flow[p]; built[q] = built[p]; this.cnt[q] = this.sum[q] = this.last[q] = 0
+      T[p] = T[q] = slow
+    }
+    this.setQuality(this.quality)
+    for (const p of [e, e ^ 1, tail, tail ^ 1]) T[p] *= free[p]
+    if (!built[e]) return
+    open[n] = 1
+    for (let d = 0; d < N; d++) if (open[d]) {
+      const o = d * N
+      if (next[o + b] === (e ^ 1)) next[o + b] = tail ^ 1
+      const back = time[o + a] + T[e ^ 1], on = time[o + b] + T[tail]
+      // never the way it would have to come from
+      if (next[o + b] === (tail ^ 1) || next[o + a] !== e && back <= on) { next[o + n] = e ^ 1; time[o + n] = back } else { next[o + n] = tail; time[o + n] = on }
+    }
+    this.route(n)
+  }
+
   setQuality(q: number) {
     const { m } = this
+    this.quality = q
     for (let e = 0; e < m.links; e++) {
       this.free[e] = this.climb[e] * m.len[e] / (m.major[e] ? 11 : 6.5) / Math.min(1.1, .5 + .5 * q) / (1 + .12 * this.lanes[e]) + 4
       // each car stands for a few vans, buses and lorries as well

@@ -13,13 +13,34 @@ export interface View { use: Int8Array; floors: Uint8Array; /** share of each pl
   /** per street and direction: how much longer drivers need than on an empty street, 1 = no delay */ slow: Float32Array
   /** 0 centre, 1 inner ring, 2 outskirts, per plot */ zone: Uint8Array
   /** land kept for the public: 1 a large site nobody else may have, 2 claimed for a minister's project, 3 bought already */ held: Uint8Array
-  /** plots merged since the last view, in order */ mergers: Merger[]
+  /** plots merged since the last view, in order */ mergers: Merger[]; /** then the streets, plots and junctions that are new or changed */ news: News
   /** why a tile next to the city is not for sale: 1 no street can get there, 2 nothing can be built there, 3 Planning is still preparing the purchase */ barred: Uint8Array
   /** service quality per kind at [kind * plots + plot], and the effect of streets and neighbours on well-being */
   cover: Float32Array; around: Float32Array; /** how often each street was widened */ lanes: Uint8Array
   /** per street: 0 not there, 1 open, 2 being built */ built: Uint8Array; /** plots with a street in front of them */ ready: Uint8Array
   /** how much residents care, on average, at [taste * plots + plot]; -1: nobody lives there */ taste: Float32Array
   /** fumes, and share of the natural trees on free land still standing, per crossing; trees per plot */ smog: Float32Array; /** thefts around each crossing, 1: as many as people are used to */ crime: Float32Array; alive: Float32Array; woods: Float32Array }
+/** What was added to the map: how many links and plots there are now; streets with their middle lines, stored from point `at` on; plots with their corners, all 0 if there is none any more */
+export interface News {
+  links: number; plots: number; grid?: Int32Array
+  streets: { k: number; from: number; to: number; major: number; tile: number; len: number; at: number; line: Float32Array }[]
+  lots: { p: number; quad: Float32Array; tile: number; node: number; link: number; woods: number }[]
+  nodes: { n: number; x: number; y: number; z: number }[]
+}
+/** what is new on the map since this was asked last */
+const fresh = (s: Sim): News => {
+  const { map: m } = s, { streets, plots, nodes } = m.changes, old = told
+  told = m.placed
+  m.changes = { plots: new Set(), streets: new Set(), nodes: 0 }
+  return {
+    links: m.links, plots: m.plots, grid: nodes ? m.grid.slice() : undefined,
+    streets: Array.from(streets, k => ({ k, from: m.from[k * 2], to: m.to[k * 2], major: m.major[k * 2], tile: m.ltile[k * 2], len: m.len[k * 2], at: m.pathAt[k], line: m.path.slice(m.pathAt[k] * 2, m.pathTo[k] * 2) })),
+    lots: Array.from(plots).filter(p => m.into[p] < 0).map(p => ({ p, quad: m.poly.slice(p * 8, p * 8 + 8), tile: m.ptile[p], node: m.pnode[p], link: m.plink[p], woods: m.woods[p] })),
+    nodes: nodes ? Array.from({ length: nodes - old }, (_, k) => { const n = old + k; return { n, x: m.nx[n], y: m.ny[n], z: m.nz[n] } }) : [],
+  }
+}
+/** junctions the page knows */
+let told = 0
 export interface PublicInfo {
   /** share of the wanted staff the budget pays for */
   /** per department: the part of the staff it asks for that the budget pays */ funded: Float64Array; /** per department: what all it asks for costs a month, and for streets as good as usual */ needs: { staff: number; running: number; repairs: number; streets: number }[]
@@ -42,7 +63,7 @@ export type ToWorker =
   | { type: 'new'; options: Options; /** left out: flat land */ land?: Setup; /** send a picture of the land */ picture?: boolean } | { type: 'step'; months: number; view: boolean }
   | { type: 'rules'; policy: Policy; world: World } | { type: 'plot'; plot: number } | { type: 'buy'; tile: number } | { type: 'answer'; id: number; choice: number | 'later'; /** not now, but save up for it; with id -1: stop saving */ save?: boolean } | { /** changes the order of what the city saves up for */ type: 'goal'; id: number; move: Move } | { /** gives up land kept for later */ type: 'release'; id: number } | { type: 'bench'; people: number; side: number; months: number }
 export type FromWorker =
-  | { type: 'map'; nx: Float32Array; ny: Float32Array; from: Int32Array; to: Int32Array; major: Uint8Array; poly: Float32Array; size: number; side: number; tiles: number; ptile: Int32Array; pnode: Int32Array; plink: Int32Array; plotAt: Int32Array; ltile: Int32Array; nz: Float32Array; len: Float32Array; path: Float32Array; pathAt: Int32Array; grid: Int32Array; roads: number[][]; centre: number; /** per street: 0 on the ground, 1 a bridge, 2 a tunnel */ over: Uint8Array; /** share of each plot under trees at the start */ woods: Float32Array; picture?: Picture; /** kept by the page: which plot each merged one belongs to, or -1, and how often a plot has grown */ into?: Int32Array; grown?: Uint8Array }
+  | { type: 'map'; nx: Float32Array; ny: Float32Array; from: Int32Array; to: Int32Array; major: Uint8Array; poly: Float32Array; size: number; side: number; tiles: number; ptile: Int32Array; pnode: Int32Array; plink: Int32Array; /** in use so far; the tables have room for more */ links: number; plots: number; ltile: Int32Array; nz: Float32Array; len: Float32Array; path: Float32Array; pathAt: Int32Array; pathTo: Int32Array; grid: Int32Array; roads: number[][]; centre: number; /** per street: 0 on the ground, 1 a bridge, 2 a tunnel */ over: Uint8Array; /** share of each plot under trees at the start */ woods: Float32Array; picture?: Picture; /** kept by the page: which plot each merged one belongs to, or -1, and how often a plot has grown */ into?: Int32Array; grown?: Uint8Array; /** and what the 3D view has not taken in yet */ fresh?: { streets: Set<number>; plots: Set<number> } }
   | { type: 'progress'; text: string } | { type: 'journal'; month: number; fingerprint: string; options: Options; land?: Setup; deeds: Deeds }
   | { type: 'state'; stats: Stats[]; ms: number; view?: View; city?: PublicInfo } | { type: 'plot'; plot: number; lines: PlotInfo | null } | { type: 'bought'; tile: number; ok: boolean; purse: Purse; view: View } | { type: 'answered'; ok: boolean; purse: Purse; view: View; city: PublicInfo }
   | { type: 'bench'; done: number; total: number; ms: number; pop: number; decisions: number } | { type: 'error'; text: string }
@@ -81,7 +102,7 @@ const money = (x: number) => Math.round(x).toLocaleString('en-GB')
 const use = ['small flats', 'two-room flats', 'family flats', 'large homes', 'small premises', 'medium premises', 'large premises', 'halls', 'large halls']
 
 const view = (s: Sim): View => {
-  const n = s.map.plots, edge = s.frontier(), v: View = { use: s.bCls.slice(), floors: s.bFloors.slice(), foot: s.bCover.slice(), rent: new Float32Array(n), land: new Float32Array(n), empty: new Float32Array(n), busy: s.bBusy.slice(), held: Uint8Array.from(s.bHeld, (x, p) => !s.ready[p] ? 0 : x ? x + 1 : +s.kept(p)), flow: s.traffic.flow.slice(), open: s.open.slice(), price: new Float64Array(0), years: new Float64Array(0), slow: s.traffic.T.map((t, e) => t / s.traffic.free[e]), zone: Uint8Array.from(s.map.pnode, k => s.zone(k)), mergers: s.mergers.splice(0), barred: Uint8Array.from(edge.near, (x, t) => x < 0 ? 0 : !edge.area[t] ? 2 : !edge.linked[t] ? 1 : s.landIn ? 3 : 0), cover: new Float32Array(n * KINDS.length), around: new Float32Array(n), lanes: s.traffic.lanes.slice(), built: s.traffic.built.slice(), ready: s.ready.slice(), taste: new Float32Array(n * TASTES.length).fill(-1), smog: s.air.smog.slice(), crime: s.crime.rate.slice(), alive: new Float32Array(s.map.nodes), woods: s.woods.slice() }
+  const n = s.map.plots, L = s.map.links, edge = s.frontier(), v: View = { use: s.bCls.slice(0, n), floors: s.bFloors.slice(0, n), foot: s.bCover.slice(0, n), rent: new Float32Array(n), land: new Float32Array(n), empty: new Float32Array(n), busy: s.bBusy.slice(0, n), held: Uint8Array.from(s.bHeld.subarray(0, n), (x, p) => !s.ready[p] ? 0 : x ? x + 1 : +s.kept(p)), flow: s.traffic.flow.slice(0, L), open: s.open.slice(), price: new Float64Array(0), years: new Float64Array(0), slow: s.traffic.T.slice(0, L).map((t, e) => t / s.traffic.free[e]), zone: Uint8Array.from(s.map.pnode.subarray(0, n), k => s.zone(k)), mergers: s.mergers.splice(0), news: fresh(s), barred: Uint8Array.from(edge.near, (x, t) => x < 0 ? 0 : !edge.area[t] ? 2 : !edge.linked[t] ? 1 : s.landIn ? 3 : 0), cover: new Float32Array(n * KINDS.length), around: new Float32Array(n), lanes: s.traffic.lanes.slice(0, L), built: s.traffic.built.slice(0, L), ready: s.ready.slice(0, n), taste: new Float32Array(n * TASTES.length).fill(-1), smog: s.air.smog.slice(), crime: s.crime.rate.slice(), alive: new Float32Array(s.map.nodes), woods: s.woods.slice(0, n) }
   for (const w of s.services.spans) for (const e of s.map.crossings[w.crossing].links) v.built[e] = v.built[e ^ 1] = 2
   const once = new Float32Array(s.map.nodes)
   // trees felled for buildings do not count as withered
@@ -194,8 +215,9 @@ self.onmessage = ({ data }: MessageEvent<ToWorker>) => {
       deeds = []; setup = data.land
       const land = data.land && makeLand(data.land, text => send({ type: 'progress', text })), width = data.options.side * BLOCK
       sim = new Sim(data.options, land && groundOf(land, width))
-      const { nx, ny, from, to, major, poly, size, side, tiles, ptile, pnode, plink, plotAt, ltile, nz, len, path, pathAt, grid, roads, centre, crossing, crossings, woods } = sim.map, view = land && data.picture ? picture(land, width) : undefined
-      send({ type: 'map', nx, ny, from, to, major, poly, size, side, tiles, ptile, pnode, plink, plotAt, ltile, nz, len, path, pathAt, grid, roads, centre, over: Uint8Array.from(crossing, c => c < 0 ? 0 : crossings[c].tunnel ? 2 : 1), woods, picture: view }, view ? [view.pixels.buffer] : [])
+      const { nx, ny, from, to, major, poly, size, side, tiles, ptile, pnode, plink, links, plots, ltile, nz, len, path, pathAt, pathTo, grid, roads, centre, crossing, crossings, woods } = sim.map, view = land && data.picture ? picture(land, width) : undefined
+      sim.map.changes = { plots: new Set(), streets: new Set(), nodes: 0 }; told = sim.map.placed
+      send({ type: 'map', nx, ny, from, to, major, poly, size, side, tiles, ptile, pnode, plink, links, plots, ltile, nz, len, path, pathAt, pathTo, grid, roads, centre, over: Uint8Array.from(crossing, c => c < 0 ? 0 : crossings[c].tunnel ? 2 : 1), woods, picture: view }, view ? [view.pixels.buffer] : [])
     } else if (data.type === 'bench') {
       const s = new Sim({ ...defaultOptions(), people: data.people, side: data.side })
       // the first year is untypical: everyone looks for a home at once
@@ -212,7 +234,7 @@ self.onmessage = ({ data }: MessageEvent<ToWorker>) => {
       for (let i = 0; i < data.months; i++) sim.step()
       const ms = (performance.now() - t) / data.months, stats = sim.history.slice(-data.months)
       sim.history.length = 0
-      if (data.view) { const v = view(sim); send({ type: 'state', stats, ms, view: v, city: city(sim) }, Object.values(v).flatMap(a => Array.isArray(a) ? [] : [a.buffer as ArrayBuffer])) } else send({ type: 'state', stats, ms })
+      if (data.view) { const v = view(sim); send({ type: 'state', stats, ms, view: v, city: city(sim) }, Object.values(v).flatMap(a => ArrayBuffer.isView(a) ? [a.buffer as ArrayBuffer] : [])) } else send({ type: 'state', stats, ms })
     } else if (data.type === 'journal') send({ type: 'journal', month: sim.month, fingerprint: sim.fingerprint(), options: sim.o, land: setup, deeds })
     else if (data.type === 'rules') { sim.policy = data.policy; sim.world = data.world }
     else if (data.type === 'buy') { const ok = sim.buyTile(data.tile); send({ type: 'bought', tile: data.tile, ok, purse: purse(sim), view: view(sim) }) }
