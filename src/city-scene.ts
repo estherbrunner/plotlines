@@ -90,47 +90,65 @@ export class CityScene {
     p.group.clear(); p.blocks = undefined
   }
 
-  /** trees between plots, by cells of 40 m; how often each plot had grown when we last looked */
-  loose = new Map<string, number[]>(); grew = new Uint8Array(0)
-  /** trees that stood between two plots now stand on the merged one */
+  /** trees by cells of 40 m, and those that stood on each plot; how often each plot had grown when we last looked */
+  loose = new Map<string, number[]>(); planted = new Map<number, number[]>(); grew = new Uint8Array(0)
+  /** which tile shows each street and each plot, or -1 */
+  wayTile = new Int32Array(0); lotTile = new Int32Array(0)
+  /** new streets and plots, and those that have grown: they belong to a tile, and trees stand on them */
   takeIn(m: Mapping) {
     if (!m.grown || !this.data) return
     const { data } = this.data.trees, s = this.shift
-    m.grown.forEach((g, p) => {
-      if (g === this.grew[p]) return
-      this.grew[p] = g
+    const sort = (list: Int32Array, key: 'plots' | 'links', k: number, tile: number, id = k) => { if (list[k] === tile) return; if (list[k] >= 0) { const l = this.parts[list[k]][key]; l.splice(l.indexOf(id), 1) } if (tile >= 0) this.parts[tile][key].push(id); list[k] = tile }
+    for (const k of m.fresh?.streets ?? []) {
+      sort(this.wayTile, 'links', k, m.ltile[k * 2], k * 2)
+      // where a street was cut in two, the ground is ready for both parts
+      const cells = new Set<string>()
+      for (let i = m.pathAt[k]; i < m.pathTo[k]; i++) for (const [a, b] of [[-14, -14], [14, -14], [-14, 14], [14, 14]]) cells.add(`${(m.path[i * 2] + a) / 40 | 0},${(m.path[i * 2 + 1] + b) / 40 | 0}`)
+      for (const c of cells) for (const t of this.loose.get(c) ?? []) if (this.inWay[t] < 0 && off(m, k * 2, data[t * 4] + s, data[t * 4 + 2] + s) < HALF[m.major[k * 2]] + 3) this.inWay[t] = k * 2
+    }
+    for (const p of m.fresh?.plots ?? []) {
+      for (const t of this.planted.get(p) ?? []) if (this.onPlot[t] === p) this.onPlot[t] = -1
+      this.planted.delete(p); sort(this.lotTile, 'plots', p, m.poly[p * 8] || m.poly[p * 8 + 1] ? m.ptile[p] : -1)
+    }
+    m.fresh?.streets.clear(); m.fresh?.plots.clear()
+    for (let p = 0; p < m.plots; p++) {
+      if (m.grown[p] === this.grew[p]) continue
+      this.grew[p] = m.grown[p]
+      if (!m.poly[p * 8] && !m.poly[p * 8 + 1]) continue
       const at = (c: number) => [0, 2, 4, 6].map(k => m.poly[p * 8 + k + c] / 40 | 0), xs = at(0), ys = at(1)
-      for (let i = Math.min(...xs); i <= Math.max(...xs); i++) for (let j = Math.min(...ys); j <= Math.max(...ys); j++) for (const t of this.loose.get(`${i},${j}`) ?? []) if (this.onPlot[t] < 0 && inside(m.poly, p, data[t * 4] + s, data[t * 4 + 2] + s)) this.onPlot[t] = p
-    })
+      for (let i = Math.min(...xs); i <= Math.max(...xs); i++) for (let j = Math.min(...ys); j <= Math.max(...ys); j++) for (const t of this.loose.get(`${i},${j}`) ?? []) if (this.onPlot[t] < 0 && inside(m.poly, p, data[t * 4] + s, data[t * 4 + 2] + s)) this.stand(t, p)
+    }
   }
+  stand(t: number, p: number) { this.onPlot[t] = p; const l = this.planted.get(p); if (l) l.push(t); else this.planted.set(p, [t]) }
   /** things that stay as long as the city does: which plots and streets belong to which tile, and where each tree stands */
   found(m: Mapping) {
     const { data: l } = this, T = m.tiles
     if (!l) return
     this.shift = m.size / 2
     this.parts = Array.from({ length: T * T }, () => { const group = new THREE.Group(); this.group.add(group); return { group, plots: [], links: [], key: '', tint: '', ids: [] } })
-    m.ptile.forEach((t, p) => this.parts[t].plots.push(p))
-    for (let e = 0; e < m.from.length; e += 2) this.parts[m.ltile[e]].links.push(e)
+    this.lotTile = new Int32Array(m.pnode.length).fill(-1); this.wayTile = new Int32Array(m.pathAt.length).fill(-1); this.planted.clear(); m.fresh?.streets.clear(); m.fresh?.plots.clear()
+    for (let p = 0; p < m.plots; p++) if (m.poly[p * 8] || m.poly[p * 8 + 1]) { this.lotTile[p] = m.ptile[p]; this.parts[m.ptile[p]].plots.push(p) }
+    for (let e = 0; e < m.links; e += 2) { this.wayTile[e >> 1] = m.ltile[e]; this.parts[m.ltile[e]].links.push(e) }
     this.shown = new Uint8Array(m.from.length); this.loose.clear(); this.grew = m.grown?.slice() ?? new Uint8Array(0)
     const n = l.trees.kind.length, { data } = l.trees, unitOf = m.size / m.side
     this.onPlot = new Int32Array(n).fill(-1); this.byNode = new Int32Array(n).fill(-1); this.inWay = new Int32Array(n).fill(-1); this.state = new Uint8Array(n).fill(1)
     // what lies in each cell of 40 m
     const C = 40, W = Math.ceil(m.size / C) + 1, near: number[][] = Array.from({ length: W * W }, () => []), ways: number[][] = Array.from({ length: W * W }, () => []), cell = (x: number, y: number) => clamp(y / C | 0, 0, W - 1) * W + clamp(x / C | 0, 0, W - 1)
-    for (let p = 0; p < m.pnode.length; p++) {
+    for (let p = 0; p < m.plots; p++) {
       // merged plots reach across several cells
-      const steps = 2 + 2 * (m.grown?.[p] ?? 0), cells = new Set<number>(), q = m.poly, o = p * 8
-      if (m.into && m.into[p] >= 0) continue
+      const steps = 2 + Math.ceil(Math.hypot(m.poly[p * 8 + 2] - m.poly[p * 8], m.poly[p * 8 + 3] - m.poly[p * 8 + 1]) / 30), cells = new Set<number>(), q = m.poly, o = p * 8
+      if (m.into && m.into[p] >= 0 || !m.poly[p * 8] && !m.poly[p * 8 + 1]) continue
       for (let i = 0; i <= steps; i++) for (let j = 0; j <= 2; j++) { const a = i / steps, b = j / 2, at = (c: number) => (q[o + c] * (1 - a) + q[o + 2 + c] * a) * (1 - b) + (q[o + 6 + c] * (1 - a) + q[o + 4 + c] * a) * b; cells.add(cell(at(0), at(1))) }
       for (const c of cells) near[c].push(p)
     }
-    for (let k = 0; k + 1 < m.pathAt.length; k++) if (m.over[k * 2] !== 2) for (let i = m.pathAt[k]; i < m.pathAt[k + 1]; i++) for (const [a, b] of [[-14, -14], [14, -14], [-14, 14], [14, 14]]) { const c = ways[cell(m.path[i * 2] + a, m.path[i * 2 + 1] + b)]; if (c[c.length - 1] !== k * 2 && !c.includes(k * 2)) c.push(k * 2) }
+    for (let k = 0; k < m.links / 2; k++) if (m.over[k * 2] !== 2) for (let i = m.pathAt[k]; i < m.pathTo[k]; i++) for (const [a, b] of [[-14, -14], [14, -14], [-14, 14], [14, 14]]) { const c = ways[cell(m.path[i * 2] + a, m.path[i * 2 + 1] + b)]; if (c[c.length - 1] !== k * 2 && !c.includes(k * 2)) c.push(k * 2) }
     for (let t = 0; t < n; t++) {
       const x = data[t * 4] + this.shift, y = data[t * 4 + 2] + this.shift
       if (x < 0 || y < 0 || x > m.size || y > m.size) continue
       this.byNode[t] = m.grid[Math.round(y / unitOf) * (m.side + 1) + Math.round(x / unitOf)]
       const c = cell(x, y)
-      for (const p of near[c]) if (inside(m.poly, p, x, y)) { this.onPlot[t] = p; break }
-      if (this.onPlot[t] < 0) { const k = `${x / C | 0},${y / C | 0}`, l = this.loose.get(k); if (l) l.push(t); else this.loose.set(k, [t]) }
+      for (const p of near[c]) if (inside(m.poly, p, x, y)) { this.stand(t, p); break }
+      { const k = `${x / C | 0},${y / C | 0}`, l = this.loose.get(k); if (l) l.push(t); else this.loose.set(k, [t]) }
       for (const e of ways[c]) if (off(m, e, x, y) < HALF[m.major[e]] + 3) { this.inWay[t] = e; break }
     }
     this.lift = undefined; this.levelled = new Uint8Array(m.from.length); this.outside(m)
@@ -146,7 +164,7 @@ export class CityScene {
     this.original = m.woods
     const role = new Map<number, { h: number; park: boolean; ready: boolean }>()
     for (const f of city?.facilities ?? []) for (const p of f.plots) role.set(p, { h: f.mark >= 0 ? PRIDE[f.mark] : TALL[f.kind] * (.7 + .3 * Math.min(3, f.size)), park: f.kind === PARK, ready: f.ready })
-    this.shown = v.built; this.level(m)
+    this.shown = v.built; this.takeIn(m); this.level(m)
     for (let t = 0; t < this.parts.length; t++) {
       const part = this.parts[t]
       const plots = part.plots.map(p => { const r = role.get(p); return r ? `${r.h | 0}${r.park ? 'k' : ''}${r.ready ? '' : 'b'}` : v.busy[p] ? 'b' : v.use[p] < 0 ? '' : `${v.floors[p]}/${v.foot[p].toFixed(1)}/${m.grown?.[p] ?? 0}` }), key = plots.join() + '|' + part.links.map(e => this.shown[e] ? this.shown[e] === 2 ? 'w' : 1 + v.lanes[e] : 0).join('')
@@ -154,7 +172,7 @@ export class CityScene {
       const tint = part.ids.map(p => look.colour(p)).join()
       if (part.blocks && tint !== part.tint) { part.ids.forEach((p, i) => part.blocks!.setColorAt(i, this.hue(look.colour(p)))); part.blocks.instanceColor!.needsUpdate = true; part.tint = tint }
     }
-    this.takeIn(m); this.fell(look, role); this.label(look); this.drive(look); this.stops(look)
+    this.fell(look, role); this.label(look); this.drive(look); this.stops(look)
     if (performance.now() - this.painted > 4000) { this.painted = performance.now(); this.wither(look) }
   }
 
@@ -168,13 +186,14 @@ export class CityScene {
       if (!r && !busy && v.use[p] < 0) continue
       const c = [0, 1, 2, 3].map(k => [m.poly[p * 8 + k * 2], m.poly[p * 8 + k * 2 + 1]]), lerp = (a: number, b: number) => [0, 1].map(k => (c[0][k] * (1 - a) + c[1][k] * a) * (1 - b) + (c[3][k] * (1 - a) + c[2][k] * a) * b)
       // the lot, laid onto the ground
-      const base = pos.length / 3, tone = r?.park ? [.13, .3, .07] : busy ? [.35, .26, .16] : v.use[p] >= 4 || r ? [.33, .33, .32] : [.2, .29, .11]
-      const N = 3 + 2 * (m.grown?.[p] ?? 0)
-      for (let b = 0; b < 4; b++) for (let a = 0; a <= N; a++) { const [x, y] = lerp(a / N, b / 3); pos.push(x - s, at(x, y) + .15, y - s); col.push(...tone) }
-      for (let b = 0; b < 3; b++) for (let a = 0; a < N; a++) { const o = base + b * (N + 1) + a; idx.push(o, o + N + 1, o + 1, o + 1, o + N + 1, o + N + 2) }
+      const base = pos.length / 3, wide = Math.hypot(c[1][0] - c[0][0], c[1][1] - c[0][1]), deep = Math.hypot(c[3][0] - c[0][0], c[3][1] - c[0][1]), room = wide * deep, large = room > 6000, tone = r?.park || r && large && !busy ? [.13, .3, .07] : busy ? [.35, .26, .16] : v.use[p] >= 4 || r ? [.33, .33, .32] : [.2, .29, .11]
+      // fine enough to follow the ground
+      const N = Math.max(3, Math.ceil(wide / 12)), D = Math.max(3, Math.ceil(deep / 14))
+      for (let b = 0; b <= D; b++) for (let a = 0; a <= N; a++) { const [x, y] = lerp(a / N, b / D); pos.push(x - s, at(x, y) + .15, y - s); col.push(...tone) }
+      for (let b = 0; b < D; b++) for (let a = 0; a < N; a++) { const o = base + b * (N + 1) + a; idx.push(o, o + N + 1, o + 1, o + 1, o + N + 1, o + N + 2) }
       if (r?.park && !busy) continue
       // the building, square to the street
-      const { x: cx, y: cy, u, w } = footprint(m.poly.subarray(p * 8, p * 8 + 8), r ? .55 : busy ? .4 : clamp(v.foot[p], .15, .75))
+      const { x: cx, y: cy, u, w } = footprint(m.poly.subarray(p * 8, p * 8 + 8), r ? large ? clamp(2500 / room + .06, .1, .4) : .55 : busy ? .4 : clamp(v.foot[p], .15, .75))
       const hs = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => at(cx + u[0] * a + w[0] * b, cy + u[1] * a + w[1] * b)), low = Math.min(...hs) - 1
       const top = Math.max(...hs) + (busy ? 1.5 : r ? r.h : v.floors[p] * FLOOR + .6), flip = u[0] * w[1] - u[1] * w[0] < 0 ? -1 : 1
       walls.push({ p, m: new THREE.Matrix4().set(u[0] * 2 * flip, 0, w[0] * 2, cx - s, 0, top - low, 0, low, u[1] * 2 * flip, 0, w[1] * 2, cy - s, 0, 0, 0, 1) })
@@ -224,7 +243,7 @@ export class CityScene {
   course(m: Mapping, e: number) {
     const s = this.shift, k = e >> 1, out: number[][] = [], a = m.nz[m.from[k * 2]], b = m.nz[m.to[k * 2]]
     let d = 0
-    for (let i = m.pathAt[k]; i < m.pathAt[k + 1]; i++) {
+    for (let i = m.pathAt[k]; i < m.pathTo[k]; i++) {
       const x = m.path[i * 2], y = m.path[i * 2 + 1]
       if (i > m.pathAt[k]) d += Math.hypot(x - m.path[i * 2 - 2], y - m.path[i * 2 - 1])
       out.push([x - s, a + (b - a) * Math.min(1, d / m.len[k * 2]), y - s])
@@ -237,7 +256,7 @@ export class CityScene {
   /** cuts and fills the ground so that new streets lie on it */
   level(m: Mapping) {
     const fresh: number[][][] = []
-    for (let e = 0; e < m.from.length; e += 2) if (this.shown[e] === 1 && !m.over[e] && !this.levelled[e]) { this.levelled[e] = 1; fresh.push(this.course(m, e)) }
+    for (let e = 0; e < m.links; e += 2) if (this.shown[e] === 1 && !m.over[e] && !this.levelled[e]) { this.levelled[e] = 1; fresh.push(this.course(m, e)) }
     if (fresh.length) this.shape(fresh, 17)
   }
   /** most: how far the banks may reach where the road lies deep in the ground or high above it */
@@ -304,7 +323,7 @@ export class CityScene {
     this.jams.visible = !!roads
     if (!roads) return
     const pos: number[] = [], idx: number[] = [], col: number[] = []
-    for (let e = 0; e < m.from.length; e += 2) if (this.shown[e] === 1 && m.over[e] !== 2 && roads.cars(e) >= 5) {
+    for (let e = 0; e < m.links; e += 2) if (this.shown[e] === 1 && m.over[e] !== 2 && roads.cars(e) >= 5) {
       this.ribbon(this.way(m, e).map(([x, y, z]) => [x, y + 1.2, z]), Math.min(17, 1 + Math.sqrt(roads.cars(e)) * .35), pos, idx)
       const { r, g, b } = this.hue(roads.jam(e))
       while (col.length < pos.length) col.push(r, g, b)
@@ -474,7 +493,7 @@ export class CityScene {
     for (const p of w.plots) quad([0, 1, 2, 3].map(i => [m.poly[p * 8 + i * 2], m.poly[p * 8 + i * 2 + 1]]))
     for (const e of w.links) {
       // along the bends of the street, in pieces short enough to follow the ground
-      for (let k = m.pathAt[e >> 1]; k + 1 < m.pathAt[(e >> 1) + 1]; k++) {
+      for (let k = m.pathAt[e >> 1]; k + 1 < m.pathTo[e >> 1]; k++) {
         const ax = m.path[k * 2], ay = m.path[k * 2 + 1], dx = m.path[k * 2 + 2] - ax, dy = m.path[k * 2 + 3] - ay, l = Math.hypot(dx, dy) || 1, n = Math.ceil(l / 25), u = -dy / l * 7, v = dx / l * 7
         for (let i = 0; i < n; i++) { const x = ax + dx * i / n, y = ay + dy * i / n, X = ax + dx * (i + 1) / n, Y = ay + dy * (i + 1) / n; quad([[x + u, y + v], [X + u, Y + v], [X - u, Y - v], [x - u, y - v]]) }
       }
@@ -483,9 +502,32 @@ export class CityScene {
     this.spot.renderOrder = 9; this.spot.frustumCulled = false
     if (!this.spot.parent) this.land.scene.add(this.spot)
   }
+  /** stripes around land kept for the public: broken ones where it is only claimed, whole ones once the city owns it */
+  fences = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicNodeMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -4 })); fenced = ''
+  fence(m: Mapping, held: Uint8Array) {
+    const list = Array.from(held.keys()).filter(p => held[p]), key = list.map(p => p + ':' + held[p]).join()
+    if (key === this.fenced) return
+    this.fenced = key
+    const s = this.shift, pos: number[] = [], col: number[] = [], idx: number[] = []
+    for (const p of list) {
+      const q = m.poly.subarray(p * 8, p * 8 + 8), { r, g, b } = this.hue(held[p] === 1 ? '#f4f1e6' : '#ff2d7e')
+      for (let k = 0; k < 4; k++) {
+        const x = q[k * 2], y = q[k * 2 + 1], dx = q[(k * 2 + 2) % 8] - x, dy = q[(k * 2 + 3) % 8] - y, l = Math.hypot(dx, dy) || 1, n = Math.ceil(l / 6), u = -dy / l * .9, v = dx / l * .9
+        for (let i = 0; i < n; i += held[p] === 3 ? 1 : 2) {
+          const o = pos.length / 3
+          for (const [t, w] of [[i / n, 1], [(i + 1) / n, 1], [(i + 1) / n, -1], [i / n, -1]]) { const X = x + dx * t + u * w - s, Z = y + dy * t + v * w - s; pos.push(X, this.land.heightAt(X, Z) + .7, Z); col.push(r, g, b) }
+          idx.push(o, o + 1, o + 2, o, o + 2, o + 3)
+        }
+      }
+    }
+    this.fences.geometry.dispose()
+    const g = this.fences.geometry = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeBoundingSphere()
+    if (!this.fences.parent) this.land.scene.add(this.fences)
+  }
   framed = ''
   label({ map: m, view: v, city, tag, tile, plot, spot }: Look) {
-    this.tags.clear(); this.point(m, spot)
+    this.tags.clear(); this.point(m, spot); this.fence(m, v.held)
     const s = this.shift, mid = (p: number) => [(m.poly[p * 8] + m.poly[p * 8 + 4]) / 2 - s, (m.poly[p * 8 + 1] + m.poly[p * 8 + 5]) / 2 - s]
     for (const f of city?.facilities ?? []) {
       const [x, z] = mid(f.plots[0])
@@ -544,7 +586,7 @@ const inside = (poly: Float32Array, p: number, x: number, y: number) => {
 const off = (m: Mapping, e: number, x: number, y: number) => {
   const { path: p } = m
   let best = 1e9
-  for (let i = m.pathAt[e >> 1] + 1; i < m.pathAt[(e >> 1) + 1]; i++) {
+  for (let i = m.pathAt[e >> 1] + 1; i < m.pathTo[e >> 1]; i++) {
     const x0 = p[i * 2 - 2], y0 = p[i * 2 - 1], dx = p[i * 2] - x0, dy = p[i * 2 + 1] - y0, t = clamp(((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy || 1), 0, 1)
     best = Math.min(best, Math.hypot(x - x0 - dx * t, y - y0 - dy * t))
   }

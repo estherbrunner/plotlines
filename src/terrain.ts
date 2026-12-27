@@ -16,7 +16,7 @@ export interface Setup {
 export const defaultSetup = (): Setup => ({ seed: 1, relief: .4, climate: 'oceanic', warmer: 0, wetter: 1, coast: 'none', cells: 1025 })
 
 /** metres per side: the whole world, the region in its middle the city may grow to (66 blocks of 90 m), and the nine land tiles it starts on */
-export const WORLD = 12800, CITY = 5940, START = 1620
+export const WORLD = 12800, CITY = 6600, START = 1800
 export const SEC_YEAR = 31557600
 /** rivers start where this much water flows, m³/s */
 export const QMIN = .15
