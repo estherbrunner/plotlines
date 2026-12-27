@@ -3,7 +3,7 @@ import { WIDENINGS } from './streets.ts'
 import { FUMES, LAWYER, NOISE, type Sim } from './sim.ts'
 import { Rng, unit } from './rng.ts'
 import { DRIFT } from './air.ts'
-import { WIDE } from './map.ts'
+import { BLOCK, WIDE } from './map.ts'
 import { cellsOf } from './crime.ts'
 import { AWAY, duty } from './court.ts'
 import { BUS_COST, BUS_RUNNING, CREW, DEPOT_ROOM, STOP_COST, type Plan } from './buses.ts'
@@ -58,6 +58,8 @@ const useful = (k: number) => k === VOCATIONAL || k === UNIVERSITY || k === BUS 
 const FROM: Record<number, number> = { [VOCATIONAL]: 20000, [UNIVERSITY]: 12000 }
 /** A city this much larger asks for them even if some basic service lags behind, as one always does while it grows. Otherwise a city that starts slowly would never get a university. */
 const OVERDUE = 1.25
+/** months after which a city left to itself gives up saving for something large */
+const IN_VAIN = 60
 const share = (k: number) => KINDS[k]?.share ?? 1
 /** a depot: its capacity is buses, not residents, and its staff and running costs depend on how many are out */
 const DEPOT = { names: ['Bus depot', 'Bus depot', 'Bus depot'], plots: [4, 4, 4], capacity: DEPOT_ROOM, cost: 9e6, staff: 0, running: 0, effect: -.08, radius: 200 }
@@ -151,6 +153,8 @@ export interface Proposal { id: number; kind: number; topic: 'build' | 'renew' |
 /** more staff than this changes nothing */
 export const MOST = 1.3
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x
+/** open land in a square that is no more than scraps, in m² */
+const SCRAP = 2500
 /** squares of open land that far off still count */
 const AWAY_FROM = 6
 /** effect of trees nearby on well-being, at best, and the share of the land around that has to be under trees for it */
@@ -336,6 +340,17 @@ export class Services {
     const { map: m } = this.sim, open = m.dry.slice()
     for (let p = 0; p < m.plots; p++) if (m.area[p] && m.into[p] < 0) { const q = p * 8, c = ((m.poly[q + 1] + m.poly[q + 5]) / 2 / WIDE | 0) * m.squares + ((m.poly[q] + m.poly[q + 4]) / 2 / WIDE | 0); open[c] = Math.max(0, open[c] - m.area[p]) }
     return open
+  }
+
+  /** m² of the city's land that could be plots but are none yet, near junctions streets can reach, and not near those `but` reaches. Scraps between plots are left out: nobody can use them. */
+  vacant(inside: Uint8Array, but?: Uint8Array) {
+    const { sim } = this, { map: m } = sim, open = this.openLand(), S = m.squares
+    let sum = 0
+    for (let c = 0; c < open.length; c++) if (open[c] > SCRAP) {
+      const x = (c % S + .5) * WIDE, y = ((c / S | 0) + .5) * WIDE, n = m.grid[Math.round(y / BLOCK) * (m.side + 1) + Math.round(x / BLOCK)]
+      if (n >= 0 && inside[n] && !but?.[n] && sim.open[m.tileAt(x, y)]) sum += open[c]
+    }
+    return sum
   }
 
   /** nuisance from the city's own plants and sirens, good neighbours, trees and views */
@@ -580,7 +595,7 @@ export class Services {
     return sim.month >= 60 && sim.cityNet - this.provision > price * (UPKEEP * 1.8 + .65 / 480) && sim.cityCash > price + spared
   }
   /** the projects the city saves up for, one after the other. By itself it never has more than one. */
-  goals: { id: number; kind: number; site: Site }[] = []; nextGoal = 1
+  goals: { id: number; kind: number; site: Site; /** month in which the city began to save for it */ since: number }[] = []; nextGoal = 1
   /** the one whose turn it is */
   get goal(): { kind: number; site: Site } | undefined { return this.goals[0] }
   saves(kind: number) { return this.goals.some(g => g.kind === kind) }
@@ -594,12 +609,14 @@ export class Services {
     // while one service fails, everything saved is for that one, or the others would take it bit by bit
     if (this.jammed(p)) return sim.fund
     if (sim.policy.wait && this.pressing.until > sim.month) return p.kind === this.pressing.kind && this.dire(p) ? sim.fund : 0
+    // a bridge to new land is an investment like buying that land
+    if (p.kind === CROSSING && s.opens) return this.goal ? 0 : sim.fund
     if (useful(p.kind)) return !this.goal && (!sim.policy.wait || this.sound) ? sim.fund : 0
     // the executive drops what is merely useful for what the city needs
     return this.dire(p) || (!this.goal || sim.policy.wait > 0 && useful(this.goal.kind)) && p.kind < ESSENTIAL && (p.topic !== 'build' || s.what === 'replace' || s.price > 2 * sim.cityIncome) ? sim.fund : 0
   }
   /** starts to save up for a site */
-  saveFor(kind: number, site: Site) { this.goals.push({ id: this.nextGoal++, kind, site }); this.log.push({ month: this.sim.month, text: `Saving up: ${site.name}` }) }
+  saveFor(kind: number, site: Site) { this.goals.push({ id: this.nextGoal++, kind, site, since: this.sim.month }); this.log.push({ month: this.sim.month, text: `Saving up: ${site.name}` }) }
   /** the mayor changes the order, or gives one up; the savings stay in the fund */
   rank(id: number, move: Move) {
     const { goals } = this, k = goals.findIndex(g => g.id === id), to = k + (move === 'up' ? -1 : 1)
@@ -624,6 +641,13 @@ export class Services {
     return this.search(kind, [s.level], sim.month, false)[0]
   }
   forget(g: { id: number; site: Site }) { this.rank(g.id, 'remove'); this.log.push({ month: this.sim.month, text: `No longer needed: ${g.site.name}. The savings stay in the fund` }) }
+  /** Left to itself, a city that has saved in vain for years settles for the smallest one; a mayor decides for themselves. */
+  modest(g: { kind: number; site: Site; since: number }): Site | undefined {
+    const { sim } = this, { kind, site: s } = g
+    if (!sim.policy.wait || !useful(kind) || kind === BUS || s.what !== 'new' || !s.level || sim.month - g.since < IN_VAIN) return
+    const small = kind === PRISON || kind === COURT ? this.ownSite(kind, 0) : this.search(kind, [0], sim.month, false)[0]
+    return small && small.price < s.price ? small : undefined
+  }
   /** builds what the city saved up for once the money is there */
   reach() {
     const { sim } = this, [g, ...rest] = this.goals
@@ -631,7 +655,7 @@ export class Services {
     if (sim.month % 6 === 0) for (const w of rest) { const now = this.renewed(w); if (now) w.site = now; else this.forget(w) }
     const have = () => sim.fund + Math.max(0, sim.cityCash - .3 * sim.cityIncome)
     if (sim.month % 6 && have() < g.site.price) return
-    const now = this.renewed(g)
+    const now = this.modest(g) ?? this.renewed(g)
     if (!now) { this.forget(g); return }
     g.site = now
     if (have() < now.price) return
@@ -958,7 +982,7 @@ export class Services {
     const here = sim.reachable(), rent = sim.last?.land ?? 0
     if (sim.filled > .5) for (const o of all) if (!open.includes(o)) {
       const there = sim.reachable([o.x.ends.find(n => !has(n))!], 40)
-      for (let p = 0; p < m.plots; p++) if (there[m.pnode[p]] && !here[m.pnode[p]] && sim.owned(p)) o.land += m.area[p]
+      o.land = this.vacant(there, here)
     }
     // there and back, 21 days a month; for each who crosses today, two more would if it were easier
     const sites = all.map(({ x, c, saved, land }): Site => {

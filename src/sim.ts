@@ -224,6 +224,8 @@ const joined = (a: ArrayLike<number>, b: ArrayLike<number>): Float32Array | unde
 
 /** how far back a plot for a hall may reach, in metres */
 const DEEPER = [60, 85, 115]
+/** a tile is almost as good as the best one if it takes up to this many times as long to pay for itself */
+const NEARLY = 1.5
 /** what open land costs, against the same area cut into plots with a street in front */
 const RAW = .25
 
@@ -527,10 +529,8 @@ export class Sim {
       const w = this.sprout(n, own, judge)
       if (w) wish.push({ e: -1, n, ...w }); else this.shut[n] = month + 24
     }
-    // land for streets and plots to come, on the tiles the city can get to
-    let later = 0
-    { const T = m.tiles, main = f64(T * T), near = f64(T * T); for (let e = 0; e < m.links; e += 2) if (m.major[e]) { main[m.ltile[e]]++; near[m.ltile[e]] += inside[m.from[e]] }
-      for (let k = 0; k < T * T; k++) if (this.open[k] && main[k]) later += Math.max(0, m.yields[k] - m.laid[k]) * near[k] / main[k] }
+    // land for streets and plots to come, wherever the city can get to
+    const later = this.services.vacant(inside)
     this.filled = taken / Math.max(1, ready + (wish.length ? later : 0))
     // land ready to build on for the next year or two
     let spare = ready - taken
@@ -589,13 +589,16 @@ export class Sim {
     const { policy: P } = this
     if (!P.expand) this.saving = 0
     if (!P.expand || this.month < 24 || this.month % 3) return
-    const at = this.frontier(), prices = this.tilePrices(at), years = this.tileYears(at, prices), t = years.indexOf(Math.min(...years))
+    const at = this.frontier(), prices = this.tilePrices(at), years = this.tileYears(at, prices), best = Math.min(...years)
+    // a full city needs land more than a larger hospital, but not more than a power plant that fails
+    const fund = this.services.pressing.until > this.month || this.services.goal && this.month - this.bought < 36 ? 0 : this.fund, pays = (t: number) => this.cityCash + fund - prices[t] > .4 * this.cityIncome
+    // the tile that pays for itself soonest is often the dearest: rather one almost as good that it can pay for than to save for years while prices rise
+    let t = years.indexOf(best)
+    if (!pays(t)) years.forEach((y, k) => { if (y < best * NEARLY && pays(k) && (!pays(t) || y < years[t])) t = k })
     // it waits until most of its land is built on, but less so with money lying idle
     const idle = this.cityCash / Math.max(1, this.cityIncome) - 2, wanted = years[t] < P.expand && this.filled > .75 - clamp(.05 * idle, 0, .1)
     this.saving = wanted && this.month - this.bought > 24 ? prices[t] : 0
-    // a full city needs land more than a larger hospital, but not more than a power plant that fails
-    const fund = this.services.pressing.until > this.month || this.services.goal && this.month - this.bought < 36 ? 0 : this.fund
-    if (wanted && this.cityCash + fund - prices[t] > .4 * this.cityIncome && this.buyTile(t, fund)) this.saving = 0
+    if (wanted && pays(t) && this.buyTile(t, fund)) this.saving = 0
   }
 
   offices: number[] = []
