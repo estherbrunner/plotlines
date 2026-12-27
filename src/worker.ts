@@ -1,5 +1,5 @@
 import { Sim, type Merger, defaultOptions, CLASS_AREA, type Options, type Policy, type World, type Stats, TRADES, TASTES, KEEN, COOL } from './sim.ts'
-import { BUS, PRISON, KINDS, LANDMARKS, type Deed, type Site, type Move } from './services.ts'
+import { BUS, COURT, PRISON, KINDS, LANDMARKS, type Deed, type Site, type Move } from './services.ts'
 import { DEPOT_ROOM, type Plan } from './buses.ts'
 import { hash } from './rng.ts'
 import { BLOCK } from './map.ts'
@@ -109,7 +109,7 @@ const view = (s: Sim): View => {
   return v
 }
 
-const site = (s: Sim, x: Site, kind: number): SiteInfo => ({ what: x.what, name: x.name, links: x.links ?? [], bus: x.bus, gain: x.gain, opens: x.opens ?? 0, draw: x.mark < 0 ? 0 : LANDMARKS[x.mark].draw * x.size, plots: x.plots, price: x.price, monthly: x.monthly, room: kind === PRISON ? s.services.jailRoom(x.size) : x.mark < 0 && KINDS[kind] ? s.services.room(kind, x.size) : 0, near: x.near, effect: x.effect, fund: 0 })
+const site = (s: Sim, x: Site, kind: number): SiteInfo => ({ what: x.what, name: x.name, links: x.links ?? [], bus: x.bus, gain: x.gain, opens: x.opens ?? 0, draw: x.mark < 0 ? 0 : LANDMARKS[x.mark].draw * x.size, plots: x.plots, price: x.price, monthly: x.monthly, room: kind === PRISON || kind === COURT ? s.services.jailRoom(x.size, kind) : x.mark < 0 && KINDS[kind] ? s.services.room(kind, x.size) : 0, near: x.near, effect: x.effect, fund: 0 })
 /** what a proposed site costs by now, and whether it can still be had */
 const now = (s: Sim, kind: number, x: Site) => { const t = s.services.today(kind, x); return t ? { price: t.price } : { gone: true } }
 /** the yearly value of the land that pays land tax */
@@ -137,10 +137,11 @@ const describe = (s: Sim, p: number): PlotInfo => {
   if (own) {
     const v = s.services, ready = own.opens <= s.month, name = v.nameOf(own)
     info.title = ready ? own.works > s.month ? `${name}, works for ${own.works - s.month} more months` : name : `${name}, opens in ${own.opens - s.month} months`
-    f.push(own.kind === BUS ? ['Room for', `${Math.round(DEPOT_ROOM * own.size)} buses`] : own.kind === PRISON ? ['Built for', `${money(v.jailRoom(own.size))} prisoners`] : own.mark < 0 ? ['Built for', `${money(s.services.room(own.kind, own.size))} ${KINDS[own.kind].users ?? 'people'}`] : ['Draws', `${money(LANDMARKS[own.mark].draw * own.size * v.condition(own))} hotel nights a month`], ['Building it today', money(v.value(own))])
+    f.push(own.kind === BUS ? ['Room for', `${Math.round(DEPOT_ROOM * own.size)} buses`] : own.kind === PRISON ? ['Built for', `${money(v.jailRoom(own.size))} prisoners`] : own.kind === COURT ? ['Built for', `${money(v.jailRoom(own.size, COURT))} cases a month`] : own.mark < 0 ? ['Built for', `${money(s.services.room(own.kind, own.size))} ${KINDS[own.kind].users ?? 'people'}`] : ['Draws', `${money(LANDMARKS[own.mark].draw * own.size * v.condition(own))} hotel nights a month`], ['Building it today', money(v.value(own))])
     if (ready) f.push(['Last renewed', `${Math.round(v.age(own))} years ago, lasts about ${v.life(own)}`], ['Condition', `${Math.round(v.condition(own) * 100)}%`])
     if (ready && own.kind === BUS) f.push(['Out on the streets', `${Math.round(v.busesAt(own))} buses`])
-    if (ready && own.mark < 0) f.push(['Serves', `${money(own.load)} ${own.kind === BUS ? 'commuters' : own.kind === PRISON ? 'prisoners' : KINDS[own.kind].users ?? 'people'}`], ['Quality', `${Math.round(Math.min(1, own.quality) * 100)}%`])
+    if (ready && own.mark < 0) f.push(['Serves', `${money(own.load)} ${own.kind === BUS ? 'commuters' : own.kind === PRISON ? 'prisoners' : own.kind === COURT ? 'cases a month' : KINDS[own.kind].users ?? 'people'}`], ['Quality', `${Math.round(Math.min(1, own.quality) * 100)}%`])
+    if (ready && own.kind === COURT) f.push(['A case takes', `${Math.round(s.crime.court.wait)} months`], ['Cases waiting', money(s.crime.court.waiting)])
     if (ready && own.kind === 0) f.push(['Prison cells', `${v.policeCells(own)}`])
     if (own.firm >= 0) f.push(['Staff', `${s.fHeads[own.firm]}, ${s.fVac[own.firm]} jobs open`], ['Pay', `${money(s.fWage[own.firm])} a month`])
     return info
@@ -156,7 +157,7 @@ const describe = (s: Sim, p: number): PlotInfo => {
     if (h < 0 && k < 0) { info.more++; continue }
     if (info.people.length >= 14) continue
     if (k >= 0) {
-      const sec = s.fHeavy[k] ? 'Factory' : ['Export firm', 'Shop', 'Builder', 'City office', 'Restaurant', 'Childcare centre', 'Research firm', 'Hotel', 'Office'][s.fSector[k]]
+      const sec = s.fHeavy[k] ? 'Factory' : ['Export firm', 'Shop', 'Builder', 'City office', 'Restaurant', 'Childcare centre', 'Research firm', 'Hotel', s.law(k) ? 'Law firm' : 'Office'][s.fSector[k]]
       info.people.push({ who: `${sec}, ${s.fHeads[k]} staff`, why: `Pays ${money(s.fWage[k])} a month, rent ${money(s.uRent[u])}, profit ${money(s.fProfit[k])}.${s.fSolo[k] ? ' Founded by someone who found no job.' : ''}${s.fDue[k] > 0 ? ' Investing in better technology.' : ''}${s.fSector[k] === 3 ? '' : ` ${mood[s.mood(k)]}`}` })
       continue
     }
@@ -167,7 +168,7 @@ const describe = (s: Sim, p: number): PlotInfo => {
       who.push(`${n} (${s.pAge[i] / 12 | 0})`); min += s.pMin[i]
       if (s.pStay[i]) jobs.push(`${n} stays home with a small child`)
       else if (s.pTrain[i]) jobs.push(`${n} is learning to be a ${TRADES[s.pGoal[i]]}`)
-      else if (s.pFirm[i] >= 0) jobs.push(`${n}${s.pTrade[i] ? `, a ${TRADES[s.pTrade[i]]},` : ''} works for ${work[s.fSector[s.pFirm[i]]]}, ${Math.round(s.pMin[i])} min ${s.pCar[i] ? 'by car' : s.pBus[i] ? 'by bus' : 'on foot'}`)
+      else if (s.pFirm[i] >= 0) jobs.push(`${n}${s.pTrade[i] ? `, a ${TRADES[s.pTrade[i]]},` : ''} works for ${s.law(s.pFirm[i]) ? 'a law firm' : work[s.fSector[s.pFirm[i]]]}, ${Math.round(s.pMin[i])} min ${s.pCar[i] ? 'by car' : s.pBus[i] ? 'by bus' : 'on foot'}`)
     }
     let why = `Income ${money(s.income(h))}, rent ${money(s.uRent[u])}. ${jobs.join('. ')}${jobs.length ? '.' : ''}${s.hCar[h] ? ' They own a car.' : ''}`
     if (s.hMoved[h] >= 0) {

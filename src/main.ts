@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { inCharge, BUILDING, DEPARTMENTS, FINANCE, INCOME, ITEMS, REPAID, REPAIRS, RENEWALS, RUNNING, STAFF, SUPPORT, CULTURE, EDUCATION, HEALTH, LEAST, PLANNING, SECURITY, SOCIAL, TRANSPORT, UTILITIES } from './accounts.ts'
-import { GOALS, KINDS, ESSENTIAL, PARK, LANDMARK, STREET, CROSSING, BUS, PRISON, VOCATIONAL, UNIVERSITY } from './services.ts'
+import { AWAY } from './court.ts'
+import { GOALS, KINDS, ESSENTIAL, PARK, LANDMARK, STREET, CROSSING, BUS, PRISON, COURT, VOCATIONAL, UNIVERSITY } from './services.ts'
 import type { Move } from './services.ts'
 import type { FromWorker, PlotInfo, PublicInfo, SiteInfo, ToWorker, View } from './worker.ts'
 import type { CityScene } from './city-scene.ts'
@@ -45,7 +46,7 @@ const span = (x: number, key: string, show: (x: number) => string, size?: number
 }
 
 const SERVICE = { police: 'Police', fire: 'Firefighters', school: 'Primary schools', secondary: 'Secondary schools', vocational: 'Vocational schools', university: 'University', hospital: 'Hospitals', water: 'Water', power: 'Power', waste: 'Waste', sewage: 'Sewage', park: 'Parks' }
-const TOPIC = [...KINDS.map(k => SERVICE[k.id]), 'Landmark', 'Streets', 'Bridge or tunnel', 'Buses', 'Prison']
+const TOPIC = [...KINDS.map(k => SERVICE[k.id]), 'Landmark', 'Streets', 'Bridge or tunnel', 'Buses', 'Prison', 'Court']
 
 // ---------- rules ----------
 const rules: { id: keyof Policy; group: 'rules' | 'zones' | 'spending' | 'public'; label: string; min: number; max: number; step: number; start: number; show: (v: number) => string }[] = [
@@ -256,7 +257,7 @@ const legend: Record<string, string> = {
   zones: 'Strong is the centre, medium the inner ring, pale the outskirts. The rings grow with the city. Set the rules for each under Taxes and rules; whoever is there already may stay.',
   taste: 'How much the residents of each building care: strong is a lot, pale is little. Grey: nobody lives there.',
   air: 'Fumes, most from power, waste and sewage plants, many from factories, few from homes and shops: pale does no harm, strong kills every tree. Residents move away from them, and shops, hotels and research lose business. Better technology and cleaner plants help.',
-  crime: 'Thefts around each home and shop: pale is what people are used to or less, strong five times as much. They rise where people are poor or out of work, where police are far away or short of staff, and where thieves are let go because every cell is taken. Lively places draw more of them.',
+  crime: 'Thefts around each home and shop: pale is what people are used to or less, strong five times as much. They rise where people are poor or out of work, where police are far away or short of staff, and where thieves go free because every cell is taken or the courts take too long. Lively places draw more of them.',
   use: 'Darker means taller. <i class="home"></i> homes <i class="firm"></i> workshops, factories and builders <i class="shop"></i> with a shop, restaurant or hotel <i class="office"></i> mostly offices <i class="lab"></i> research <i class="civic"></i> public <i class="park"></i> park <i class="site"></i> building site',
   rent: 'Rent per m²: pale is 5, strong is 35 or more a month', land: 'Land value per m²: pale is 20, strong is 1,500 or more', services: 'Quality of public services: strong is full quality, pale is out of reach. Letters mark facilities.', around: '<i class="good"></i> trees, parks, schools, hospitals, culture and views outweigh <i class="bad"></i> traffic noise, sirens and fumes. Both are equally strong at the same depth of colour', empty: 'Share of homes or premises standing empty: strong is all',
 }
@@ -492,7 +493,7 @@ const showPlot = (i: PlotInfo | null) => {
 for (const b of $('pick').querySelectorAll<HTMLButtonElement>('.close')) b.onclick = () => { picked = tile = -1; showPlot(null); dirty = true }
 
 // ---------- proposals ----------
-const LETTER = ['P', 'F', '1', 'H', 'W', 'E', 'G', 'D', '2', 'K', 'V', 'U', '★', '↔', 'B', 'O', 'J']
+const LETTER = ['P', 'F', '1', 'H', 'W', 'E', 'G', 'D', '2', 'K', 'V', 'U', '★', '↔', 'B', 'O', 'J', 'C']
 type Proposal = PublicInfo['proposals'][number]
 const asks = () => $<HTMLSelectElement>('r-wait').value === 'ask'
 /** the month of the last budget day */
@@ -535,6 +536,7 @@ const per = (k: number) => KINDS[k]?.users ?? 'people'
 const brings = (s: SiteInfo, k: number, est = (x: number, of: string) => span(x, `${of} ${s.name} ${s.plots[0] ?? s.links[0] ?? ''}`, num)) => s.bus ? `A bus every ${s.bus.every} minutes for about ${est(s.bus.riders, 'riders')} commuters, ${s.bus.drivers ? `${est(s.bus.drivers, 'riders')} of whom drive today` : 'none of whom drive today'}. Costs ${est(s.monthly, 'upkeep')} a month, and passes bring in ${est(s.bus.riders * val('fare'), 'riders')}.` : s.what === 'extend' && s.name.includes('depot') ? 'Room for more buses, so that another line can follow.' : s.what === 'bridge' || s.what === 'tunnel' ? `${s.opens > 5000 ? `Opens up ${num(s.opens / 10000)} hectares to build on` : `Saves about ${est(s.gain, 'gain')} hours of travel a month`} and opens in ${s.what === 'tunnel' ? 'three' : 'two'} years. Upkeep ${est(s.monthly, 'upkeep')} a month.` : s.what === 'widen' ? `Saves drivers about ${est(s.gain * .5, 'gain')} hours a month. Upkeep ${est(s.monthly, 'upkeep')} a month.`
   : s.what === 'patch' ? 'Buys a few more years.' : s.what === 'renew' ? 'As good as new.' : s.what === 'cleaner' ? 'As good as new, cleaner and cheaper to run.'
   : s.what === 'replace' ? `Room for ${num(s.room)}, about ${est(s.monthly / s.room * 1000, 'upkeep')} a month to run per 1,000 people. The old ones close when it opens, and their land is sold.`
+  : k === COURT ? `Hears up to ${num(s.room)}${s.what === 'extend' ? ' more' : ''} cases a month, for about ${est(s.monthly, 'upkeep')} a month when busy.${s.what === 'extend' ? ' Every extension costs more than the last.' : ''}`
   : k === PRISON ? `Room for ${num(s.room)} prisoners, about ${est(s.monthly, 'upkeep')} a month to run when full.${s.what === 'extend' ? ' Every extension costs more than the last.' : ''}`
   : s.what === 'extend' && !s.draw ? `Room for ${num(s.room)} more on the same site. Every extension costs more than the last.`
   : s.draw ? `Draws up to ${est(s.draw, 'gain')} hotel nights a month and costs ${est(s.monthly, 'upkeep')} a month to run.` : `Room for ${num(s.room)}${KINDS[k]?.users ? ` ${per(k)}` : ''}, about ${est(s.monthly / s.room * 1000, 'upkeep')} a month to run per 1,000 ${per(k)}.${k === 0 ? ` ${['No cells.', '15 prison cells.', '45 prison cells.'][KINDS[0].names.indexOf(s.name)] ?? ''}` : ''}`
@@ -545,9 +547,10 @@ const why = (p: Proposal) => p.topic === 'renew' ? `${p.name}: condition ${Math.
   : p.kind === BUS ? `The minister of transport sees where a bus would be quicker than walking or driving.${p.doubt ? ' It costs more than it brings: ways are short, and driving is cheap. Cheaper passes or a charge on commuting by car would fill it, see Taxes and rules.' : ''}`
   : p.kind === CROSSING ? (p.sites[0].what === 'tunnel' ? 'A hill stands in the way of many commuters.' : p.sites[0].opens > 5000 ? 'Little land is left on this side of the water.' : 'Many people take a long way round to the next bridge, or work on their own side of the water because of it.')
   : p.kind === PRISON ? `The city needs about ${num(p.pop)} cells and has ${num(p.cap)}, counting those in police stations. Whoever is sentenced and finds no cell is let go, and others take it as an invitation.`
+  : p.kind === COURT ? `About ${num(p.pop)} new cases a month come up, and ${city?.facilities.some(f => f.kind === COURT) ? 'the judges can hear' : 'the court in the next town hears no more than'} ${num(city?.facilities.some(f => f.kind === COURT) ? p.cap : AWAY)}. A case takes ${num(p.far)} months now. If the wait gets long, firms wait for money they are owed and thieves take it as an invitation. After two years a case is dropped.`
   : p.kind === PARK ? `${num(p.far)} people have no park within a short walk.`
   : p.kind === VOCATIONAL && p.cap < 1 ? 'People learn trades on the job. A school would make it up to 40% quicker.'
-  : p.kind === UNIVERSITY && p.cap < 1 ? 'There is no research here without a university: firms import what they need to know, and nobody can study.'
+  : p.kind === UNIVERSITY && p.cap < 1 ? 'There is no research here without a university, and there are no lawyers: firms import what they need to know, and nobody can study.'
   : p.pop * 1.08 > p.cap || p.far < 100 ? `The city has ${num(p.pop)} ${per(p.kind)}, and what it has${p.ahead ? ' or will soon have' : ''} is built for ${num(p.cap)}${p.pop < p.cap ? ', which will be too small in a few years' : ''}.${(mine?.rows.at(-1)?.expect ?? 1) > 1.1 ? ' People expect more per head than they used to, so everything serves fewer of them.' : ''}` : `${num(p.far)} ${per(p.kind)} live too far from what there is${p.ahead ? ' or is planned' : ''}, or it is too crowded.`
 const instead = (p: Proposal) => p.late ? ` The city saves up for this: ${p.late}. But people cannot wait that long. What you choose here takes its place on the list, and the savings stay in the fund.` : ''
 const neighbours = (s: SiteInfo) => s.what === 'depot' ? 'The depot is a small nuisance for those next door.' : s.what !== 'new' && s.what !== 'replace' ? '' : s.effect > 0 ? `A good neighbour for the ${num(s.near)} people around it.` : `${s.effect < -.2 ? 'Strong' : s.effect < -.06 ? 'Some' : 'Little'} nuisance for the ${num(s.near)} people around it.`
@@ -601,7 +604,7 @@ const EFFECT: Record<number, [string, string]> = {
   [FINANCE]: ['Within a year figures become exact again, and proposals come sooner.', 'With less than 90% of the staff, figures become ranges within a year, and proposals come later or miss the best site.'],
   [PLANNING]: ['Within a year building permits, new streets and land come sooner.', 'With less than 90% of the staff, building permits, new streets and the next purchase of land take longer.'],
   [TRANSPORT]: ['Over the next years streets get better: faster, and with fewer accidents.', 'Over the next years streets wear out: slower, and with more accidents.'],
-  [SECURITY]: ['Within months people feel safer, and less is stolen.', 'Within months people feel less safe and more is stolen. Prisons can hold fewer.'],
+  [SECURITY]: ['Within months people feel safer, less is stolen, and courts catch up.', 'Within months people feel less safe and more is stolen. Courts take longer, and prisons can hold fewer.'],
   [UTILITIES]: ['Service gets better within months.', 'Service gets worse within months, and with less than 90% of the staff plants wear out faster.'],
   [HEALTH]: ['Care gets better within months, and people live a little longer.', 'Care gets worse within months, and people die sooner.'],
   [EDUCATION]: ['Lessons get better within months; years later so do skills.', 'Lessons get worse within months; years later people are less skilled and fewer do research.'],
@@ -696,8 +699,8 @@ const sum = () => {
 let line = ''
 /** last year's crime, for the budget of Security */
 const lawful = () => {
-  const year = mine!.rows.slice(-12), sum = (f: (r: Stats) => number) => year.reduce((s, r) => s + f(r), 0), last = year.at(-1)!, free = sum(r => r.released)
-  return `<p>Thefts last year: ${num(sum(r => r.thefts))}, ${num(last.crime * 100)}% of what people are used to. ${num(sum(r => r.solved))} were solved. In prison now: ${num(last.inmates)}, with room for ${num(last.cells)}.${free ? ` ${num(free)} were let go because no cell was free.` : ''}</p>`
+  const year = mine!.rows.slice(-12), sum = (f: (r: Stats) => number) => year.reduce((s, r) => s + f(r), 0), last = year.at(-1)!, free = sum(r => r.released), dropped = sum(r => r.lapsed)
+  return `<p>Thefts last year: ${num(sum(r => r.thefts))}, ${num(last.crime * 100)}% of what people are used to. ${num(sum(r => r.solved))} were solved. In prison now: ${num(last.inmates)}, with room for ${num(last.cells)}.${free ? ` ${num(free)} were let go because no cell was free.` : ''}</p><p>Courts heard ${num(sum(r => r.heard))} cases, thefts and disputes, of ${num(sum(r => r.cases))} new ones. A case takes about ${num(last.courtWait)} months.${last.courtWait > 5 && !city!.facilities.some(f => f.kind === COURT && f.ready) ? ` The court in the next town hears only ${num(AWAY)} a month.${city!.facilities.some(f => f.kind === UNIVERSITY && f.ready) ? '' : ' The city cannot have its own before it has a university, for judges have to study.'}` : ''}${dropped >= 1 ? ` ${num(dropped)} were dropped after two years.` : ''}</p>`
 }
 /** last year next to the year ahead; a line opens to show what it is made of, or what can be changed there */
 const overview = () => {
@@ -891,6 +894,8 @@ const series: { key: keyof Stats; label: string; show: (v: number) => string }[]
   { key: 'exportShare', label: 'Jobs in export firms', show: v => `${Math.round(v * 100)}%` },
   { key: 'labs', label: 'Research firms', show: num },
   { key: 'officeJobs', label: 'People in offices', show: num },
+  { key: 'lawJobs', label: 'People in law firms', show: num },
+  { key: 'courtWait', label: 'Months a court case takes', show: v => v.toFixed(1) },
   { key: 'nights', label: 'Hotel nights a month', show: num },
   { key: 'condition', label: 'Condition of public buildings', show: v => `${Math.round(v * 100)}%` },
   { key: 'level', label: 'Local cost level', show: v => `${Math.round(v * 100)}%` },

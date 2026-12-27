@@ -1,6 +1,7 @@
 import { Rng, unit } from './rng.ts'
 import { FOOD, HOTEL, SHOP, type Sim } from './sim.ts'
 import { SOCIAL } from './accounts.ts'
+import { Court } from './court.ts'
 
 /** thefts a month by an adult between 30 and 45 with a job, money and a good police nearby */
 const TEMPT = .0014
@@ -18,6 +19,8 @@ const SOLVED = .35, SENTENCED = .12
 const TERM = [3, 13], MEAN = 8
 /** what is stolen, in the money of the founding years, and what of that is of use to the thief */
 const LOOT = 1200, USE = .5
+/** how much likelier a theft is where courts are as late as can be */
+const SLOW = .2
 /** share of thefts from shops, restaurants and hotels, if there are any */
 const FROM_SHOPS = .4
 /** thefts a month per resident that people are used to: 1 on the scale of `rate` */
@@ -32,8 +35,10 @@ export class Crime {
   /** thefts around each junction, against what people are used to */ rate: Float32Array
   /** in prison now; cells there are; cells it would take, averaged over about two years */ inmates = 0; cells = 0; wanted = 0
   /** share of those sentenced who are let go because every cell is taken */ loose = 0
+  /** what residents and the city paid lawyers last month */ get fees() { return this.court.fees }
   /** in the last month */ thefts = 0; solved = 0; released = 0
-  constructor(sim: Sim) { this.sim = sim; this.rate = new Float32Array(sim.map.nodes).fill(1) }
+  court: Court
+  constructor(sim: Sim) { this.sim = sim; this.court = new Court(sim); this.rate = new Float32Array(sim.map.nodes).fill(1) }
 
   step() {
     const { sim } = this, { map: m, services: S, month, o } = sim, N = m.nodes, odds = new Float64Array(N), people = new Float64Array(N)
@@ -42,9 +47,20 @@ export class Crime {
     this.cells = Math.floor(S.cells())
     // everybody is still settling in
     if (month < 12) return
+    const { court } = this, tried = court.step()
     // those who should get help from the city and wait for it
-    const help = 2 - S.skill[SOCIAL], lax = 1 + LOOSE * this.loose
-    let sentenced = 0, refused = 0
+    const help = 2 - S.skill[SOCIAL], lax = (1 + LOOSE * this.loose) * (1 + SLOW * sim.late)
+    let sentenced = court.missed, refused = 0
+    // those whose turn in court has come
+    for (const i of tried) {
+      // whoever brings up children alone gets a suspended sentence
+      if (this.alone(i)) continue
+      sentenced++
+      if (this.inmates >= this.cells) { refused++; continue }
+      this.inmates++; sim.pJail[i] = TERM[0] + new Rng(o.seed, sim.pUid[i], month, 104).int(TERM[1] - TERM[0] + 1)
+      if (sim.pFirm[i] >= 0) sim.quit(i)
+      sim.pTrain[i] = 0
+    }
     const poor = new Uint8Array(sim.hTop)
     for (let h = 0; h < sim.hTop; h++) poor[h] = +(sim.hSize[h] > 0 && (sim.hCash[h] < 0 || sim.income(h) < LITTLE * sim.meanWageNow * sim.hSize[h]))
     for (let i = 0; i < sim.pTop; i++) {
@@ -63,18 +79,11 @@ export class Crime {
       const r = new Rng(o.seed, sim.pUid[i], month, 102)
       this.thefts++; this.steal(h, n, r)
       if (r.next() >= SOLVED * Math.sqrt(police)) continue
-      this.solved++
-      // whoever brings up children alone gets a suspended sentence
-      if (r.next() >= SENTENCED || a < 228 || this.alone(i)) continue
-      sentenced++
-      if (this.inmates >= this.cells) { refused++; continue }
-      this.inmates++; sim.pJail[i] = TERM[0] + r.int(TERM[1] - TERM[0] + 1)
-      if (sim.pFirm[i] >= 0) sim.quit(i)
-      sim.pTrain[i] = 0
+      this.solved++; court.accuse(i, r.next() < SENTENCED && a >= 228)
     }
-    this.released = refused
-    this.wanted += (sentenced * MEAN - this.wanted) * .04
-    this.loose += ((sentenced ? refused / sentenced : 0) - this.loose) * Math.min(.1, sentenced * .02)
+    this.released = refused; court.close()
+    this.wanted += ((sentenced - court.missed) * MEAN - this.wanted) * .04
+    this.loose += ((sentenced ? (refused + court.missed) / sentenced : 0) - this.loose) * Math.min(.1, sentenced * .02)
     const { nearStart, nearNode } = sim, { near } = sim.air
     for (let n = 0; n < N; n++) if (sim.nodeOpen[n]) {
       let x = 0, w = 0
