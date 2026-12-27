@@ -72,6 +72,8 @@ Report in the top bar pauses the city, takes a picture of the map or the 3D view
 
 ## The land (3D)
 
+`buildings.html` is a proof of concept for realistic buildings: a home, apartments above a shop and a factory. Each is a set of rules in `src/patterns.ts` that adapts to the plot's shape, slope, street, sun and number of floors, put together from pieces of fixed size in `src/kit.ts`. `src/building-scene.ts` draws them, with details only near the camera. The city does not use them yet.
+
 `land.html` makes the empty land a city will grow in, in 3D: hills or mountains, a main valley through the middle, rivers, lakes, woods and, if wanted, the sea at one edge. Players choose how hilly it is, the climate zone (nine of them, shifted warmer or colder, wetter or drier) and the coast; a slider runs through the months.
 
 The world is 12.8 km across on a grid of 12.5 m. The city may grow over the middle 5.94 km (yellow) and starts on the middle 1.62 km (white). Generation runs in a worker and takes about two seconds:
@@ -86,6 +88,7 @@ The same settings always give the same land.
 
 ```sh
 npm run land          # http://localhost:8080/land.html, or e.g. /land.html?seed=3&relief=80&climate=continental&coast=south&month=0
+npm run buildings     # http://localhost:8080/buildings.html: pattern book of buildings, a proof of concept
 npm run land:pace     # time per stage and what came out: node src/land-pace.ts <cells> <seed> <relief 0-1> <climate> <coast>
 ```
 

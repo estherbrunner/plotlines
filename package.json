@@ -11,6 +11,7 @@
     "verify": "node src/verify.ts",
     "compare": "node src/compare.ts",
     "land": "vite --open /land.html",
+    "buildings": "vite --open /buildings.html",
     "land:pace": "node src/land-pace.ts"
   },
   "devDependencies": {
