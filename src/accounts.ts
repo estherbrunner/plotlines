@@ -4,8 +4,8 @@ export const FINANCE = 0, PLANNING = 1, TRANSPORT = 2, SECURITY = 3, UTILITIES =
 /** what money comes in for and goes out for */
 export const ITEMS = ['Income', 'Staff', 'Energy and material', 'Repairs', 'Support', 'Renewals', 'New buildings, streets and land', 'Loans taken', 'Interest and repayment']
 export const INCOME = 0, STAFF = 1, RUNNING = 2, REPAIRS = 3, SUPPORT = 4, RENEWALS = 5, BUILDING = 6, BORROWED = 7, REPAID = 8
-/** in the order of the kinds of facility, then landmarks, streets, crossings and buses */
-const OF_KIND = [SECURITY, SECURITY, EDUCATION, HEALTH, UTILITIES, UTILITIES, UTILITIES, UTILITIES, EDUCATION, CULTURE, EDUCATION, EDUCATION, CULTURE, TRANSPORT, TRANSPORT, TRANSPORT]
+/** in the order of the kinds of facility, then landmarks, streets, crossings, buses and prisons */
+const OF_KIND = [SECURITY, SECURITY, EDUCATION, HEALTH, UTILITIES, UTILITIES, UTILITIES, UTILITIES, EDUCATION, CULTURE, EDUCATION, EDUCATION, CULTURE, TRANSPORT, TRANSPORT, TRANSPORT, SECURITY]
 /** the department in charge of a kind of facility or proposal */
 export const inCharge = (kind: number) => OF_KIND[kind]
 

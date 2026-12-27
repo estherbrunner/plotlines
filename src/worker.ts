@@ -1,5 +1,5 @@
 import { Sim, type Merger, defaultOptions, CLASS_AREA, type Options, type Policy, type World, type Stats, TRADES, TASTES, KEEN, COOL } from './sim.ts'
-import { BUS, KINDS, LANDMARKS, type Deed, type Site, type Move } from './services.ts'
+import { BUS, PRISON, KINDS, LANDMARKS, type Deed, type Site, type Move } from './services.ts'
 import { DEPOT_ROOM, type Plan } from './buses.ts'
 import { hash } from './rng.ts'
 import { BLOCK } from './map.ts'
@@ -18,7 +18,7 @@ export interface View { use: Int8Array; floors: Uint8Array; /** share of each pl
   cover: Float32Array; around: Float32Array; /** how often each street was widened */ lanes: Uint8Array
   /** per street: 0 not there, 1 open, 2 being built */ built: Uint8Array; /** plots with a street in front of them */ ready: Uint8Array
   /** how much residents care, on average, at [taste * plots + plot]; -1: nobody lives there */ taste: Float32Array
-  /** fumes, and share of the natural trees on free land still standing, per crossing; trees per plot */ smog: Float32Array; alive: Float32Array; woods: Float32Array }
+  /** fumes, and share of the natural trees on free land still standing, per crossing; trees per plot */ smog: Float32Array; /** thefts around each crossing, 1: as many as people are used to */ crime: Float32Array; alive: Float32Array; woods: Float32Array }
 export interface PublicInfo {
   /** share of the wanted staff the budget pays for */
   /** per department: the part of the staff it asks for that the budget pays */ funded: Float64Array; /** per department: what all it asks for costs a month, and for streets as good as usual */ needs: { staff: number; running: number; repairs: number; streets: number }[]
@@ -79,7 +79,7 @@ const money = (x: number) => Math.round(x).toLocaleString('en-GB')
 const use = ['small flats', 'two-room flats', 'family flats', 'large homes', 'small premises', 'medium premises', 'large premises', 'halls', 'large halls']
 
 const view = (s: Sim): View => {
-  const n = s.map.plots, edge = s.frontier(), v: View = { use: s.bCls.slice(), floors: s.bFloors.slice(), foot: s.bCover.slice(), rent: new Float32Array(n), land: new Float32Array(n), empty: new Float32Array(n), busy: s.bBusy.slice(), flow: s.traffic.flow.slice(), open: s.open.slice(), price: new Float64Array(0), years: new Float64Array(0), slow: s.traffic.T.map((t, e) => t / s.traffic.free[e]), zone: Uint8Array.from(s.map.pnode, k => s.zone(k)), mergers: s.mergers.splice(0), barred: Uint8Array.from(edge.near, (x, t) => x < 0 ? 0 : !edge.area[t] ? 2 : !edge.linked[t] ? 1 : s.landIn ? 3 : 0), cover: new Float32Array(n * KINDS.length), around: new Float32Array(n), lanes: s.traffic.lanes.slice(), built: s.traffic.built.slice(), ready: s.ready.slice(), taste: new Float32Array(n * TASTES.length).fill(-1), smog: s.air.smog.slice(), alive: new Float32Array(s.map.nodes), woods: s.woods.slice() }
+  const n = s.map.plots, edge = s.frontier(), v: View = { use: s.bCls.slice(), floors: s.bFloors.slice(), foot: s.bCover.slice(), rent: new Float32Array(n), land: new Float32Array(n), empty: new Float32Array(n), busy: s.bBusy.slice(), flow: s.traffic.flow.slice(), open: s.open.slice(), price: new Float64Array(0), years: new Float64Array(0), slow: s.traffic.T.map((t, e) => t / s.traffic.free[e]), zone: Uint8Array.from(s.map.pnode, k => s.zone(k)), mergers: s.mergers.splice(0), barred: Uint8Array.from(edge.near, (x, t) => x < 0 ? 0 : !edge.area[t] ? 2 : !edge.linked[t] ? 1 : s.landIn ? 3 : 0), cover: new Float32Array(n * KINDS.length), around: new Float32Array(n), lanes: s.traffic.lanes.slice(), built: s.traffic.built.slice(), ready: s.ready.slice(), taste: new Float32Array(n * TASTES.length).fill(-1), smog: s.air.smog.slice(), crime: s.crime.rate.slice(), alive: new Float32Array(s.map.nodes), woods: s.woods.slice() }
   for (const w of s.services.spans) for (const e of s.map.crossings[w.crossing].links) v.built[e] = v.built[e ^ 1] = 2
   const once = new Float32Array(s.map.nodes)
   // trees felled for buildings do not count as withered
@@ -106,7 +106,7 @@ const view = (s: Sim): View => {
   return v
 }
 
-const site = (s: Sim, x: Site, kind: number): SiteInfo => ({ what: x.what, name: x.name, links: x.links ?? [], bus: x.bus, gain: x.gain, opens: x.opens ?? 0, draw: x.mark < 0 ? 0 : LANDMARKS[x.mark].draw * x.size, plots: x.plots, price: x.price, monthly: x.monthly, room: x.mark < 0 && KINDS[kind] ? s.services.room(kind, x.size) : 0, near: x.near, effect: x.effect, fund: 0 })
+const site = (s: Sim, x: Site, kind: number): SiteInfo => ({ what: x.what, name: x.name, links: x.links ?? [], bus: x.bus, gain: x.gain, opens: x.opens ?? 0, draw: x.mark < 0 ? 0 : LANDMARKS[x.mark].draw * x.size, plots: x.plots, price: x.price, monthly: x.monthly, room: kind === PRISON ? s.services.jailRoom(x.size) : x.mark < 0 && KINDS[kind] ? s.services.room(kind, x.size) : 0, near: x.near, effect: x.effect, fund: 0 })
 /** what a proposed site costs by now, and whether it can still be had */
 const now = (s: Sim, kind: number, x: Site) => { const t = s.services.today(kind, x); return t ? { price: t.price } : { gone: true } }
 /** the yearly value of the land that pays land tax */
@@ -134,10 +134,11 @@ const describe = (s: Sim, p: number): PlotInfo => {
   if (own) {
     const v = s.services, ready = own.opens <= s.month, name = v.nameOf(own)
     info.title = ready ? own.works > s.month ? `${name}, works for ${own.works - s.month} more months` : name : `${name}, opens in ${own.opens - s.month} months`
-    f.push(own.kind === BUS ? ['Room for', `${Math.round(DEPOT_ROOM * own.size)} buses`] : own.mark < 0 ? ['Built for', `${money(s.services.room(own.kind, own.size))} ${KINDS[own.kind].users ?? 'people'}`] : ['Draws', `${money(LANDMARKS[own.mark].draw * own.size * v.condition(own))} hotel nights a month`], ['Building it today', money(v.value(own))])
+    f.push(own.kind === BUS ? ['Room for', `${Math.round(DEPOT_ROOM * own.size)} buses`] : own.kind === PRISON ? ['Built for', `${money(v.jailRoom(own.size))} prisoners`] : own.mark < 0 ? ['Built for', `${money(s.services.room(own.kind, own.size))} ${KINDS[own.kind].users ?? 'people'}`] : ['Draws', `${money(LANDMARKS[own.mark].draw * own.size * v.condition(own))} hotel nights a month`], ['Building it today', money(v.value(own))])
     if (ready) f.push(['Last renewed', `${Math.round(v.age(own))} years ago, lasts about ${v.life(own)}`], ['Condition', `${Math.round(v.condition(own) * 100)}%`])
     if (ready && own.kind === BUS) f.push(['Out on the streets', `${Math.round(v.busesAt(own))} buses`])
-    if (ready && own.mark < 0) f.push(['Serves', `${money(own.load)} ${own.kind === BUS ? 'commuters' : KINDS[own.kind].users ?? 'people'}`], ['Quality', `${Math.round(Math.min(1, own.quality) * 100)}%`])
+    if (ready && own.mark < 0) f.push(['Serves', `${money(own.load)} ${own.kind === BUS ? 'commuters' : own.kind === PRISON ? 'prisoners' : KINDS[own.kind].users ?? 'people'}`], ['Quality', `${Math.round(Math.min(1, own.quality) * 100)}%`])
+    if (ready && own.kind === 0) f.push(['Prison cells', `${v.policeCells(own)}`])
     if (own.firm >= 0) f.push(['Staff', `${s.fHeads[own.firm]}, ${s.fVac[own.firm]} jobs open`], ['Pay', `${money(s.fWage[own.firm])} a month`])
     return info
   }

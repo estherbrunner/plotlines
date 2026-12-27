@@ -2,6 +2,7 @@ import { BUILDING, DEPARTMENTS, FINANCE, LEAST, allot, divide, INCOME, PLANNING,
 import { WIDENINGS } from './streets.ts'
 import { FUMES, NOISE, type Sim } from './sim.ts'
 import { Rng, unit } from './rng.ts'
+import { cellsOf } from './crime.ts'
 import { BUS_COST, BUS_RUNNING, CREW, DEPOT_ROOM, STOP_COST, type Plan } from './buses.ts'
 
 export interface Kind {
@@ -38,7 +39,7 @@ export const KINDS: Kind[] = [
   { id: 'university', names: ['Small university', 'University', 'Large university'], plots: 3, capacity: 600, cost: 42e6, staff: 130, running: 70000, reach: 15, by: 'minutes', effect: .1, radius: 600, weight: .05, share: .012, users: 'students' },
 ]
 const K = KINDS.length
-export const SCHOOL = 2, HOSPITAL = 3, SECONDARY = 8, PARK = 9, ESSENTIAL = 9, VOCATIONAL = 10, UNIVERSITY = 11, LANDMARK = 12, STREET = 13, CROSSING = 14, BUS = 15
+export const SCHOOL = 2, HOSPITAL = 3, SECONDARY = 8, PARK = 9, ESSENTIAL = 9, VOCATIONAL = 10, UNIVERSITY = 11, LANDMARK = 12, STREET = 13, CROSSING = 14, BUS = 15, PRISON = 16
 /** schools of all kinds grow upwards where many live near: up to this many times the usual floors */
 const STOREYS = 3
 export const teaches = (k: number) => k === SCHOOL || k === SECONDARY || k === VOCATIONAL || k === UNIVERSITY
@@ -46,13 +47,17 @@ export const teaches = (k: number) => k === SCHOOL || k === SECONDARY || k === V
 export const GOALS = 3
 export type Move = 'up' | 'down' | 'remove'
 /** good for the city, but it can do without: it saves up for them */
-const useful = (k: number) => k === VOCATIONAL || k === UNIVERSITY || k === BUS
+const useful = (k: number) => k === VOCATIONAL || k === UNIVERSITY || k === BUS || k === PRISON
 /** residents from which on a city thinks about them. A university comes first, for research is worth more to a town. */
 const FROM: Record<number, number> = { [VOCATIONAL]: 20000, [UNIVERSITY]: 12000 }
 const share = (k: number) => KINDS[k]?.share ?? 1
 /** a depot: its capacity is buses, not residents, and its staff and running costs depend on how many are out */
 const DEPOT = { names: ['Bus depot', 'Bus depot', 'Bus depot'], plots: 2, capacity: DEPOT_ROOM, cost: 9e6, staff: 0, running: 0, effect: -.08, radius: 200 }
-const spec = (kind: number) => KINDS[kind] ?? DEPOT
+/** Its capacity is cells, and it needs staff for those in them. Who lives next door does not like it. */
+const JAIL = { names: ['Small prison', 'Prison', 'Large prison'], plots: 2, capacity: 100, cost: 26e6, staff: 450, running: 900000, effect: -.14, radius: 400 }
+const spec = (kind: number) => KINDS[kind] ?? (kind === PRISON ? JAIL : DEPOT)
+/** residents from which on a prison of its own is considered, and cells missing */
+const PRISON_PEOPLE = 15000, PRISON_LACK = 12
 /** residents from which on buses are considered */
 const BUS_PEOPLE = 20000
 /** the most a rider may cost the city a month, beyond the fare, for a line to be worth asking the mayor about */
@@ -126,6 +131,8 @@ const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x
 const WOODS = .15, WOODED = .5
 /** what twice as many accidents as usual cost everybody in well-being */
 const FEAR = .03
+/** what twice as many thefts as usual cost those who live there, and up to how many times the usual it gets worse */
+const DREAD = .05, DREAD_TOP = 5
 /** effect of a landmark next door */
 const PRIDE = .12
 /** all good neighbours together never do more than this, as much as the worst fumes */
@@ -138,7 +145,7 @@ export class Services {
   sim: Sim; list: Facility[] = []; proposals: Proposal[] = []
   /** quality per kind and junction at [kind * nodes + node], and effects of streets and facilities on the homes there */
   cover: Float32Array; /** what cover would be with all staff in place and nothing worn: distance and room only */ served: Float32Array; ext: Float32Array
-  residents: Float64Array; /** per kind: who uses it at each junction. Everybody, except for schools */ users: Float64Array[]; without: Uint8Array; running = 0; keep = 0; /** the same per department */ runs = new Float64Array(DEPARTMENTS.length); keeps = new Float64Array(DEPARTMENTS.length); provision = 0; retry = new Float64Array(BUS + 1); nextId = 1; mean = new Float64Array(K).fill(1); uncovered = 0
+  residents: Float64Array; /** per kind: who uses it at each junction. Everybody, except for schools */ users: Float64Array[]; without: Uint8Array; running = 0; keep = 0; /** the same per department */ runs = new Float64Array(DEPARTMENTS.length); keeps = new Float64Array(DEPARTMENTS.length); provision = 0; retry = new Float64Array(PRISON + 1); nextId = 1; mean = new Float64Array(K).fill(1); uncovered = 0
   /** share of the wanted staff the budget pays for */
   /** per department: the part of the staff it asks for that the budget pays */ funded = new Float64Array(DEPARTMENTS.length).fill(1); nodePlots: number[][]; homes = 0; growth = .02
   log: { month: number; text: string }[] = []
@@ -230,7 +237,7 @@ export class Services {
       // each kind has its turn every two years
       if (sim.o.merge && month >= 60) this.gather(month / 3 % ESSENTIAL)
       this.widen(); this.cross()
-      if (sim.o.buses && month % 6 === 0) this.ride()
+      this.lockUp(); if (sim.o.buses && month % 6 === 0) this.ride()
     }
     if (sim.o.buses) this.dispatch()
     this.decide()
@@ -332,6 +339,7 @@ export class Services {
       keep += v * UPKEEP * (1 + 1.5 * Math.min(1.5, age) ** 2); if (this.sim.o.ageing) provision += v * .65 / this.life(f) / 12
       if (f.mark >= 0) { run += LANDMARKS[f.mark].running * f.size * this.sim.level; draw += LANDMARKS[f.mark].draw * f.size * good * f.quality; fame += good * f.size * f.quality }
       else if (f.kind === BUS) run += this.busesAt(f) * BUS_RUNNING * this.sim.level
+      else if (f.kind === PRISON) run += JAIL.running * CLASSES[f.level].running * f.load / 1000 * this.sim.level
       else run += KINDS[f.kind].running * CLASSES[f.level].running * Math.min(f.load, this.room(f.kind, f.size)) / 1000 * this.expect * this.sim.level
       runs[d] += run - ran; keeps[d] += keep - kept
     }
@@ -363,7 +371,7 @@ export class Services {
   tend() {
     const { sim } = this
     // the first two years offices are still being staffed
-    if (sim.month >= 24) for (const [d, firms] of [[FINANCE, sim.offices], [PLANNING, [this.planners]]] as const) {
+    if (sim.month >= 24) for (const [d, firms] of [[FINANCE, sim.offices], [PLANNING, [this.planners]], [SOCIAL, [this.social]]] as const) {
       const part = firms.reduce((s, f) => s + sim.fL[f], 0) / Math.max(.5, this.asked[d])
       this.skill[d] += (Math.min(1, part / ENOUGH) - this.skill[d]) * .2
       if (this.skill[d] > .99 && part >= ENOUGH) this.skill[d] = 1
@@ -376,7 +384,7 @@ export class Services {
   }
   /** the office that pays out support and pensions */ social = -1
   /** the office that permits buildings, lays out streets and buys land */ planners = -1
-  /** how well Finance and Planning do their work: 1 with enough staff */ skill = [1, 1]
+  /** how well the offices of Finance, Planning and Social security do their work: 1 with enough staff */ skill = DEPARTMENTS.map(() => 1)
   /** proposals Finance is still working on: since when, and when they were last wanted */
   private drafts = new Map<string, { since: number; last: number }>()
   /** A minister wants something. With too few people in Finance it takes longer until it is worked out, and the best site or size may be missed. */
@@ -402,6 +410,7 @@ export class Services {
     for (const f of this.list) if (f.firm >= 0) {
       if (f.mark >= 0) { want.set(f.firm, LANDMARKS[f.mark].staff * f.size); continue }
       if (f.kind === BUS) { want.set(f.firm, CREW * Math.max(2, this.busesAt(f)) + 2); continue }
+      if (f.kind === PRISON) { want.set(f.firm, this.guards(f)); continue }
       const e = KINDS[f.kind], cap = this.room(f.kind, f.size)
       want.set(f.firm, e.staff * CLASSES[f.level].staff * Math.min(cap, Math.max(f.load, cap * (f.opens > sim.month - 6 ? .6 : .15))) / 1000 * this.expect * P[e.id])
     }
@@ -429,7 +438,7 @@ export class Services {
   /** how a household feels about its services; every kind it lacks altogether hurts extra */
   feel(h: number, n: number) {
     const { sim } = this, N = sim.map.nodes
-    let kids = 0, teens = 0, old = 0, s = this.ext[n] + this.fame - FEAR * (this.sim.danger - 1)
+    let kids = 0, teens = 0, old = 0, s = this.ext[n] + this.fame - FEAR * (this.sim.danger - 1) - DREAD * (Math.min(DREAD_TOP, this.sim.crime.rate[n]) - 1)
     for (let i = sim.hHead[h]; i >= 0; i = sim.pNext[i]) { const a = sim.pAge[i]; if (a > 40 && a <= 144) kids = 1; else if (a > 144 && a < 228) teens = 1; else if (a > 780) old = 1 }
     s += KINDS[PARK].weight * 2 * sim.likes(h, 1) * this.cover[PARK * N + n]
     for (let k = 0; k < ESSENTIAL; k++) {
@@ -560,6 +569,7 @@ export class Services {
     if (s.mark >= 0) return this.list.some(f => f.mark === s.mark) ? undefined : this.landmarkSite(s.mark) ?? undefined
     if (s.what === 'line') return this.lineSite(s.bus!)
     if (s.what === 'depot') return this.depotSite(s.bus!)
+    if (kind === PRISON) return this.prisonSite(s.level)
     return this.search(kind, [s.level], sim.month, false)[0]
   }
   forget(g: { id: number; site: Site }) { this.rank(g.id, 'remove'); this.log.push({ month: this.sim.month, text: `No longer needed: ${g.site.name}. The savings stay in the fund` }) }
@@ -597,7 +607,7 @@ export class Services {
       if (f.opens > month || f.works > month || f.ask > month || f.closes || this.age(f) < this.life(f) * .72 || this.spoken(f) && this.condition(f) > .6 || this.proposals.some(p => p.sites[0].of === f)) continue
       const deeds: Deed[] = f.mark < 0 && f.kind < PARK && f.level < 2 ? ['patch', 'renew', 'cleaner'] : ['patch', 'renew'], sites = deeds.map(d => this.site(f, d))
       const e = spec(f.kind), clean = f.mark < 0 && deeds.length > 2 && sites[2].price < sites[1].price * 1.5 && e.effect < -.2
-      this.offer({ id: this.nextId++, kind: f.kind, topic: 'renew', state: this.condition(f), month, far: 0, pop: Math.round(f.load), cap: Math.round(f.mark < 0 && f.kind !== BUS ? this.room(f.kind, f.size) : 0), sites, pick: clean ? 2 : 1 })
+      this.offer({ id: this.nextId++, kind: f.kind, topic: 'renew', state: this.condition(f), month, far: 0, pop: Math.round(f.load), cap: Math.round(f.kind === PRISON ? JAIL.capacity * f.size : f.kind < K ? this.room(f.kind, f.size) : 0), sites, pick: clean ? 2 : 1 })
     }
   }
   /** a landmark for prestige and visitors, once the basics are paid for */
@@ -653,6 +663,58 @@ export class Services {
       plots.push(best)
     }
     return plots
+  }
+
+  // ---------- prisons ----------
+  policeCells(f: Facility) { return Math.floor(cellsOf(f.level, f.size / CLASSES[f.level].size)) }
+  jailRoom(size: number) { return JAIL.capacity * size }
+  /** staff a prison needs for those in it, and a few for empty cells */
+  guards(f: Facility) { return JAIL.staff * CLASSES[f.level].staff * Math.max(f.load, JAIL.capacity * f.size * .3) / 1000 }
+  /** Cells the city can use: a few in police stations, more in headquarters, and prisons as far as there is staff to look after them. Those in custody fill the police cells first. */
+  cells() {
+    const { month } = this.sim, open = this.list.filter(f => f.opens <= month), jails = open.filter(f => f.kind === PRISON)
+    let police = 0, built = 0, able = 0
+    for (const f of open) if (f.kind === 0) police += this.policeCells(f)
+    for (const f of jails) built += JAIL.capacity * f.size
+    for (const f of jails) {
+      f.load = Math.min(1, Math.max(0, this.sim.crime.inmates - police) / built) * JAIL.capacity * f.size
+      f.quality = Math.min(1, this.crew(f, this.guards(f)) / ENOUGH) * this.condition(f)
+      // guards are hired as the cells fill
+      able += JAIL.capacity * f.size * f.quality
+    }
+    return police + able
+  }
+  /** the cells there will be once everything approved is open */
+  cellsSoon() { return this.list.reduce((s, f) => s + (f.kind === PRISON ? JAIL.capacity * f.size : f.kind === 0 ? this.policeCells(f) : 0), 0) }
+  /** a prison, or a larger one, once thieves are let go for want of a cell */
+  lockUp() {
+    const { sim } = this, { month, crime } = sim, short = crime.wanted * (1 + clamp(this.growth * 3, 0, .25)) - this.cellsSoon()
+    if (month < Math.max(48, this.retry[PRISON]) || this.homes < PRISON_PEOPLE || short < PRISON_LACK || this.saves(PRISON) || this.proposals.some(p => p.kind === PRISON && p.topic === 'build') || this.list.some(f => f.kind === PRISON && (f.opens > month || f.works > month))) return
+    const sites = [0, 1, 2].flatMap(l => this.prisonSite(l) ?? []), old = this.list.find(f => f.kind === PRISON && f.steps < 4)
+    if (old) sites.push(this.site(old, 'extend'))
+    if (!sites.length) { this.retry[PRISON] = month + 12; return }
+    // the cheapest that is large enough
+    let pick = sites.findIndex(s => JAIL.capacity * s.size >= short)
+    if (pick < 0) pick = sites.reduce((b, s, i) => s.size > sites[b].size ? i : b, 0)
+    sites.forEach((s, i) => { if (JAIL.capacity * s.size >= short && s.price < sites[pick].price) pick = i })
+    this.offer({ id: this.nextId++, kind: PRISON, topic: 'build', state: 1, month, far: Math.round(short), pop: Math.round(crime.wanted), cap: Math.round(this.cellsSoon()), sites, pick })
+  }
+  /** cheap land with few neighbours */
+  prisonSite(level: number): Site | undefined {
+    const { sim } = this, { map: m } = sim, c = CLASSES[level], r = new Rng(sim.o.seed, level, sim.month, 92), town = this.town(), cost = JAIL.cost * c.cost * sim.publicPrice, effect = effectOf(PRISON, level)
+    let best: Site | undefined, top = -1e18
+    for (let i = 0; i < 40 && town.length; i++) {
+      const node = town[r.int(town.length)]
+      let near = 0
+      for (let n = 0; n < m.nodes; n++) if (this.residents[n] && Math.hypot(m.nx[n] - m.nx[node], m.ny[n] - m.ny[node]) < JAIL.radius) near += this.residents[n]
+      for (const p of this.nodePlots[node]) {
+        const plots = this.lot(p, JAIL.plots + c.plots)
+        if (!plots) continue
+        const land = plots.reduce((s, q) => s + sim.worth(q) * 1.1, 0), price = cost + land + this.dig(plots), score = -price - plots.reduce((s, q) => s + sim.bUnits[q], 0) * 40000 + near * effect * 20000
+        if (score > top) { top = score; best = { what: 'new', name: JAIL.names[level], mark: -1, level, plots, node, size: c.size, land, price, gain: 0, harm: 0, near, effect, monthly: cost * UPKEEP + (JAIL.staff * c.staff * sim.meanWageNow + JAIL.running * c.running * sim.level) * JAIL.capacity * c.size / 1000 } }
+      }
+    }
+    return best
   }
 
   // ---------- streets ----------
@@ -891,7 +953,7 @@ export class Services {
     if (s.what === 'new' || s.what === 'replace') {
       if (taken() || s.mark < 0 && !this.permitted(s.node, k, s.level) || s.gone?.some(g => g.closes || !this.list.includes(g))) return
       const land = s.plots.reduce((a, q) => a + sim.worth(q) * 1.1, 0)
-      return { ...s, land, price: (s.mark < 0 ? KINDS[k].cost * CLASSES[s.level].cost * s.size / CLASSES[s.level].size * sim.publicPrice : this.landmarkPrice(s.mark)) + land + this.dig(s.plots) }
+      return { ...s, land, price: (s.mark < 0 ? spec(k).cost * CLASSES[s.level].cost * s.size / CLASSES[s.level].size * sim.publicPrice : this.landmarkPrice(s.mark)) + land + this.dig(s.plots) }
     }
     if (s.what === 'depot') return taken() ? undefined : this.depotSite(s.bus!, s.plots)
     return s.what === 'line' ? this.lineSite(s.bus!) : s.of ? this.site(s.of, s.what) : s
@@ -987,7 +1049,7 @@ export class Services {
     return left
   }
   /** how much a facility pollutes, on the scale of the zones: 2 like a factory, 1 like a workshop. The cleanest class of plants counts as 1. */
-  fumes(k: number, level: number) { return KINDS[k].effect > -.2 ? 0 : level < 2 ? 2 : 1 }
+  fumes(k: number, level: number) { return spec(k).effect > -.2 ? 0 : level < 2 ? 2 : 1 }
   /** The city keeps to its own zones. What is allowed nowhere has to go to the outskirts, for no city can do without. */
   permitted(node: number, k: number, level: number) {
     const { sim } = this, { policy: P } = sim, x = this.fumes(k, level)
