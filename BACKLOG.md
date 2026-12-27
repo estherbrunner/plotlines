@@ -21,6 +21,14 @@ None open.
   - Not yet: streets of their own inside a site, private campuses and shopping centres, schools that grow upwards instead of outwards, new prices for new sizes. Baselines: `npm run verify save` and `npm run compare save` after merging.
   - Look at: whether sites are where you would want them and large enough; whether claims hold back too much building.
 
+- [ ] T82 A skeleton of main roads, and small streets that emerge, on branch `street-skeleton`, which contains T80. Replaces the fixed sites and the rule that keeps them for public buildings.
+  - Tiles are 600 × 600 m, the region 6.6 × 6.6 km. Three ring roads and the arterial roads are planned first and run through; smaller main roads divide the rest into blocks, from about 6 hectares in the centre to 30 near the edge. Roads run in long curves at a steady incline and rather along water.
+  - Players never see the plan. Main roads are built in pieces; small streets and plots appear when somebody needs land. A public building takes a site as deep as it needs inside a block, and new halls have one storey and reach back into open land, on plots up to 115 m deep (part of T81).
+  - When a larger facility replaces smaller ones, their staff move along. Before, it opened nearly empty, and one city of 82,000 went without a hospital for a year and lost a quarter of its people.
+  - Measured against `main`: `npm run verify full` passed for ten cities before that last fix; after it two of the ten and `npm run verify` ran again and passed. Before the fix 5% fewer people in all, well-being .50 instead of .52 on average, but .39 instead of .53 on hilly land. The city with a large forced debt recovers worse than on `main`: it falls by 36% and ends with 30,000 instead of 55,000 people.
+  - Not yet: `npm run compare`; factories of 10,000 m². Planning a new city's roads takes about 8 seconds on the server. Baselines: `npm run verify save` and `npm run compare save` after merging.
+  - Look at: whether the city still feels free to grow where you want; whether small streets look natural; why hilly cities are less happy.
+
 ## Cluster: Traffic (changes the economy, new baseline)
 
 Measured in six cities after 45 years (flat 1 and coast 3, three runs each). Widening works: of 348 jammed streets, 27 were still jammed a year later and 43 after five years. But they then carry about 65% more cars, and jams appear elsewhere: most jammed streets were never widened. Esther sees the same in two large cities (T74): roads out of the region flow, jams stand in the centre and in new industrial zones where widening has not caught up. Lorries make a quarter of the kilometres of work and freight traffic, but only 1 to 6% of the time lost in jams; the rest are people driving to work. Shopping trips are not counted.
