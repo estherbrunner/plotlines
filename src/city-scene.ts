@@ -168,13 +168,14 @@ export class CityScene {
       if (!r && !busy && v.use[p] < 0) continue
       const c = [0, 1, 2, 3].map(k => [m.poly[p * 8 + k * 2], m.poly[p * 8 + k * 2 + 1]]), lerp = (a: number, b: number) => [0, 1].map(k => (c[0][k] * (1 - a) + c[1][k] * a) * (1 - b) + (c[3][k] * (1 - a) + c[2][k] * a) * b)
       // the lot, laid onto the ground
-      const base = pos.length / 3, tone = r?.park ? [.13, .3, .07] : busy ? [.35, .26, .16] : v.use[p] >= 4 || r ? [.33, .33, .32] : [.2, .29, .11]
-      const N = 3 + 2 * (m.grown?.[p] ?? 0)
-      for (let b = 0; b < 4; b++) for (let a = 0; a <= N; a++) { const [x, y] = lerp(a / N, b / 3); pos.push(x - s, at(x, y) + .15, y - s); col.push(...tone) }
-      for (let b = 0; b < 3; b++) for (let a = 0; a < N; a++) { const o = base + b * (N + 1) + a; idx.push(o, o + N + 1, o + 1, o + 1, o + N + 1, o + N + 2) }
+      const base = pos.length / 3, wide = Math.hypot(c[1][0] - c[0][0], c[1][1] - c[0][1]), deep = Math.hypot(c[3][0] - c[0][0], c[3][1] - c[0][1]), room = wide * deep, large = room > 6000, tone = r?.park || r && large && !busy ? [.13, .3, .07] : busy ? [.35, .26, .16] : v.use[p] >= 4 || r ? [.33, .33, .32] : [.2, .29, .11]
+      // fine enough to follow the ground
+      const N = large ? Math.ceil(wide / 12) : 3 + 2 * (m.grown?.[p] ?? 0), D = large ? Math.ceil(deep / 12) : 3
+      for (let b = 0; b <= D; b++) for (let a = 0; a <= N; a++) { const [x, y] = lerp(a / N, b / D); pos.push(x - s, at(x, y) + .15, y - s); col.push(...tone) }
+      for (let b = 0; b < D; b++) for (let a = 0; a < N; a++) { const o = base + b * (N + 1) + a; idx.push(o, o + N + 1, o + 1, o + 1, o + N + 1, o + N + 2) }
       if (r?.park && !busy) continue
       // the building, square to the street
-      const { x: cx, y: cy, u, w } = footprint(m.poly.subarray(p * 8, p * 8 + 8), r ? .55 : busy ? .4 : clamp(v.foot[p], .15, .75))
+      const { x: cx, y: cy, u, w } = footprint(m.poly.subarray(p * 8, p * 8 + 8), r ? large ? clamp(2500 / room + .06, .1, .4) : .55 : busy ? .4 : clamp(v.foot[p], .15, .75))
       const hs = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => at(cx + u[0] * a + w[0] * b, cy + u[1] * a + w[1] * b)), low = Math.min(...hs) - 1
       const top = Math.max(...hs) + (busy ? 1.5 : r ? r.h : v.floors[p] * FLOOR + .6), flip = u[0] * w[1] - u[1] * w[0] < 0 ? -1 : 1
       walls.push({ p, m: new THREE.Matrix4().set(u[0] * 2 * flip, 0, w[0] * 2, cx - s, 0, top - low, 0, low, u[1] * 2 * flip, 0, w[1] * 2, cy - s, 0, 0, 0, 1) })
@@ -483,9 +484,32 @@ export class CityScene {
     this.spot.renderOrder = 9; this.spot.frustumCulled = false
     if (!this.spot.parent) this.land.scene.add(this.spot)
   }
+  /** stripes around land kept for the public: broken ones where it is only claimed, whole ones once the city owns it */
+  fences = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicNodeMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -4 })); fenced = ''
+  fence(m: Mapping, held: Uint8Array) {
+    const list = Array.from(held.keys()).filter(p => held[p]), key = list.map(p => p + ':' + held[p]).join()
+    if (key === this.fenced) return
+    this.fenced = key
+    const s = this.shift, pos: number[] = [], col: number[] = [], idx: number[] = []
+    for (const p of list) {
+      const q = m.poly.subarray(p * 8, p * 8 + 8), { r, g, b } = this.hue(held[p] === 1 ? '#f4f1e6' : '#ff2d7e')
+      for (let k = 0; k < 4; k++) {
+        const x = q[k * 2], y = q[k * 2 + 1], dx = q[(k * 2 + 2) % 8] - x, dy = q[(k * 2 + 3) % 8] - y, l = Math.hypot(dx, dy) || 1, n = Math.ceil(l / 6), u = -dy / l * .9, v = dx / l * .9
+        for (let i = 0; i < n; i += held[p] === 3 ? 1 : 2) {
+          const o = pos.length / 3
+          for (const [t, w] of [[i / n, 1], [(i + 1) / n, 1], [(i + 1) / n, -1], [i / n, -1]]) { const X = x + dx * t + u * w - s, Z = y + dy * t + v * w - s; pos.push(X, this.land.heightAt(X, Z) + .7, Z); col.push(r, g, b) }
+          idx.push(o, o + 1, o + 2, o, o + 2, o + 3)
+        }
+      }
+    }
+    this.fences.geometry.dispose()
+    const g = this.fences.geometry = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeBoundingSphere()
+    if (!this.fences.parent) this.land.scene.add(this.fences)
+  }
   framed = ''
   label({ map: m, view: v, city, tag, tile, plot, spot }: Look) {
-    this.tags.clear(); this.point(m, spot)
+    this.tags.clear(); this.point(m, spot); this.fence(m, v.held)
     const s = this.shift, mid = (p: number) => [(m.poly[p * 8] + m.poly[p * 8 + 4]) / 2 - s, (m.poly[p * 8 + 1] + m.poly[p * 8 + 5]) / 2 - s]
     for (const f of city?.facilities ?? []) {
       const [x, z] = mid(f.plots[0])

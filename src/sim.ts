@@ -40,6 +40,8 @@ export interface Policy {
   support: number; pension: number
   /** share of a full wage per job lost beyond 4% unemployment that goes into extra street works */
   works: number
+  /** large sites of the street plan stay free for public buildings; nobody may build on land a minister has asked for; the city buys such land before it can pay for the building, if nothing stands there */
+  hold: boolean; claim: boolean; early: boolean
   /** the city buys land by itself while a tile pays for itself within this many years; 0: only on request */
   expand: number
   /** share the city pays: of childcare fees, and of training for people without work */
@@ -83,14 +85,16 @@ export interface Options { seed: number; people: number; side: number; days: 3 |
   merge: number
   /** 1: the city may run buses */
   buses: number
+  /** 1: the street plan leaves room for large sites */
+  sites: number
   /** land tiles per side at the start; 0: the whole map */
   tiles: number }
 
 export const defaultOptions = (): Options =>
-  ({ seed: 1, people: 10000, side: 18, days: 7, samples: 40, rentSpeed: 1, wageSpeed: 1, carCost: 1, staffCost: 1, temper: 1, trades: 1, patience: 1, invest: 1, startups: 1, local: 1, inflation: 1, noise: 1, cluster: 1, fair: 1, rising: 1, ageing: 1, luxury: 1, foresight: 1, openLabour: 1, purse: 5000, drive: 2, tastes: 1, pull: 1, inherit: .6, merge: 1, buses: 1, tiles: 0 })
+  ({ seed: 1, people: 10000, side: 18, days: 7, samples: 40, rentSpeed: 1, wageSpeed: 1, carCost: 1, staffCost: 1, temper: 1, trades: 1, patience: 1, invest: 1, startups: 1, local: 1, inflation: 1, noise: 1, cluster: 1, fair: 1, rising: 1, ageing: 1, luxury: 1, foresight: 1, openLabour: 1, purse: 5000, drive: 2, tastes: 1, pull: 1, inherit: .6, merge: 1, buses: 1, sites: 1, tiles: 0 })
 
 export const defaultPolicy = (): Policy =>
-  ({ incomeTax: .19, landTax: .01, maxCoverage: .55, floorsCentre: 20, floorsInner: 8, floorsOuter: 20, fumesCentre: 0, fumesInner: 1, fumesOuter: 2, streets: .15, save: .08, carTax: 0, fare: 30, bus: 1, services: 1, police: 1, fire: 1, school: 1, secondary: 1, vocational: 1, university: 1, hospital: 1, water: 1, power: 1, waste: 1, sewage: 1, park: 1, renew: true, urgent: .05, touristTax: 0, wait: 6, support: 1300, pension: 0, retire: 65, childcare: 0, retrain: 0, works: 0, expand: 0 })
+  ({ incomeTax: .19, landTax: .01, maxCoverage: .55, floorsCentre: 20, floorsInner: 8, floorsOuter: 20, fumesCentre: 0, fumesInner: 1, fumesOuter: 2, streets: .15, save: .08, carTax: 0, fare: 30, bus: 1, services: 1, police: 1, fire: 1, school: 1, secondary: 1, vocational: 1, university: 1, hospital: 1, water: 1, power: 1, waste: 1, sewage: 1, park: 1, renew: true, urgent: .05, touristTax: 0, wait: 6, support: 1300, pension: 0, retire: 65, childcare: 0, retrain: 0, works: 0, hold: true, claim: true, early: true, expand: 0 })
 
 /** What people differ in. Everyone has a number from 0 to 1 for each: how much they care. */
 export const TASTES = ['quiet', 'green', 'space', 'lively', 'near', 'feet', 'public', 'venture', 'bold'] as const
@@ -222,7 +226,7 @@ export class Sim {
   uCap: number; uPlot: Int32Array; uCls: Uint8Array; uRent: Float32Array; uHh: Int32Array; uFirm: Int32Array; uEmpty: Int16Array; uTop = 0; uFree: number[] = []
   // plots; one building each
   bBuilt: Int16Array; bFloors: Uint8Array; bCover: Float32Array; bCls: Int8Array; bUnits: Int16Array; bFirst: Int32Array; uNext: Int32Array
-  bOwner: Int32Array; bOwnerUid: Int32Array; bDebt: Float64Array; bLand: Float32Array; bBusy: Uint8Array; bIncome: Float32Array; bPub: Uint8Array
+  bOwner: Int32Array; bOwnerUid: Int32Array; bDebt: Float64Array; bLand: Float32Array; bBusy: Uint8Array; bIncome: Float32Array; bPub: Uint8Array; /** 1: a minister asked for this land, so nobody may start building; 2: the city has bought it already */ bHeld: Uint8Array
   // firms
   fCap: number; fUid: Int32Array; fSector: Int8Array; fUnit: Int32Array; fNode: Int32Array; fCash: Float64Array; fWage: Float32Array; fA: Float32Array
   fL: Float32Array; fHeads: Int32Array; fTarget: Float32Array; fVac: Int32Array; fPosted: Int32Array; fPrice: Float32Array; fDemand: Float64Array; fServed: Float32Array
@@ -267,7 +271,7 @@ export class Sim {
   /** without `ground` the land is flat, dry and bare */
   constructor(o: Options, ground?: Ground) {
     this.o = o
-    const m = this.map = makeMap(o.seed, o.side, ground), N = m.nodes, B = m.plots
+    const m = this.map = makeMap(o.seed, o.side, ground, o.sites !== 0), N = m.nodes, B = m.plots
     this.woods = m.woods.slice()
     // the first tiles lie around the place where the city was founded
     const T = m.tiles, n = o.tiles || T, first = (v: number) => clamp(Math.round(v / (TILE * BLOCK) - n / 2), 0, T - n), left = first(m.nx[m.centre]), top = first(m.ny[m.centre])
@@ -293,7 +297,7 @@ export class Sim {
     this.hCar = new Uint8Array(H); this.hDiv = f64(H); this.hU = f32(H); this.hMoved = i32(H).fill(-1); this.hWasRent = f32(H); this.hWasMin = f32(H); this.hWasArea = f32(H)
     this.uPlot = i32(U).fill(-1); this.uCls = new Uint8Array(U); this.uRent = f32(U); this.uHh = i32(U).fill(-1); this.uFirm = i32(U).fill(-1); this.uEmpty = new Int16Array(U); this.uNext = i32(U).fill(-1)
     this.bBuilt = new Int16Array(B); this.bFloors = new Uint8Array(B); this.bCover = f32(B); this.bCls = new Int8Array(B).fill(-1); this.bUnits = new Int16Array(B); this.bFirst = i32(B).fill(-1)
-    this.bOwner = i32(B).fill(-1); this.bOwnerUid = i32(B); this.bDebt = f64(B); this.bBusy = new Uint8Array(B); this.bIncome = f32(B); this.bPub = new Uint8Array(B)
+    this.bOwner = i32(B).fill(-1); this.bOwnerUid = i32(B); this.bDebt = f64(B); this.bBusy = new Uint8Array(B); this.bIncome = f32(B); this.bPub = new Uint8Array(B); this.bHeld = new Uint8Array(B)
     this.fUid = i32(F); this.fSector = new Int8Array(F).fill(-1); this.fUnit = i32(F).fill(-1); this.fNode = i32(F); this.fCash = f64(F); this.fWage = f32(F); this.fA = f32(F)
     this.fL = f32(F); this.fHeads = i32(F); this.fTarget = f32(F); this.fVac = i32(F); this.fPosted = i32(F); this.fPrice = f32(F); this.fDemand = f64(F); this.fServed = f32(F).fill(1)
     this.fOwner = i32(F).fill(-1); this.fOwnerUid = i32(F); this.fBorn = i32(F); this.fBad = new Int16Array(F); this.fProfit = f32(F); this.fRent = f32(F); this.fNoRoom = new Int16Array(F)
@@ -333,14 +337,14 @@ export class Sim {
   frontier() {
     const { map: m } = this, T = m.tiles, S = TILE * BLOCK, area = f64(T * T), near = f64(T * T).fill(-1), full = f64(T * T)
     let land = 0, city = 0, built = 0
-    for (let p = 0; p < m.plots; p++) { area[m.ptile[p]] += m.area[p]; if (this.ready[p]) { city += m.area[p]; land += this.bLand[p]; if (this.bCls[p] >= 0 || this.bPub[p]) built += m.area[p] } }
+    for (let p = 0; p < m.plots; p++) { area[m.ptile[p]] += m.area[p]; if (this.ready[p] && !this.kept(p)) { city += m.area[p]; land += this.bLand[p]; if (this.bCls[p] >= 0 || this.bPub[p]) built += m.area[p] } }
     for (let t = 0; t < T * T; t++) {
       if (this.open[t] || !this.neighbours(t).some(k => this.open[k])) continue
       const x = (t % T + .5) * S, y = ((t / T | 0) + .5) * S
       let a = 0, v = 0, b = 0
       for (let p = 0; p < m.plots; p++) {
         const n = m.pnode[p]
-        if (!this.ready[p] || Math.abs(m.nx[n] - x) > S || Math.abs(m.ny[n] - y) > S || this.bPub[p]) continue
+        if (!this.ready[p] || Math.abs(m.nx[n] - x) > S || Math.abs(m.ny[n] - y) > S || this.bPub[p] || this.kept(p)) continue
         a += m.area[p]; v += this.bLand[p]; if (this.bCls[p] >= 0) b += m.area[p]
       }
       near[t] = a ? v / a : 0; full[t] = a ? b / a : 0
@@ -388,6 +392,8 @@ export class Sim {
   ready!: Uint8Array
   /** does the whole plot lie on land the city has bought? */
   owned(p: number) { const { corners } = this.map; return !!(this.open[corners[p * 4]] && this.open[corners[p * 4 + 1]] && this.open[corners[p * 4 + 2]] && this.open[corners[p * 4 + 3]]) }
+  /** land kept for the public: bought already, or a large site nobody else may have */
+  kept(p: number) { return this.bHeld[p] === 2 || this.map.site[p] > 0 && this.policy.hold && !this.bPub[p] && !this.bBusy[p] && this.bCls[p] < 0 }
   /** opens the plots along every street there is */
   settle() {
     const { map: m, traffic: t } = this
@@ -431,7 +437,7 @@ export class Sim {
     if (month % (1 + Math.round(10 * (1 - able)))) { if (month % 12 === 0) this.distances(); return }
     const used = f64(N), all = f64(N), value = f64(N)
     let taken = 0, ready = 0, later = 0
-    for (let p = 0; p < m.plots; p++) if (this.ready[p]) {
+    for (let p = 0; p < m.plots; p++) if (this.ready[p] && !this.kept(p)) {
       const n = m.pnode[p], a = m.area[p], u = this.bCls[p] >= 0 || this.bBusy[p] || this.bPub[p] ? a : 0
       all[n] += a; used[n] += u; if (!this.bPub[p]) value[n] += this.bLand[p]; taken += u; ready += a
     }
@@ -443,7 +449,7 @@ export class Sim {
       const a = m.from[e], b = m.to[e]
       if (!inside[a]) continue
       let area = 0
-      for (let p = m.plotAt[e >> 1]; p < m.plotAt[(e >> 1) + 1]; p++) if (this.owned(p)) area += m.area[p] * (1 - 2 * m.slope[p])
+      for (let p = m.plotAt[e >> 1]; p < m.plotAt[(e >> 1) + 1]; p++) if (this.owned(p) && !this.kept(p)) area += m.area[p] * (1 - 2 * m.slope[p])
       later += area
       const ends = [a, b].filter(n => this.nodeOpen[n])
       if (!ends.length) continue
@@ -462,7 +468,7 @@ export class Sim {
       if (this.cityCash - w.price + share < .3 * this.cityIncome) break
       this.cityCash -= w.price - share; this.fromOutside(share); this.pool += w.price; this.accounts.add(PLANNING, BUILDING, share - w.price); this.begun += w.price
       this.openStreet(w.e); this.laid += m.len[w.e]
-      for (let p = m.plotAt[w.e >> 1]; p < m.plotAt[(w.e >> 1) + 1]; p++) if (this.ready[p]) spare += m.area[p]
+      for (let p = m.plotAt[w.e >> 1]; p < m.plotAt[(w.e >> 1) + 1]; p++) if (this.ready[p] && !this.kept(p)) spare += m.area[p]
     }
     if (month % 12 === 0) this.distances()
   }
@@ -531,7 +537,7 @@ export class Sim {
       for (let i = 1; i < edge.length; i++) if (far(edge[i]) < far(edge[k])) k = i
       const [e] = edge.splice(k, 1)
       if (!this.traffic.built[e]) this.openStreet(e)
-      for (let p = m.plotAt[e >> 1]; p < m.plotAt[(e >> 1) + 1]; p++) have += m.area[p]
+      for (let p = m.plotAt[e >> 1]; p < m.plotAt[(e >> 1) + 1]; p++) if (!m.site[p]) have += m.area[p]
       look(m.from[e]); look(m.to[e])
     }
     this.distances()
@@ -541,7 +547,7 @@ export class Sim {
     let res = 0, com = 0
     const wantRes = o.people * .47, wantCom = o.people * .56 * 24
     this.foundStreets((wantRes * 75 + wantCom) / .6)
-    const order = Array.from({ length: m.plots }, (_, p) => p).filter(p => this.ready[p])
+    const order = Array.from({ length: m.plots }, (_, p) => p).filter(p => this.ready[p] && !m.site[p])
       .sort((a, b) => this.centreDist[m.pnode[a]] + h01(o.seed, a, 3, 0) * .5 - this.centreDist[m.pnode[b]] - h01(o.seed, b, 3, 0) * .5)
     for (const p of order) {
       if (res >= wantRes && com >= wantCom) break
@@ -555,7 +561,7 @@ export class Sim {
     let pop = 0
     while (pop < o.people) pop += this.hSize[this.newHousehold(r, false)]
     for (let p = 0; p < m.plots; p++) {
-      if (!this.ready[p]) continue
+      if (!this.ready[p] || m.site[p]) continue
       this.bLand[p] = m.area[p] * 150
       if (r.next() < .6) this.setOwner(p, r.int(this.hTop))
     }
@@ -1971,8 +1977,10 @@ export class Sim {
     const occ = Array.from({ length: CLASSES }, (_, c) => occupancy(c))
     for (let p = (12 - month % 12) % 12; p < m.plots; p += 12) {
       if (this.bBusy[p] || this.bPub[p] || !this.ready[p]) continue
-      // no water, power or sewer, no building permit
-      const wet = this.services.cover, dry = wet[4 * m.nodes + m.pnode[p]] < .3 || wet[5 * m.nodes + m.pnode[p]] < .3 || wet[7 * m.nodes + m.pnode[p]] < .3
+      // land where nobody else may build is cheap, but it gets dearer with what lies around it
+      if (this.kept(p)) { if (this.bHeld[p] < 2) this.bLand[p] += (Math.max(m.area[p] * 20, this.services.ground(p)) - this.bLand[p]) * .4; continue }
+      // no water, power or sewer, no building permit; nor where the city wants to build
+      const wet = this.services.cover, dry = this.bHeld[p] > 0 || wet[4 * m.nodes + m.pnode[p]] < .3 || wet[5 * m.nodes + m.pnode[p]] < .3 || wet[7 * m.nodes + m.pnode[p]] < .3
       this.c.decisions++
       const n = m.pnode[p], A = m.area[p], own = this.plotOwner(p), r = new Rng(o.seed, p, month, 71)
       let plan = this.design(p, A, m.slope[p], occ, yieldNeed)
@@ -2035,7 +2043,7 @@ export class Sim {
   asks(q: number) { return this.worth(q) * ASK }
   /** Would a larger building on this plot and those next door earn more, after paying the neighbours what they ask? Looks along the street, the cheaper side first. */
   joining(p: number, alone: Plan, old: number, luck: number, occ: number[], yieldNeed: number): { plan: Plan; plots: number[]; price: number } | undefined {
-    const { map: m } = this, free = (q: number) => q >= 0 && this.ready[q] && !this.bBusy[q] && !this.bPub[q]
+    const { map: m } = this, free = (q: number) => q >= 0 && this.ready[q] && !this.bBusy[q] && !this.bPub[q] && !this.bHeld[q] && !m.site[q]
     let quad: ArrayLike<number> = m.poly.slice(p * 8, p * 8 + 8), A = m.area[p], rise = m.slope[p] * A, price = 0, best = Math.max(alone.value * 1.03, alone.value + A), a = this.before[p], b = this.after[p], found: { plan: Plan; plots: number[]; price: number } | undefined
     const plots: number[] = []
     while (plots.length < JOIN - 1) {
@@ -2137,7 +2145,7 @@ export class Sim {
     }
     let land = 0, area = 0, lc = 0, lca = 0, le = 0, lea = 0, fl = 0, bn = 0, plots = 0, used = 0, floor = 0
     for (let p = 0; p < m.plots; p++) {
-      if (!this.ready[p]) continue
+      if (!this.ready[p] || this.kept(p)) continue
       plots++
       const d = this.centreDist[m.pnode[p]], a = m.area[p], v = this.bLand[p]
       land += v; area += a

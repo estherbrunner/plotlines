@@ -80,7 +80,7 @@ $('rules').innerHTML = `<h3>Zones</h3>${sliders('zones')}<h3>Everywhere</h3>${sl
 const val = (id: string) => +$<HTMLInputElement>(`r-${id}`).value
 /** what the last budget gives each department a month, null: what it needs; undefined if that is so for all */
 let accepted: (number | null)[] | undefined
-const policy = (): Policy => ({ ...defaultPolicy(), ...Object.fromEntries(rules.map(r => [r.id, val(r.id) / (percent.has(r.id) ? 100 : 1)])), renew: $<HTMLInputElement>('r-renew').checked, expand: $<HTMLInputElement>('r-expand').checked ? val('horizon') : 0, wait: ({ ask: 0, year: 12, self: 6 } as Record<string, number>)[$<HTMLSelectElement>('r-wait').value], ...accepted && asks() ? { amounts: accepted } : {} } as unknown as Policy)
+const policy = (): Policy => ({ ...defaultPolicy(), ...Object.fromEntries(rules.map(r => [r.id, val(r.id) / (percent.has(r.id) ? 100 : 1)])), renew: $<HTMLInputElement>('r-renew').checked, hold: $<HTMLInputElement>('r-hold').checked, claim: $<HTMLInputElement>('r-claim').checked, early: $<HTMLInputElement>('r-early').checked, expand: $<HTMLInputElement>('r-expand').checked ? val('horizon') : 0, wait: ({ ask: 0, year: 12, self: 6 } as Record<string, number>)[$<HTMLSelectElement>('r-wait').value], ...accepted && asks() ? { amounts: accepted } : {} } as unknown as Policy)
 const world = (): World => ({ exportPrice: +$<HTMLInputElement>('w-export').value / 100, interest: +$<HTMLInputElement>('w-interest').value / 100 })
 const showRules = () => {
   for (const r of rules) $(`o-${r.id}`).textContent = r.show(val(r.id))
@@ -257,7 +257,7 @@ const legend: Record<string, string> = {
   taste: 'How much the residents of each building care: strong is a lot, pale is little. Grey: nobody lives there.',
   air: 'Fumes, most from power, waste and sewage plants, many from factories, few from homes and shops: pale does no harm, strong kills every tree. Residents move away from them, and shops, hotels and research lose business. Better technology and cleaner plants help.',
   crime: 'Thefts around each home and shop: pale is what people are used to or less, strong five times as much. They rise where people are poor or out of work, where police are far away or short of staff, and where thieves are let go because every cell is taken. Lively places draw more of them.',
-  use: 'Darker means taller. <i class="home"></i> homes <i class="firm"></i> workplaces <i class="shop"></i> with a shop, restaurant or hotel <i class="lab"></i> research <i class="civic"></i> public <i class="park"></i> park <i class="site"></i> building site',
+  use: 'Darker means taller. <i class="home"></i> homes <i class="firm"></i> workplaces <i class="shop"></i> with a shop, restaurant or hotel <i class="lab"></i> research <i class="civic"></i> public <i class="park"></i> park <i class="site"></i> building site. Dashed: land kept for public buildings, red once a minister has asked for it, filled once the city has bought it',
   rent: 'Rent per m²: pale is 5, strong is 35 or more a month', land: 'Land value per m²: pale is 20, strong is 1,500 or more', services: 'Quality of public services: strong is full quality, pale is out of reach. Letters mark facilities.', around: '<i class="good"></i> trees, parks, schools, hospitals, culture and views outweigh <i class="bad"></i> traffic noise, sirens and fumes. Both are equally strong at the same depth of colour', empty: 'Share of homes or premises standing empty: strong is all',
 }
 /** a building's colour in the layer chosen */
@@ -338,6 +338,15 @@ const draw = () => {
   for (let p = 0; p < paths.length; p++) {
     if (view && !view.ready[p]) continue
     ctx.fillStyle = colour(p); ctx.fill(paths[p])
+  }
+  // land kept for the public: dashed, and filled once the city owns it
+  if (view) {
+    ctx.strokeStyle = ctx.fillStyle = dark ? '#ff5c93' : '#b3124f'; ctx.lineWidth = 1.5 / scale; ctx.setLineDash([6 / scale, 4 / scale])
+    for (let p = 0; p < paths.length; p++) if (view.held[p]) {
+      if (view.held[p] === 1) { ctx.globalAlpha = .55; ctx.stroke(paths[p]); ctx.globalAlpha = 1; continue }
+      ctx.globalAlpha = view.held[p] === 3 ? .45 : .15; ctx.fill(paths[p]); ctx.globalAlpha = 1; ctx.stroke(paths[p])
+    }
+    ctx.setLineDash([])
   }
   // the busiest streets last, so that they stay on top
   if (view && layer === 'traffic') for (const e of Array.from({ length: major.length / 2 }, (_, k) => k * 2).filter(e => view!.built[e] === 1 && over[e] !== 2 && cars(e) >= 5).sort((a, b) => cars(a) - cars(b))) {
@@ -530,6 +539,15 @@ const saving = () => {
   })
   $('goals-none').textContent = list.length ? 'The city saves for the first, then for the next. Building starts by itself once the money is there. How much the city sets aside is up to you, under “What else the city pays for”.' : 'Nothing at the moment. Choose “Save up for” at a proposal the city cannot pay for yet.'
 }
+/** land kept for what the city could not pay for yet */
+let clung = ''
+const clinging = () => {
+  const list = city?.claims ?? [], key = list.map(c => c.id + +c.bought).join()
+  $('kept').hidden = !list.length
+  if (key !== clung) { clung = key; $('claims').innerHTML = list.map(c => `<li><div><b></b><small></small></div><button data-claim="${c.id}" title="Give the land up" aria-label="Give up the land for: ${esc(c.name)}">×</button></li>`).join('') }
+  list.forEach((c, k) => { const li = $('claims').children[k]; li.querySelector('b')!.textContent = `${LETTER[c.kind]} · ${c.name}`; li.querySelector('small')!.textContent = `${hectares(c.area)}, until year ${1 + Math.floor(c.until / 12)}, ${c.bought ? 'bought' : `not bought yet: ${million(c.price)}`}` })
+}
+const hectares = (m2: number) => m2 < 1000 ? `${num(m2)} m²` : `${(m2 / 1e4).toFixed(1)} ha`
 const per = (k: number) => KINDS[k]?.users ?? 'people'
 const brings = (s: SiteInfo, k: number, est = (x: number, of: string) => span(x, `${of} ${s.name} ${s.plots[0] ?? s.links[0] ?? ''}`, num)) => s.bus ? `A bus every ${s.bus.every} minutes for about ${est(s.bus.riders, 'riders')} commuters, ${s.bus.drivers ? `${est(s.bus.drivers, 'riders')} of whom drive today` : 'none of whom drive today'}. Costs ${est(s.monthly, 'upkeep')} a month, and passes bring in ${est(s.bus.riders * val('fare'), 'riders')}.` : s.what === 'extend' && s.name.includes('depot') ? 'Room for more buses, so that another line can follow.' : s.what === 'bridge' || s.what === 'tunnel' ? `${s.opens > 5000 ? `Opens up ${num(s.opens / 10000)} hectares to build on` : `Saves about ${est(s.gain, 'gain')} hours of travel a month`} and opens in ${s.what === 'tunnel' ? 'three' : 'two'} years. Upkeep ${est(s.monthly, 'upkeep')} a month.` : s.what === 'widen' ? `Saves drivers about ${est(s.gain * .5, 'gain')} hours a month. Upkeep ${est(s.monthly, 'upkeep')} a month.`
   : s.what === 'patch' ? 'Buys a few more years.' : s.what === 'renew' ? 'As good as new.' : s.what === 'cleaner' ? 'As good as new, cleaner and cheaper to run.'
@@ -549,7 +567,8 @@ const why = (p: Proposal) => p.topic === 'renew' ? `${p.name}: condition ${Math.
   : p.kind === UNIVERSITY && p.cap < 1 ? 'There is no research here without a university: firms import what they need to know, and nobody can study.'
   : p.pop * 1.08 > p.cap || p.far < 100 ? `The city has ${num(p.pop)} ${per(p.kind)}, and what it has${p.ahead ? ' or will soon have' : ''} is built for ${num(p.cap)}${p.pop < p.cap ? ', which will be too small in a few years' : ''}.${(mine?.rows.at(-1)?.expect ?? 1) > 1.1 ? ' People expect more per head than they used to, so everything serves fewer of them.' : ''}` : `${num(p.far)} ${per(p.kind)} live too far from what there is${p.ahead ? ' or is planned' : ''}, or it is too crowded.`
 const instead = (p: Proposal) => p.late ? ` The city saves up for this: ${p.late}. But people cannot wait that long. What you choose here takes its place on the list, and the savings stay in the fund.` : ''
-const neighbours = (s: SiteInfo) => s.what === 'depot' ? 'The depot is a small nuisance for those next door.' : s.what !== 'new' && s.what !== 'replace' ? '' : s.effect > 0 ? `A good neighbour for the ${num(s.near)} people around it.` : `${s.effect < -.2 ? 'Strong' : s.effect < -.06 ? 'Some' : 'Little'} nuisance for the ${num(s.near)} people around it.`
+const neighbours = (s: SiteInfo) => (s.what === 'new' || s.what === 'replace' ? `Takes ${hectares(s.area)}. ` : '') + around(s)
+const around = (s: SiteInfo) => s.what === 'depot' ? 'The depot is a small nuisance for those next door.' : s.what !== 'new' && s.what !== 'replace' ? '' : s.effect > 0 ? `A good neighbour for the ${num(s.near)} people around it.` : `${s.effect < -.2 ? 'Strong' : s.effect < -.06 ? 'Some' : 'Little'} nuisance for the ${num(s.near)} people around it.`
 const advice = (p: Proposal, i: number) => i === p.pick ? p.doubt ? '<b>Not recommended.</b> ' : '<b>Recommended.</b> ' : ''
 /** where the money comes from, if not from the reserve */
 const terms = (p: Proposal, s: SiteInfo, w: Purse) => { const { fund, loan } = bill(p, s, w); return loan > .01 * s.price ? ` Needs a loan of ${million(loan)}: ${small(loan * annuity(p.rate, TERM))} a month for ${TERM} years, at ${(p.rate * 100).toFixed(1)}% interest.` : fund > .01 * s.price ? ` Takes ${million(fund)} from the savings.` : '' }
@@ -557,7 +576,7 @@ const wanted = (on: boolean) => { $('wanted').hidden = !on; $('ask').setAttribut
 $('ask').onclick = () => { if (due()) { const on = !!$('day').hidden || !!board; if (board) open(''); showDay(on); return } const on = !!$('wanted').hidden || !!board; if (board) open(''); wanted(on) }
 $('wanted-close').onclick = () => { wanted(false); $('ask').focus() }
 const wishes = () => {
-  saving()
+  saving(); clinging()
   // what can wait is answered on the budget day
   const cash = purse().cash, all = city?.proposals ?? [], list = asks() ? [] : all, later = asks() ? all : [], day = due()
   const key = list.map(p => p.id + p.sites.map(s => +(cash >= s.price) + +pays(p, s)).join('')).join() + '/' + later.map(p => p.id + +p.urgent).join() + day + (city?.goals.map(g => g.name).join() ?? '')
@@ -824,6 +843,7 @@ $('proposals').addEventListener('click', e => {
   if (b?.dataset.show) { const p = city?.proposals.find(x => x.id === +b.dataset.show!); visit(p?.sites[p.pick]); return }
   if (b && mine) { const p = city?.proposals.find(x => x.id === +b.dataset.id!), pick = b.dataset.choice!, s = p?.sites[+pick]; if (s) marks.push({ month: month(), mine: true, text: `${b.dataset.save ? 'You save for' : 'You chose'}: ${s.name}` }); for (const o of $('proposals').querySelectorAll('button')) o.disabled = true; listed = ''; post(mine.w, { type: 'answer', id: +b.dataset.id!, choice: pick === 'later' ? 'later' : +pick, save: !!b.dataset.save }) }
 })
+$('claims').onclick = e => { const b = (e.target as HTMLElement).closest('button'); if (b && mine) post(mine.w, { type: 'release', id: +b.dataset.claim! }) }
 $('goals').onclick = e => { const b = (e.target as HTMLElement).closest('button'); if (b && mine) post(mine.w, { type: 'goal', id: +b.dataset.goal!, move: b.dataset.move as Move }) }
 $('r-wait').addEventListener('change', () => { if (!asks()) { given.clear(); accepted = undefined }; settled = month(); listed = ''; wishes(); daily(); tick() })
 $('taste').innerHTML = LIKES.map((x, i) => `<option value="${i}">${x}</option>`).join('')

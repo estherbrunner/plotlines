@@ -1,5 +1,5 @@
 import { Rng } from './rng.ts'
-import { plan, HALF, INCLINE, VERGE, type Street } from './streets.ts'
+import { plan, HALF, INCLINE, VERGE, type Place, type Street } from './streets.ts'
 import type { Ground } from './ground.ts'
 
 export const BLOCK = 90
@@ -33,6 +33,8 @@ export interface CityMap {
   inStart: Int32Array; inLink: Int32Array
   /** plots: 4 corners each, the first two at the street */
   plots: number; poly: Float32Array; area: Float32Array; /** nearest junction */ pnode: Int32Array; /** the street it faces */ plink: Int32Array
+  /** 1: a large plot the street plan set aside, meant for a public building */
+  site: Uint8Array
   /** plots along street e / 2: from plotAt[e / 2] up to plotAt[e / 2 + 1] */
   plotAt: Int32Array
   /** plots that touch, with no street between them, CSR */
@@ -56,8 +58,8 @@ export interface CityMap {
 /** `ends` are the junctions it connects, `span` its metres over water or under the hill */
 export interface Crossing { tunnel: boolean; links: number[]; ends: [number, number]; span: number; major: boolean }
 
-export const makeMap = (seed: number, side: number, ground?: Ground): CityMap => {
-  const size = side * BLOCK, net = plan(seed, size, ground), N = net.x.length, T = Math.ceil(side / TILE), wide = TILE * BLOCK
+export const makeMap = (seed: number, side: number, ground?: Ground, sites = true): CityMap => {
+  const size = side * BLOCK, net = plan(seed, size, ground, sites ? TILE * BLOCK : 0), N = net.x.length, T = Math.ceil(side / TILE), wide = TILE * BLOCK
   const nx = Float32Array.from(net.x), ny = Float32Array.from(net.y), nz = Float32Array.from(net.z)
   const streets = net.streets.slice(), surface = streets.length
   if (ground) streets.push(...tunnels(ground, net.x, net.y, net.z, streets))
@@ -83,11 +85,11 @@ export const makeMap = (seed: number, side: number, ground?: Ground): CityMap =>
   const root = Int32Array.from(nx, (_, k) => k), find = (k: number) => { while (root[k] !== k) k = root[k] = root[root[k]]; return k }
   for (const s of streets) if (!s.span) root[find(s.a)] = find(s.b)
 
-  const { lots, plotAt } = parcels(seed, size, streets, surface, ground), P = lots.length
+  const { lots, plotAt } = parcels(seed, size, streets, surface, net.sites, ground), P = lots.length
   const plots = {
     poly: Float32Array.from(lots.flatMap(l => l.q)), area: Float32Array.from(lots, l => l.area), plink: Int32Array.from(lots, l => l.s * 2), ptile: Int32Array.from(lots, l => t(l.y) * T + t(l.x)), corners: Int32Array.from(lots.flatMap(l => [0, 2, 4, 6].map(k => t(l.q[k + 1]) * T + t(l.q[k])))), ntile: Int32Array.from(nx, (x, k) => t(ny[k]) * T + t(x)),
     pnode: Int32Array.from(lots, l => l.near < .5 ? streets[l.s].a : streets[l.s].b),
-    pz: Float32Array.from(lots, l => ground?.height(l.x, l.y) ?? 0), slope: Float32Array.from(lots, l => ground?.slope(l.x, l.y) ?? 0), woods: Float32Array.from(lots, l => ground?.woods(l.x, l.y) ?? 0),
+    pz: Float32Array.from(lots, l => ground?.height(l.x, l.y) ?? 0), slope: Float32Array.from(lots, l => l.site ? l.slope! : ground?.slope(l.x, l.y) ?? 0), site: Uint8Array.from(lots, l => +!!l.site), woods: Float32Array.from(lots, l => ground?.woods(l.x, l.y) ?? 0),
   }
   const grid = new Int32Array((side + 1) ** 2), hash = new Cells(size, 180)
   for (let k = 0; k < N; k++) hash.add(nx[k], ny[k], k)
@@ -116,7 +118,7 @@ class Cells {
   }
 }
 
-interface Lot { q: number[]; x: number; y: number; area: number; s: number; /** 0 to 1 along its street */ near: number }
+interface Lot { q: number[]; x: number; y: number; area: number; s: number; /** 0 to 1 along its street */ near: number; site?: boolean; slope?: number }
 
 /** do two convex shapes overlap, or come nearer to each other than `gap`? */
 const overlap = (a: number[], b: number[], gap = 0) => {
@@ -132,7 +134,7 @@ const overlap = (a: number[], b: number[], gap = 0) => {
 }
 
 /** Cuts plots along both sides of every street, wherever no other street, plot, water or steep slope is in the way. */
-const parcels = (seed: number, size: number, streets: Street[], surface: number, ground?: Ground) => {
+const parcels = (seed: number, size: number, streets: Street[], surface: number, sites: Place[], ground?: Ground) => {
   const r = new Rng(seed, 7, 0, 0), ways = new Cells(size, 60), taken = new Cells(size, 60), strips: number[][] = [], done: Lot[] = []
   for (let s = 0; s < surface; s++) {
     const p = streets[s].path, w = HALF[+streets[s].major] + 1
@@ -142,6 +144,7 @@ const parcels = (seed: number, size: number, streets: Street[], surface: number,
       ways.add((p[k] + p[k + 2]) / 2, (p[k + 1] + p[k + 3]) / 2, strips.length - 1)
     }
   }
+  const kept = sites.map(p => ({ ...p, reach: Math.hypot(p.q[4] - p.q[0], p.q[5] - p.q[1]) / 2 + 40 }))
   const order = Array.from({ length: surface }, (_, s) => s).filter(s => !streets[s].span).sort((a, b) => +streets[b].major - +streets[a].major || a - b), own: Lot[][] = Array.from({ length: streets.length }, () => [])
   for (const s of order) {
     const { path: p, len, major } = streets[s], at = [0]
@@ -167,6 +170,7 @@ const parcels = (seed: number, size: number, streets: Street[], surface: number,
           if (Math.hypot(q[4] - q[6], q[5] - q[7]) < 6 || Math.hypot(q[4] - q[6], q[5] - q[7]) > w * 2.2) return
           for (const k of ways.around(x, y)) if (Math.hypot((strips[k][0] + strips[k][4]) / 2 - x, (strips[k][1] + strips[k][5]) / 2 - y) < 46 && overlap(q, strips[k])) return
           for (const k of taken.around(x, y)) if (Math.hypot(done[k].x - x, done[k].y - y) < 54 && overlap(q, done[k].q)) return
+          for (const k of kept) if (Math.hypot(k.x - x, k.y - y) < k.reach && overlap(q, k.q)) return
           // the four sides turn the same way all around: no dents, and none cross
           let left = 0
           for (let k = 0; k < 8; k += 2) left += +((q[(k + 2) % 8] - q[k]) * (q[(k + 5) % 8] - q[(k + 3) % 8]) > (q[(k + 3) % 8] - q[k + 1]) * (q[(k + 4) % 8] - q[(k + 2) % 8]))
@@ -192,6 +196,12 @@ const parcels = (seed: number, size: number, streets: Street[], surface: number,
         if (fits) { own[s].push(fits); done.push(fits); taken.add(fits.x, fits.y, done.length - 1); d += w } else d += 5
       }
     }
+  }
+  // each site belongs to the street in front of it
+  for (const { q, x, y, area, slope, front: [fx, fy] } of sites) {
+    let s = -1, best = 1e9, near = 0
+    streets.slice(0, surface).forEach((o, i) => { if (o.span) return; let d = 0; for (let k = 0; k + 3 < o.path.length; k += 2) { const e = Math.hypot((o.path[k] + o.path[k + 2]) / 2 - fx, (o.path[k + 1] + o.path[k + 3]) / 2 - fy), l = Math.hypot(o.path[k + 2] - o.path[k], o.path[k + 3] - o.path[k + 1]); if (e < best) { best = e; s = i; near = (d + l / 2) / o.len } d += l } })
+    own[s].push({ q, x, y, area, s, near, site: true, slope })
   }
   const plotAt = new Int32Array(streets.length + 1)
   own.forEach((l, s) => { plotAt[s + 1] = plotAt[s] + l.length })

@@ -27,7 +27,7 @@ const figures = (s: Sim) => {
   const plants = s.services.list.filter(f => f.mark < 0 && KINDS[f.kind]?.effect < -.2)
   const air: [number, number][] = []
   for (let n = 0; n < m.nodes; n++) if (people[n]) { all += people[n]; if (close(n)) by += people[n]; air.push([s.air.smog[n], people[n]]) }
-  for (let p = 0; p < m.plots; p++) if (s.ready[p] && !s.bPub[p]) {
+  for (let p = 0; p < m.plots; p++) if (s.ready[p] && !s.bPub[p] && !s.kept(p)) {
     city += m.area[p]
     if (zone(m.pnode[p]) === 2) { area += m.area[p]; if (s.bCls[p] < 0) empty += m.area[p]; else if (s.bCls[p] < 4) homes += m.area[p] }
   }
