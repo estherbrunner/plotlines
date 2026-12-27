@@ -22,7 +22,7 @@ Part of the income is set aside every month before anything else can take it, 8%
 
 Adults have a weekly budget of free time that work, travel, shopping and small children use up. Everyone has a trade or none; technicians, nurses, teachers, builders and researchers are paid by what their trade is short of. People retrain, or found a business when they find no job.
 
-Every plot faces a street. Traffic in front makes homes less pleasant and cheaper, some people minding more than others, while shops and restaurants gain passers-by and their owners charge more rent. Export and research firms get more done near other firms. Offices and shops therefore gather in the centre and along busy streets, homes on quiet ones.
+Every plot faces a street. Traffic in front makes homes less pleasant and cheaper, some people minding more than others, while shops and restaurants gain passers-by and their owners charge more rent. Export firms, offices and research get more done near other firms, offices most of all. Offices keep books, insure, plan and advise: every firm in town buys from them, and so do clients outside, more of them the larger and better known the city. They make no fumes. Offices and shops therefore gather in the centre and along busy streets, homes on quiet ones.
 
 Each household decides whether to own a car: what it costs a month against the time it saves on the way to work, outings, and children to bring along. Families with two incomes mostly have one, pensioners and people living alone rarely. For each trip only fuel, a charge set by the city and the time difference count, and the car goes to whoever in the household saves most time with it.
 

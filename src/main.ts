@@ -257,12 +257,13 @@ const legend: Record<string, string> = {
   taste: 'How much the residents of each building care: strong is a lot, pale is little. Grey: nobody lives there.',
   air: 'Fumes, most from power, waste and sewage plants, many from factories, few from homes and shops: pale does no harm, strong kills every tree. Residents move away from them, and shops, hotels and research lose business. Better technology and cleaner plants help.',
   crime: 'Thefts around each home and shop: pale is what people are used to or less, strong five times as much. They rise where people are poor or out of work, where police are far away or short of staff, and where thieves are let go because every cell is taken. Lively places draw more of them.',
-  use: 'Darker means taller. <i class="home"></i> homes <i class="firm"></i> workplaces <i class="shop"></i> with a shop, restaurant or hotel <i class="lab"></i> research <i class="civic"></i> public <i class="park"></i> park <i class="site"></i> building site',
+  use: 'Darker means taller. <i class="home"></i> homes <i class="firm"></i> workshops, factories and builders <i class="shop"></i> with a shop, restaurant or hotel <i class="office"></i> mostly offices <i class="lab"></i> research <i class="civic"></i> public <i class="park"></i> park <i class="site"></i> building site',
   rent: 'Rent per m²: pale is 5, strong is 35 or more a month', land: 'Land value per m²: pale is 20, strong is 1,500 or more', services: 'Quality of public services: strong is full quality, pale is out of reach. Letters mark facilities.', around: '<i class="good"></i> trees, parks, schools, hospitals, culture and views outweigh <i class="bad"></i> traffic noise, sirens and fumes. Both are equally strong at the same depth of colour', empty: 'Share of homes or premises standing empty: strong is all',
 }
 /** a building's colour in the layer chosen */
 const painter = (dark: boolean, ground: string, empty: string, civic: string) => {
   const homes = shades(dark ? '#6b5a1d' : '#ffe58a', dark ? '#ffd23f' : '#d99100'), firms = shades(dark ? '#5c2340' : '#f5a3bf', dark ? '#ff5c93' : '#b3124f'), shops = shades(dark ? '#1f4a5e' : '#8fd6ea', dark ? '#4cc9f0' : '#00708f')
+  const desks = shades(dark ? '#4a3524' : '#dcc3aa', dark ? '#d39a62' : '#7a4a21')
   const leafy = shades(empty, dark ? '#3b5a3a' : '#a9c795')
   const strong = shades(dark ? '#33313f' : '#f0ecf7', dark ? '#c9a2ff' : '#5b1fa8')
   const good = shades(ground, dark ? '#4cc9f0' : '#00708f'), bad = shades(ground, dark ? '#ff8a4c' : '#c2410c')
@@ -287,7 +288,7 @@ const painter = (dark: boolean, ground: string, empty: string, civic: string) =>
     else if (layer === 'crime') c = bad[step((view.crime[map!.pnode[p]] - .5) / 4.5)]
     else if (layer === 'taste') { const x = view.taste[+$<HTMLSelectElement>('taste').value * plots + p]; if (x >= 0) c = strong[step((x - .2) / .6)] }
     else if (u >= 0) {
-      if (layer === 'use') c = (u === 10 ? shops : u === 11 ? strong : u < 4 ? homes : firms)[step((view.floors[p] - 1) / 7)]
+      if (layer === 'use') c = (u === 10 ? shops : u === 11 ? strong : u === 12 ? desks : u < 4 ? homes : firms)[step((view.floors[p] - 1) / 7)]
       else c = strong[step(layer === 'rent' ? (view.rent[p] - 5) / 30 : view.empty[p])]
     }
     return c
@@ -889,6 +890,7 @@ const series: { key: keyof Stats; label: string; show: (v: number) => string }[]
   { key: 'tech', label: 'Technology level', show: v => v.toFixed(2) },
   { key: 'exportShare', label: 'Jobs in export firms', show: v => `${Math.round(v * 100)}%` },
   { key: 'labs', label: 'Research firms', show: num },
+  { key: 'officeJobs', label: 'People in offices', show: num },
   { key: 'nights', label: 'Hotel nights a month', show: num },
   { key: 'condition', label: 'Condition of public buildings', show: v => `${Math.round(v * 100)}%` },
   { key: 'level', label: 'Local cost level', show: v => `${Math.round(v * 100)}%` },

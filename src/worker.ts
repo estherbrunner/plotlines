@@ -68,7 +68,7 @@ let sim: Sim | undefined, setup: Setup | undefined, deeds: Deeds = []
 
 const names = 'Ada Ben Carla David Elif Finn Greta Hugo Ines Jonas Kaja Luca Mara Nils Olga Pablo Rahel Sami Tilda Urs Vera Wim Yara Zeno Alma Bruno Chiara Dario Emma Felix Hana Ivo Lena Marco Noor Otto Pia Reto Sofia Theo'.split(' ')
 const mood = ['The owner waits long before changing anything.', 'The owner reacts at an average pace.', 'The owner reacts fast to every change.']
-const work = ['an export firm', 'a shop', 'a builder', 'the city', 'a restaurant', 'a childcare centre', 'a research firm', 'a hotel']
+const work = ['an export firm', 'a shop', 'a builder', 'the city', 'a restaurant', 'a childcare centre', 'a research firm', 'a hotel', 'an office']
 const LOVES = ['quiet streets', 'green surroundings', 'space at home', 'evenings out', 'a short commute', 'doing without a car', 'the common good', 'running a business', 'deciding fast']
 /** what a household cares about most and least, if it stands out */
 const character = (s: Sim, h: number) => {
@@ -91,7 +91,7 @@ const view = (s: Sim): View => {
     for (let k = 0; k < KINDS.length; k++) v.cover[k * n + p] = s.services.cover[k * N + s.map.pnode[p]]
     v.around[p] = s.services.around(p)
     v.land[p] = s.bLand[p] / Math.max(1, s.map.area[p])
-    let r = 0, a = 0, e = 0, homes = 0
+    let r = 0, a = 0, e = 0, homes = 0, firms = 0, desks = 0
     const like = new Float64Array(TASTES.length)
     for (let u = s.bFirst[p]; u >= 0; u = s.uNext[u]) {
       r += s.uRent[u]; a += CLASS_AREA[s.uCls[u]]
@@ -99,7 +99,10 @@ const view = (s: Sim): View => {
       if (s.uHh[u] >= 0) { homes++; for (let t = 0; t < like.length; t++) like[t] += s.likes(s.uHh[u], t) }
       if (s.uFirm[u] >= 0 && [1, 4, 7].includes(s.fSector[s.uFirm[u]])) v.use[p] = 10
       else if (s.uFirm[u] >= 0 && s.fSector[s.uFirm[u]] === 6 && v.use[p] !== 10) v.use[p] = 11
+      if (s.uFirm[u] >= 0) { firms++; if (s.fSector[s.uFirm[u]] === 8) desks++ }
     }
+    // a shop on the ground floor does not make an office building a shop
+    if (desks && desks * 2 >= firms) v.use[p] = 12
     if (homes) for (let t = 0; t < like.length; t++) v.taste[t * n + p] = like[t] / homes
     if (a) { v.rent[p] = r / a; v.empty[p] = e / s.bUnits[p] }
   }
@@ -153,7 +156,7 @@ const describe = (s: Sim, p: number): PlotInfo => {
     if (h < 0 && k < 0) { info.more++; continue }
     if (info.people.length >= 14) continue
     if (k >= 0) {
-      const sec = s.fHeavy[k] ? 'Factory' : ['Export firm', 'Shop', 'Builder', 'City office', 'Restaurant', 'Childcare centre', 'Research firm', 'Hotel'][s.fSector[k]]
+      const sec = s.fHeavy[k] ? 'Factory' : ['Export firm', 'Shop', 'Builder', 'City office', 'Restaurant', 'Childcare centre', 'Research firm', 'Hotel', 'Office'][s.fSector[k]]
       info.people.push({ who: `${sec}, ${s.fHeads[k]} staff`, why: `Pays ${money(s.fWage[k])} a month, rent ${money(s.uRent[u])}, profit ${money(s.fProfit[k])}.${s.fSolo[k] ? ' Founded by someone who found no job.' : ''}${s.fDue[k] > 0 ? ' Investing in better technology.' : ''}${s.fSector[k] === 3 ? '' : ` ${mood[s.mood(k)]}`}` })
       continue
     }
