@@ -2,7 +2,7 @@ import { Rng } from './rng.ts'
 import { plan, HALF, INCLINE, VERGE, type Branch, type Network, type Street } from './streets.ts'
 import type { Ground } from './ground.ts'
 
-export const BLOCK = 99
+export const BLOCK = 100
 /** a land tile is this many times BLOCK wide */
 export const TILE = 6
 /** nobody builds on slopes above this */
@@ -450,7 +450,7 @@ const tunnels = (g: Ground, x: number[], y: number[], z: number[], streets: Stre
     }
     if (near) continue
     taken.push(a, b)
-    out.push({ a, b, path: [x[a], y[a], (x[a] + x[b]) / 2, (y[a] + y[b]) / 2, x[b], y[b]], len, major: true, trunk: false, span: len })
+    out.push({ a, b, path: [x[a], y[a], (x[a] + x[b]) / 2, (y[a] + y[b]) / 2, x[b], y[b]], len, major: true, trunk: false, lead: false, span: len })
   }
   return out
 }

@@ -2,10 +2,10 @@ import { Rng } from './rng.ts'
 import { clamp, key, noise, smoothstep } from './noise.ts'
 import type { Ground } from './ground.ts'
 
-/** Main streets enclose blocks. Larger ones than this get another main street through them; a main street that ends in the middle of a smaller one, down to the second size, leads on to the other side. In m² */
-const BLOCKS = [36e4, 12e4]
-/** a block smaller than this, in m², or thinner than this, where a circle is 1, joins the one next to it, as long as both together are no larger than the last figure */
-const SLIVER = [9e4, .42, 46e4]
+/** Main streets enclose blocks: the largest there should be at the centre and at the edge of the region, in m² */
+const BLOCKS = [7e4, 42e4]
+/** a block smaller than this part of the largest there, or thinner than this, where a circle is 1, joins the one next to it, as long as both together are no larger than this many times the largest */
+const SLIVER = [.22, .4, 1.25]
 /** steepest street, in metres of rise per metre */
 export const INCLINE = .1
 /** half the width of a side street and of a main street, with pavements */
@@ -14,10 +14,12 @@ export const HALF = [5, 8]
 export const VERGE = 1.5
 /** how often the city can widen a street, and by how many metres to each side */
 export const WIDENINGS = 3, LANE = 1.5
-/** usual distance between two junctions, and from one main street to the next */
-const STEP = 104, MAIN_EVERY = 5
-/** main streets lead around the centre at these distances, in metres */
-const RINGS = [950, 2000]
+/** usual distance between two junctions */
+const STEP = 104
+/** ring roads lead around the centre at these distances, in metres; arterial roads run out from the first, about this far apart from each other, as an angle */
+const RINGS = [430, 1150, 2250], APART = 1.15
+/** a road beside water is this much more welcome than elsewhere, between so many metres from it */
+const RIVERSIDE = [.6, 35, 95]
 /** how far a dead end may be from the street it is linked to, in metres */
 const LINK = 220
 /** how far a street may cut into the ground or stand above it, in metres */
@@ -33,7 +35,7 @@ const SPAN = 360
 /** what planners reckon for a bridge, in metres of ordinary street: its two ends, and every metre of water */
 const ABUTMENTS = 150, DECK = 25
 /** how far the roads out of town run beyond the city's region, in metres; the world ends there */
-const BEYOND = 3100
+const BEYOND = 3070
 
 /** A small street the city could lay from a junction: its middle line, and where it leads: to a junction, to the point `hit` of another street, or to where nothing is yet. */
 export interface Branch { from: number; path: number[]; end: number; hit: Hit | null; z: number; len: number }
@@ -44,6 +46,8 @@ export interface Street {
   len: number; major: boolean
   /** part of the road to a neighbouring city */
   trunk: boolean
+  /** a ring road or an arterial road: it runs through without a break */
+  lead: boolean
   /** metres over water, 0 for an ordinary street */
   span: number
 }
@@ -99,8 +103,8 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
   }
   const junction = (px: number, py: number, pz: number) => { x.push(px); y.push(py); z.push(pz); at.push([]); junctions[cell(px, py)].push(x.length - 1); return x.length - 1 }
   const index = (s: number, path: number[]) => { for (let k = 0; k + 3 < path.length; k += 2) for (const [px, py] of [[path[k], path[k + 1]], [(path[k] + path[k + 2]) / 2, (path[k + 1] + path[k + 3]) / 2], [path[k + 2], path[k + 3]]]) { const c = cells[cell(px, py)]; if (!c.includes(s)) c.push(s) } }
-  const lay = (a: number, b: number, path: number[], major: boolean, trunk = false, span = 0) => {
-    streets.push({ a, b, path, len: length(path), major, trunk, span }); at[a].push(streets.length - 1); at[b].push(streets.length - 1); index(streets.length - 1, path)
+  const lay = (a: number, b: number, path: number[], major: boolean, trunk = false, span = 0, lead = trunk) => {
+    streets.push({ a, b, path, len: length(path), major, trunk, span, lead }); at[a].push(streets.length - 1); at[b].push(streets.length - 1); index(streets.length - 1, path)
     return streets.length - 1
   }
   /** a new junction in the middle of a street, near point k of its path */
@@ -109,7 +113,7 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
     const n = junction(px, py, z[o.a] + (z[o.b] - z[o.a]) * t), end = o.b
     at[end] = at[end].filter(q => q !== s)
     o.b = n; o.path = head; o.len = length(head); at[n].push(s)
-    lay(n, end, tail, o.major, o.trunk)
+    lay(n, end, tail, o.major, o.trunk, 0, o.lead)
     return n
   }
   /** nearest point of a street: distance, point of its path before it, place */
@@ -124,7 +128,7 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
   }
 
   /** a main road along a line, with junctions, up to `goal`; from junction `start`, or from the edge of the region. Returns the heights of its junctions, or null if it would be too steep. */
-  const road = (inner: [number, number][], start: number, goal: number, trunk: boolean): number[] | null => {
+  const road = (inner: [number, number][], start: number, goal: number, trunk: boolean, lead = trunk): number[] | null => {
     // junctions about every STEP metres, and on both banks of any water
     const stops = [0], bridge = new Set<number>()
     let since = 0, shore = -1
@@ -140,7 +144,11 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
     const total = s[s.length - 1], G = INCLINE * .97
     if (start >= 0 && Math.abs(z[start] - z[goal]) > G * total) return null
     const hs = stops.map(k => { const g = z[goal], c = G * (total - s[k]), h = clamp(mix(bed, ...inner[k]), g - c, g + c); return start < 0 ? h : clamp(h, z[start] - G * s[k], z[start] + G * s[k]) }); hs[hs.length - 1] = z[goal]
-    const level = steady(stops.map(k => s[k]), hs)
+    const along = stops.map(k => s[k]), own = stops.map(k => mix(bed, ...inner[k]))
+    let level = steady(along, hs)
+    // one steady incline from hill to dale rather than up and down with every dip, as far as cutting and filling allows
+    for (let round = 0; round < 200; round++) for (let q = 1; q + 1 < level.length; q++) { const t = (along[q] - along[q - 1]) / (along[q + 1] - along[q - 1] || 1), on = bridge.has(q) || bridge.has(q + 1); level[q] = clamp(level[q - 1] * (1 - t) + level[q + 1] * t, own[q] - (on ? .5 : CUT * .8), own[q] + CUT * .8) }
+    level = steady(along, level)
     if (start >= 0 && stops.some((k, q) => !bridge.has(q) && !bridge.has(q + 1) && Math.abs(level[q] - mix(bed, ...inner[k])) > CUT)) return null
     let prev = start
     stops.forEach((k, q) => {
@@ -149,12 +157,24 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
         const path = inner.slice(stops[q - 1], k + 1)
         let span = 0
         if (bridge.has(q)) for (let i = 1; i < path.length; i++) if (wet(...path[i]) || wet(...path[i - 1])) span += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1])
-        lay(prev, n, path.flat(), true, trunk, bridge.has(q) ? Math.max(20, span) : 0)
+        lay(prev, n, path.flat(), true, trunk, bridge.has(q) ? Math.max(20, span) : 0, lead)
       } else if (trunk) exits.push(n)
       prev = n
     })
     return level
   }
+
+  /** a road drawn in smooth curves through a row of points, rather than from one to the next; the ends stay */
+  const smooth = (line: [number, number][], rounds: number) => {
+    line = fine(line, 30)
+    for (let k = 0; k < rounds; k++) line = line.map((p, i) => i && i < line.length - 1 ? [(line[i - 1][0] + p[0] * 2 + line[i + 1][0]) / 4, (line[i - 1][1] + p[1] * 2 + line[i + 1][1]) / 4] : p)
+    line = fine(line, 12)
+    const [gx, gy] = line[line.length - 1]
+    if (line.length > 2 && Math.hypot(line[line.length - 2][0] - gx, line[line.length - 2][1] - gy) < 6) line.splice(line.length - 2, 1)
+    return line
+  }
+  /** what a road costs here for the water nearby: it follows a bank where there is one */
+  const bankside = (px: number, py: number) => { if (!ground) return 1; const d = ground.shore(px, py); return d > RIVERSIDE[1] && d < RIVERSIDE[2] ? RIVERSIDE[0] : 1 }
 
   /** the parts of a grid of n by n cells of Q metres that lie so far out on the water that no bridge gets there */
   const open = (water: Uint8Array, n: number, Q: number) => {
@@ -213,7 +233,7 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
       const a = px(c), b = py(c)
       h[c] = (raw(a, b) * 2 + raw(a + 25, b) + raw(a - 25, b) + raw(a, b + 25) + raw(a, b - 25)) / 6; water[c] = +wet(a, b); slow[c] = 1 + .5 * noise(nk, a / 700, b / 700)
     }
-    for (let c = 0; c < n * n; c++) { const i = c % n, j = c / n | 0; if (i && j && i < n - 1 && j < n - 1) { slow[c] += 4 * Math.hypot(h[c + 1] - h[c - 1], h[c + n] - h[c - n]) / (2 * Q); if (water[c + 1] || water[c - 1] || water[c + n] || water[c - n] || beyond(px(c), py(c)) && damp(px(c), py(c))) slow[c] += 2.5; if (tidal(px(c), py(c))) slow[c] += 2.5 } }
+    for (let c = 0; c < n * n; c++) { const i = c % n, j = c / n | 0; if (i && j && i < n - 1 && j < n - 1) { slow[c] += 4 * Math.hypot(h[c + 1] - h[c - 1], h[c + n] - h[c - n]) / (2 * Q); if (water[c + 1] || water[c - 1] || water[c + n] || water[c - n] || beyond(px(c), py(c)) && damp(px(c), py(c))) slow[c] += 2.5; if (tidal(px(c), py(c))) slow[c] += 2.5; if (!beyond(px(c), py(c))) slow[c] *= bankside(px(c), py(c)) } }
     // around a lake rather than through it
     const lake = open(water, n, Q)
     const cost = new Float64Array(n * n).fill(1e18), back = new Int32Array(n * n).fill(-1), heap = new Heap()
@@ -362,13 +382,16 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
     }
   }
 
-  // ---------- main streets around the centre, from one of those roads to the next ----------
+  // ---------- ring roads around the centre, from one of those roads to the next ----------
+  /** per ring, its junctions */
+  const rings: Set<number>[] = []
   for (const R of RINGS) {
+    const ring = new Set<number>(); rings.push(ring)
     const Q = 30, half = Math.ceil(R * 1.5 / Q), n = half * 2 + 1, px = (c: number) => cx + (c % n - half) * Q, py = (c: number) => cy + ((c / n | 0) - half) * Q
     // where it meets the roads out of town: the junction nearest to that distance
     const reach = new Map<number, number>()
     for (const first of exits) {
-      let c = first, best = -1, off = R * .25
+      let c = first, best = -1, off = Math.max(130, R * .25)
       const seen = new Set<number>()
       while (c !== centre && !seen.has(c)) {
         seen.add(c)
@@ -387,7 +410,7 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
       const a = px(c), b = py(c), d = Math.hypot(a - cx, b - cy) / R - 1
       h[c] = mix(bed, a, b); water[c] = +wet(a, b)
       const [gx, gy] = rise(a, b)
-      slow[c] = a < 60 || b < 60 || a > size - 60 || b > size - 60 || tidal(a, b) ? 1e6 : 1 + 25 * d * d + 6 * Math.hypot(gx, gy) + (water[c] ? 9 : 0)
+      slow[c] = a < 60 || b < 60 || a > size - 60 || b > size - 60 || tidal(a, b) ? 1e6 : (1 + 20 * d * d + 6 * Math.hypot(gx, gy) + (water[c] ? 9 : 0)) * bankside(a, b)
       for (const s of around(a, b, cells)) if (nearest(s, a, b).d < 90) { slow[c] += 6; break }
     }
     open(water, n, Q).forEach((far, c) => { if (far) slow[c] = 1e6 })
@@ -416,48 +439,24 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
       let line: [number, number][] = []
       for (let c = last; c >= 0; c = back[c]) line.unshift([px(c), py(c)])
       line[0] = [x[from], y[from]]; line[line.length - 1] = [x[to], y[to]]
-      for (let k = 0; k < 6; k++) line = line.map((p, i) => i && i < line.length - 1 ? [(line[i - 1][0] + p[0] * 2 + line[i + 1][0]) / 4, (line[i - 1][1] + p[1] * 2 + line[i + 1][1]) / 4] : p)
-      line = fine(line, 12)
-      if (line.length > 2 && Math.hypot(line[line.length - 2][0] - x[to], line[line.length - 2][1] - y[to]) < 6) line.splice(line.length - 2, 1)
       // it may touch other streets at its two ends only, and cross no water wider than a bridge
-      let over = 0
-      for (let k = 1; k < line.length; k++) {
-        const a = line[k - 1], b = line[k]
-        over = wet(...b) ? over + 12 : 0
-        if (over > SPAN || tidal(...b)) return
-        if (k > 1 && k < line.length - 1) for (const s of around(...b, cells)) if (meets(...a, ...b, streets[s].path)) return
+      const clear = (line: [number, number][]) => {
+        let over = 0
+        for (let k = 1; k < line.length; k++) {
+          const a = line[k - 1], b = line[k]
+          over = wet(...b) ? over + 12 : 0
+          if (over > SPAN || tidal(...b)) return false
+          if (k > 1 && k < line.length - 1) for (const s of around(...b, cells)) if (meets(...a, ...b, streets[s].path)) return false
+        }
+        return true
       }
-      road(line, from, to, false)
+      for (const rounds of [40, 16, 5]) {
+        const way = smooth(line, rounds), N = x.length
+        if (!clear(way) || !road(way, from, to, false, true)) continue
+        ring.add(from); ring.add(to); for (let k = N; k < x.length; k++) ring.add(k)
+        break
+      }
     })
-  }
-
-  // ---------- which way streets run ----------
-  const cos4 = new Float32Array(F * F), sin4 = new Float32Array(F * F)
-  const lines = streets.flatMap(s => { const out: number[][] = []; for (let k = 0; k + 3 < s.path.length; k += 4) out.push([s.path[k], s.path[k + 1], Math.atan2(s.path[k + 3] - s.path[k + 1], s.path[k + 2] - s.path[k])]); return out })
-  for (let j = 0; j < F; j++) for (let i = 0; i < F; i++) {
-    const px = i * G, py = j * G
-    let c = 0, s = 0, d = 1e9, a = 0
-    for (const l of lines) { const e = Math.abs(l[0] - px) + Math.abs(l[1] - py); if (e < d) { d = e; a = l[2] } }
-    const put = (angle: number, w: number) => { c += w * Math.cos(4 * angle); s += w * Math.sin(4 * angle) }
-    put(a, Math.exp(-d / 320)); put(noise(nk + 1, px / 1500, py / 1500) * 2.4, .16)
-    const [gx, gy] = rise(px, py), g = Math.hypot(gx, gy)
-    if (g > .01) put(Math.atan2(gx, -gy), 2.5 * smoothstep(.025, .09, g))
-    cos4[j * F + i] = c; sin4[j * F + i] = s
-  }
-  const c4 = blur(cos4), s4 = blur(sin4)
-  /** the direction a street takes here, the nearest possible to the one it comes from; null where every way is too steep */
-  const turn = (px: number, py: number, h: number): number => {
-    const a = Math.atan2(mix(s4, px, py), mix(c4, px, py)) / 4, [gx, gy] = rise(px, py), g = Math.hypot(gx, gy), limit = INCLINE * .85
-    let best = h, off = 9
-    const contour = Math.atan2(gx, -gy), slant = g > limit ? Math.asin(limit / g) : 0
-    for (let k = 0; k < 4; k++) {
-      let q = a + k * Math.PI / 2
-      // too steep: as near to it as the incline allows
-      if (g > limit) { const u = bend(q, contour), v = Math.abs(u) > Math.PI / 2 ? contour + Math.PI : contour, w = bend(q, v); if (Math.abs(w) > slant) q = v + Math.sign(w) * slant }
-      const d = Math.abs(bend(q, h))
-      if (d < off) { off = d; best = q }
-    }
-    return best
   }
 
   // ---------- growing ----------
@@ -552,9 +551,11 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
   }
   const near = (s: Street, n: number) => at[n].some(q => streets[q] === s)
 
-  // ---------- the skeleton ----------
+  // ---------- arterial roads and blocks ----------
   /** Makes main streets meet, so that the land between them falls into blocks: whole, dry, and small enough to be filled one after the other. */
   const knit = () => {
+    /** the largest a block should be here */
+    const most = (px: number, py: number) => BLOCKS[0] + (BLOCKS[1] - BLOCKS[0]) * smoothstep(300, 3000, Math.hypot(px - cx, py - cy))
     const Q = 20, n = Math.ceil(size / Q), mid = (c: number): [number, number] => [(c % n + .5) * Q, ((c / n | 0) + .5) * Q], at20 = (px: number, py: number) => clamp(py / Q | 0, 0, n - 1) * n + clamp(px / Q | 0, 0, n - 1)
     const water = new Uint8Array(n * n), h = new Float32Array(n * n), done = new Set<number>(), gone = new Set<number>()
     for (let c = 0; c < n * n; c++) { const [px, py] = mid(c); water[c] = +(wet(px, py) || tidal(px, py)); h[c] = mix(bed, px, py) }
@@ -574,43 +575,89 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
           while (mains(k).length === 2 && !exits.includes(k)) { const q = mains(k).find(q => q !== last)!; if (seen.has(q)) break; seen.add(q); line.push(q); last = q; k = streets[q].a === k ? streets[q].b : streets[q].a }
           ends.push(k)
         }
-        out.push({ line, ends, len: line.reduce((sum, q) => sum + streets[q].len, 0), fixed: line.some(q => streets[q].trunk || streets[q].span > 0) })
+        out.push({ line, ends, len: line.reduce((sum, q) => sum + streets[q].len, 0), fixed: line.some(q => streets[q].lead || streets[q].span > 0) })
       }
       return out
     }
-    /** a main street between two junctions, only through the given block; false if the land does not allow it */
-    const join = (from: number, to: number, block: Int32Array, id: number) => {
-      const cost = new Map<number, number>(), back = new Map<number, number>(), heap = new Heap(), first = at20(x[from], y[from]), last = at20(x[to], y[to])
-      const close = (c: number) => { const [px, py] = mid(c); return Math.min(Math.hypot(px - x[from], py - y[from]), Math.hypot(px - x[to], py - y[to])) < 45 }
-      cost.set(first, 0); heap.push(0, first)
+    const cost = new Float64Array(n * n), back = new Int32Array(n * n), slow = new Float32Array(n * n)
+    for (let c = 0; c < n * n; c++) { const [px, py] = mid(c), [gx, gy] = rise(px, py); slow[c] = bankside(px, py) + 3 * Math.hypot(gx, gy) }
+    const lake = open(water, n, Q)
+    /** The easiest way from a junction to the first cell that `ends` it, through cells that are `free`. `more`: what else a cell costs */
+    const route = (from: number, ends: (c: number) => boolean, free: (c: number) => boolean, more: (c: number) => number) => {
+      const heap = new Heap(), first = at20(x[from], y[from])
+      cost.fill(1e18); back.fill(-1); cost[first] = 0; heap.push(0, first)
       while (heap.size) {
         const [d, c] = heap.pop()
-        if (c === last) break
-        if (d > cost.get(c)!) continue
+        if (c !== first && ends(c)) { const line: [number, number][] = []; for (let k = c; k >= 0; k = back[k]) line.unshift(mid(k)); line[0] = [x[from], y[from]]; return line }
+        if (d > cost[c]) continue
         for (const [di, dj] of WAYS) {
           const i = c % n + di, j = (c / n | 0) + dj, k = j * n + i
-          if (i < 1 || j < 1 || i >= n - 1 || j >= n - 1 || block[k] !== id && (water[k] || !close(k))) continue
-          const len = Math.hypot(di, dj) * Q, g = Math.abs(h[k] - h[c]) / len
-          // rather through the middle of the block than along its edge
-          let rim = 0
-          for (const [a, b] of [[3, 0], [-3, 0], [0, 3], [0, -3]]) if (block[clamp(j + b, 0, n - 1) * n + clamp(i + a, 0, n - 1)] !== id) rim += .4
-          const w = d + len * (1 + rim + (g / .05) ** 2 + Math.max(0, g - INCLINE) * 150)
-          if (w < (cost.get(k) ?? 1e18)) { cost.set(k, w); back.set(k, c); heap.push(w, k) }
+          if (i < 1 || j < 1 || i >= n - 1 || j >= n - 1 || !free(k)) continue
+          const len = Math.hypot(di, dj) * Q, g = Math.abs(h[k] - h[c]) / len, w = d + len * (slow[k] + more(k) + (water[k] ? 9 : 0) + (g / .05) ** 2 + Math.max(0, g - INCLINE) * 150)
+          if (w < cost[k]) { cost[k] = w; back[k] = c; heap.push(w, k) }
         }
       }
-      if (!cost.has(last)) return false
-      let line: [number, number][] = []
-      for (let c: number | undefined = last; c !== undefined; c = back.get(c)) line.unshift(mid(c))
-      line[0] = [x[from], y[from]]; line[line.length - 1] = [x[to], y[to]]
-      for (let k = 0; k < 8; k++) line = line.map((p, i) => i && i < line.length - 1 ? [(line[i - 1][0] + p[0] * 2 + line[i + 1][0]) / 4, (line[i - 1][1] + p[1] * 2 + line[i + 1][1]) / 4] : p)
-      line = fine(line, 12)
-      if (line.length > 2 && Math.hypot(line[line.length - 2][0] - x[to], line[line.length - 2][1] - y[to]) < 6) line.splice(line.length - 2, 1)
-      if (line.length < 6 || Math.hypot(x[from] - x[to], y[from] - y[to]) * 1.6 < length(line.flat())) return false
-      // it leaves and arrives at an angle, and touches nothing on the way
-      const L = line.length - 1, out = Math.atan2(line[2][1] - line[0][1], line[2][0] - line[0][0]), inward = Math.atan2(line[L - 2][1] - line[L][1], line[L - 2][0] - line[L][0])
-      if (at[from].some(s => Math.abs(bend(leaves(streets[s], from), out)) < .8) || at[to].some(s => Math.abs(bend(leaves(streets[s], to), inward)) < .8)) return false
-      for (let k = 1; k <= L; k++) { const [px, py] = line[k]; if (wet(px, py)) return false; for (const s of around(px, py, cells)) if (k > 1 && k < L && (meets(...line[k - 1], px, py, streets[s].path) || !at[from].includes(s) && !at[to].includes(s) && nearest(s, px, py).d < 45)) return false }
-      return !!road(line, from, to, false)
+    }
+    /** paves it, if the land allows it: in wide curves, or else tighter ones. `to` is -1 at the edge of the region. */
+    const pave = (way: [number, number][], from: number, to: number, lead: boolean, detour: number) => {
+      if (to >= 0) way[way.length - 1] = [x[to], y[to]]
+      const [gx, gy] = way[way.length - 1]
+      for (const rounds of [40, 16, 6]) {
+        const line = smooth(way, rounds), L = line.length - 1
+        if (L < 5 || Math.hypot(x[from] - gx, y[from] - gy) * detour < length(line.flat())) return false
+        // it leaves and arrives at an angle, and touches nothing on the way
+        const out = Math.atan2(line[2][1] - line[0][1], line[2][0] - line[0][0]), inward = Math.atan2(line[L - 2][1] - line[L][1], line[L - 2][0] - line[L][0])
+        if (at[from].some(s => Math.abs(bend(leaves(streets[s], from), out)) < .8) || to >= 0 && at[to].some(s => Math.abs(bend(leaves(streets[s], to), inward)) < .8)) continue
+        let over = 0
+        const bad = line.some(([px, py], k) => {
+          if (!k) return false
+          over = wet(px, py) ? over + 12 : 0
+          if (over && !lead || over > SPAN || tidal(px, py)) return true
+          for (const s of around(px, py, cells)) if (k > 1 && k < L && (meets(...line[k - 1], px, py, streets[s].path) || !at[from].includes(s) && !(to >= 0 && at[to].includes(s)) && nearest(s, px, py).d < 45)) return true
+          return false
+        })
+        if (bad) continue
+        const goal = to >= 0 ? to : junction(gx, gy, mix(bed, gx, gy))
+        if (road(line, from, goal, false, lead)) return true
+      }
+      return false
+    }
+    /** a main street between two junctions, only through the given block; false if the land does not allow it */
+    const join = (from: number, to: number, block: Int32Array, id: number) => {
+      if (at[from].length > 3 || at[to].length > 3) return false
+      const last = at20(x[to], y[to]), close = (c: number) => { const [px, py] = mid(c); return Math.min(Math.hypot(px - x[from], py - y[from]), Math.hypot(px - x[to], py - y[to])) < 45 }
+      // rather through the middle of the block than along its edge
+      const edge = (k: number) => block[k] !== id && block[k] !== -1 ? .4 : 0, rim = (c: number) => { const i = c % n, j = c / n | 0; return edge(j * n + Math.min(n - 1, i + 3)) + edge(j * n + Math.max(0, i - 3)) + edge(Math.min(n - 1, j + 3) * n + i) + edge(Math.max(0, j - 3) * n + i) }
+      const way = route(from, c => c === last, c => block[c] === id || !water[c] && close(c), rim)
+      return !!way && pave(way, from, to, false, 1.5)
+    }
+    /** Arterial roads: out from the first ring, across the others, to the edge of the region, in the widest gaps between those there are. */
+    const radiate = () => {
+      const turnOf = (k: number) => Math.atan2(y[k] - cy, x[k] - cx), taken: number[] = []
+      // which way the roads to the neighbours leave, on the whole: they wind
+      for (const s of at[centre]) if (streets[s].trunk) { const first = leaves(streets[s], centre); let k = centre, last = s, sum = 0, w = 0; for (;;) { const o = streets[last]; k = o.a === k ? o.b : o.a; const d = Math.hypot(x[k] - cx, y[k] - cy); if (d > RINGS[0] * .7) { sum += bend(turnOf(k), first); w++ } const on = at[k].filter(q => q !== last && streets[q].trunk).sort((p, q) => Math.abs(bend(leaves(streets[p], k), leaves(o, k) + Math.PI)) - Math.abs(bend(leaves(streets[q], k), leaves(o, k) + Math.PI)))[0]; if (on === undefined || d > RINGS[2]) break; last = on } taken.push(bend(first + (w ? sum / w : 0), 0)) }
+      for (let round = 0; round < 12 && taken.length; round++) {
+        taken.sort((a, b) => a - b)
+        let gap = 0, dir = 0
+        taken.forEach((a, k) => { const g = k + 1 < taken.length ? taken[k + 1] - a : taken[0] + 2 * Math.PI - a; if (g > gap) { gap = g; dir = a + g / 2 } })
+        if (gap < APART) break
+        dir = bend(dir, 0); taken.push(dir)
+        // from ring to ring, always where the last piece arrived
+        let from = -1
+        for (let q = 0; q <= rings.length; q++) {
+          const near = (list: Iterable<number>, by: number, ways: number) => [...list].filter(k => at[k].length <= ways && !at[k].some(s => streets[s].span) && Math.abs(bend(turnOf(k), dir)) < by).sort((a, b) => Math.abs(bend(turnOf(a), dir)) - Math.abs(bend(turnOf(b), dir)))
+          const starts = from >= 0 ? [from] : q ? near(rings[q - 1], .3, 3).slice(0, 3) : []
+          if (!starts.length) continue
+          const block = parts().block, astray = (c: number) => { const [px, py] = mid(c); return 2.5 * Math.min(1, Math.abs(bend(Math.atan2(py - cy, px - cx), dir))) ** 2 * 4 }
+          let got = -1
+          search: for (const a of starts) for (const b of q < rings.length ? near(rings[q], .35, 2).slice(0, 5) : [-1]) {
+            const last = b < 0 ? -1 : at20(x[b], y[b]), close = (c: number) => { const [px, py] = mid(c); return Math.min(Math.hypot(px - x[a], py - y[a]), b < 0 ? 1e9 : Math.hypot(px - x[b], py - y[b])) < 45 }
+            const way = route(a, c => b < 0 ? Math.min(c % n, c / n | 0, n - 1 - c % n, n - 1 - (c / n | 0)) <= 1 : c === last, c => !lake[c] && (block[c] !== -2 || close(c)), astray), N = x.length
+            if (way && pave(way, a, b, true, 1.45)) { got = b < 0 ? N : b; break search }
+          }
+          from = got
+        }
+      }
     }
     /** the blocks as they are now */
     const parts = () => {
@@ -623,28 +670,33 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
       }
       return { block, lists }
     }
+    const middle = (list: number[]): [number, number] => { let a = 0, b = 0; for (const c of list) { a += c % n; b += c / n | 0 } return [(a / list.length + .5) * Q, (b / list.length + .5) * Q] }
+    /** cuts blocks that are too large in two, the largest first for where it lies, best where a street on the other side goes on */
     const fill = () => { for (let round = 0; round < 400; round++) {
       const { block, lists } = parts()
       // around each: the junctions where another main street could begin
       const rim: Set<number>[] = lists.map(() => new Set())
       for (let k = 0; k < x.length; k++) if (mains(k).length && at[k].length < 4 && !at[k].some(s => streets[s].span)) { const c = at20(x[k], y[k]); for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const b = block[c + j * n + i]; if (b >= 0) rim[b].add(k) } }
-      const next = lists.map((list, id) => ({ list, id })).filter(({ list, id }) => !done.has(list[0]) && (list.length * Q * Q > BLOCKS[0] || list.length * Q * Q > BLOCKS[1] && [...rim[id]].some(loose))).sort((a, b) => b.list.length - a.list.length)[0]
-      if (!next) break
-      const { list, id } = next, big = list.length * Q * Q > BLOCKS[0], some = list.filter((_, k) => k % Math.ceil(list.length / 400) === 0).map(mid), ends = [...rim[id]], pairs: { a: number; b: number; score: number }[] = []
-      for (const a of ends) for (const b of ends) if (a < b && (big || loose(a) || loose(b))) {
+      const large = lists.map((list, id) => ({ list, id, top: most(...middle(list)) })).filter(({ list, top }) => !done.has(list[0]) && list.length * Q * Q > top).sort((a, b) => b.list.length / b.top - a.list.length / a.top)
+      if (!large.length) break
+      for (const { list, id, top } of large) {
+      const some = list.filter((_, k) => k % Math.ceil(list.length / 400) === 0).map(mid), ends = [...rim[id]], goesOn = (k: number, dx: number, dy: number) => { const a = Math.atan2(dy, dx), off = at[k].map(s => Math.abs(bend(leaves(streets[s], k), a))); return Math.min(...off) < .9 ? .3 : off.length === 3 && Math.max(...off) > 2.7 ? 1.4 : 1 }, pairs: { a: number; b: number; score: number }[] = []
+      for (const a of ends) for (const b of ends) if (a < b) {
         const dx = x[b] - x[a], dy = y[b] - y[a], d = Math.hypot(dx, dy)
-        if (d < 200 || d > 1500) continue
+        if (d < 150 || d > 3200) continue
         let within = 0
         for (let k = 1; k < 10; k++) within += +(block[at20(x[a] + dx * k / 10, y[a] + dy * k / 10)] === id)
         if (within < 7) continue
         const left = some.filter(([px, py]) => (px - x[a]) * dy - (py - y[a]) * dx > 0).length / some.length, even = Math.min(left, 1 - left)
-        if (even > .15) pairs.push({ a, b, score: even / (d + 300) * (loose(a) ? 1.5 : 1) * (loose(b) ? 1.5 : 1) })
+        // no thin strips either
+        if (even > .15 && even * list.length * Q * Q / d > .3 * Math.sqrt(top)) pairs.push({ a, b, score: even / (d + 200) * goesOn(a, dx, dy) * goesOn(b, -dx, -dy) })
       }
       pairs.sort((p, q) => q.score - p.score)
       if (!pairs.slice(0, 25).some(({ a, b }) => join(a, b, block, id))) done.add(list[0])
+      }
     }
     // what still ends nowhere is no main street
-    for (let again = true; again;) { again = false; for (let k = 0; k < x.length; k++) if (loose(k) && k !== centre) { const s = streets[mains(k)[0]]; if (!s.span && !s.trunk) { drop(streets.indexOf(s)); again = true } } } }
+    for (let again = true; again;) { again = false; for (let k = 0; k < x.length; k++) if (loose(k) && k !== centre) { const s = streets[mains(k)[0]]; if (!s.span && !s.lead) { drop(streets.indexOf(s)); again = true } } } }
     // slivers join a neighbour: the main street between them goes
     const kept = new Set<number>()
     const merge = () => { for (let round = 0; round < 400; round++) {
@@ -657,14 +709,33 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
         if (b >= 0 && b !== a) rim[b] += w.len
         return { ...w, a, b }
       })
-      const area = lists.map(l => l.length * Q * Q), compact = (a: number, p: number) => 4 * Math.PI * a / Math.max(1, p * p)
-      const bad = area.map((_, id) => id).filter(id => area[id] > 0 && rim[id] && !kept.has(lists[id][0]) && (area[id] < SLIVER[0] || compact(area[id], rim[id]) < SLIVER[1])).sort((a, b) => area[a] - area[b])
+      const area = lists.map(l => l.length * Q * Q), top = lists.map(l => most(...middle(l))), compact = (a: number, p: number) => 4 * Math.PI * a / Math.max(1, p * p)
+      const bad = area.map((_, id) => id).filter(id => area[id] > 0 && rim[id] && !kept.has(lists[id][0]) && (area[id] < SLIVER[0] * top[id] || compact(area[id], rim[id]) < SLIVER[1])).sort((a, b) => area[a] - area[b])
       if (!bad.length) break
-      const id = bad[0], best = walls.filter(w => !w.fixed && w.a >= 0 && w.b >= 0 && w.a !== w.b && (w.a === id || w.b === id) && area[w.a] + area[w.b] <= SLIVER[2])
+      const id = bad[0], best = walls.filter(w => !w.fixed && w.a >= 0 && w.b >= 0 && w.a !== w.b && (w.a === id || w.b === id) && area[w.a] + area[w.b] <= SLIVER[2] * top[id])
         .map(w => ({ w, good: compact(area[w.a] + area[w.b], rim[w.a] + rim[w.b] - 2 * w.len) })).sort((p, q) => q.good - p.good)[0]
-      if (best && (area[id] < SLIVER[0] || best.good > compact(area[id], rim[id]))) best.w.line.forEach(drop)
+      if (best && (area[id] < SLIVER[0] * top[id] || best.good > compact(area[id], rim[id]))) best.w.line.forEach(drop)
       else kept.add(lists[id][0])
     } }
+    /** bridges from bank to bank where two main streets come near each other, denser in the centre */
+    const span = () => {
+      const near: { a: number; b: number; d: number }[] = [], ends = x.map((_, k) => k).filter(k => at[k].length && at[k].length < 4 && !at[k].some(s => streets[s].span) && ground && ground.shore(x[k], y[k]) < SPAN)
+      for (const a of ends) for (const b of ends) if (a < b) {
+        const dx = x[b] - x[a], dy = y[b] - y[a], d = Math.hypot(dx, dy)
+        if (d < 40 || d > SPAN) continue
+        let over = 0
+        for (let k = 1; k < 20; k++) over += +wet(x[a] + dx * k / 20, y[a] + dy * k / 20)
+        if (over && over < 17) near.push({ a, b, d: d + over / 20 * d })
+      }
+      const there = streets.filter((o, s) => o.span && !gone.has(s)).map(o => [(x[o.a] + x[o.b]) / 2, (y[o.a] + y[o.b]) / 2])
+      for (const { a, b } of near.sort((p, q) => p.d - q.d)) {
+        const mx = (x[a] + x[b]) / 2, my = (y[a] + y[b]) / 2
+        if (there.some(([p, q]) => Math.hypot(p - mx, q - my) < 1.1 * Math.sqrt(most(mx, my)) + 60)) continue
+        const line = fine([[x[a], y[a]], [x[b], y[b]]], 12), L = line.length - 1, out = Math.atan2(y[b] - y[a], x[b] - x[a])
+        if (at[a].some(s => Math.abs(bend(leaves(streets[s], a), out)) < .7) || at[b].some(s => Math.abs(bend(leaves(streets[s], b), out + Math.PI)) < .7) || line.some((p, k) => k > 1 && k < L && [...around(...p, cells)].some(s => meets(...line[k - 1], ...p, streets[s].path)))) continue
+        if (road(line, a, b, false)) there.push([mx, my])
+      }
+    }
     // a main street that zigzags from one crossing to the next takes a better way, if there is one
     const ease = () => {
       for (const { line, ends: [a, b], len, fixed } of chains().sort((p, q) => q.len - p.len)) {
@@ -675,7 +746,7 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
         if (id < 0 || !join(a, b, block, id)) for (const o of old) lay(o.a, o.b, o.path, true)
       }
     }
-    fill(); merge(); ease(); done.clear(); fill(); kept.clear(); merge(); ease()
+    radiate(); fill(); merge(); ease(); done.clear(); fill(); kept.clear(); merge(); span()
     // main streets nobody can reach go
     const reach = new Set([centre, ...exits])
     for (const k of reach) for (const s of at[k]) { reach.add(streets[s].a); reach.add(streets[s].b) }
@@ -685,23 +756,41 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
     for (const list of [x, y, z]) { const v = was.map(k => list[k]); list.length = 0; list.push(...v) }
     for (const list of [...cells, ...junctions, at, streets] as unknown[][]) list.length = 0
     was.forEach((_, i) => { at.push([]); junctions[cell(x[i], y[i])].push(i) })
-    for (const o of left) lay(now.get(o.a)!, now.get(o.b)!, o.path, o.major, o.trunk, o.span)
+    for (const o of left) lay(now.get(o.a)!, now.get(o.b)!, o.path, o.major, o.trunk, o.span, o.lead)
     exits.forEach((k, i) => { exits[i] = now.get(k)! }); centre = now.get(centre)!
   }
 
-  const heap = new Heap(), jobs: { n: number; h: number; run: number }[] = [], far = (n: number) => Math.hypot(x[n] - cx, y[n] - cy)
-  const queue = (n: number, h: number, run = 0) => { jobs.push({ n, h, run }); heap.push(far(n) + r.next() * 180, jobs.length - 1) }
-  // main streets first
-  { const seen = new Map<number, number>([[centre, 0]]), todo = [centre]; for (const n of todo) for (const s of at[n]) { const m = streets[s].a === n ? streets[s].b : streets[s].a; if (!seen.has(m)) { seen.set(m, seen.get(n)! + 1); todo.push(m) } }
-    for (const [n, k] of seen) if (k && k % MAIN_EVERY === 0) { const h = leaves(streets[at[n][0]], n); queue(n, h + Math.PI / 2); queue(n, h - Math.PI / 2) } }
-  while (heap.size) {
-    const { n, h, run } = jobs[heap.pop()[1]], m = grow(n, h, true)
-    if (m < 0) continue
-    const s = streets[at[m][at[m].length - 1]], on = leaves(s, m) + Math.PI
-    queue(m, on, run + 1)
-    if ((run + 1) % MAIN_EVERY === 0) { queue(m, on + Math.PI / 2); queue(m, on - Math.PI / 2) }
-  }
   knit()
+
+  // ---------- which way streets run ----------
+  const cos4 = new Float32Array(F * F), sin4 = new Float32Array(F * F)
+  const lines = new Float32Array(streets.flatMap(s => { const out: number[][] = []; for (let k = 0; k + 3 < s.path.length; k += 4) out.push([s.path[k], s.path[k + 1], Math.atan2(s.path[k + 3] - s.path[k + 1], s.path[k + 2] - s.path[k])]); return out.flat() }))
+  for (let j = 0; j < F; j++) for (let i = 0; i < F; i++) {
+    const px = i * G, py = j * G
+    let c = 0, s = 0, d = 1e9, a = 0
+    for (let l = 0; l < lines.length; l += 3) { const e = Math.abs(lines[l] - px) + Math.abs(lines[l + 1] - py); if (e < d) { d = e; a = lines[l + 2] } }
+    const put = (angle: number, w: number) => { c += w * Math.cos(4 * angle); s += w * Math.sin(4 * angle) }
+    put(a, Math.exp(-d / 320)); put(noise(nk + 1, px / 1500, py / 1500) * 2.4, .16)
+    const [gx, gy] = rise(px, py), g = Math.hypot(gx, gy)
+    if (g > .01) put(Math.atan2(gx, -gy), 2.5 * smoothstep(.025, .09, g))
+    cos4[j * F + i] = c; sin4[j * F + i] = s
+  }
+  const c4 = blur(cos4), s4 = blur(sin4)
+  /** the direction a street takes here, the nearest possible to the one it comes from; null where every way is too steep */
+  const turn = (px: number, py: number, h: number): number => {
+    const a = Math.atan2(mix(s4, px, py), mix(c4, px, py)) / 4, [gx, gy] = rise(px, py), g = Math.hypot(gx, gy), limit = INCLINE * .85
+    let best = h, off = 9
+    const contour = Math.atan2(gx, -gy), slant = g > limit ? Math.asin(limit / g) : 0
+    for (let k = 0; k < 4; k++) {
+      let q = a + k * Math.PI / 2
+      // too steep: as near to it as the incline allows
+      if (g > limit) { const u = bend(q, contour), v = Math.abs(u) > Math.PI / 2 ? contour + Math.PI : contour, w = bend(q, v); if (Math.abs(w) > slant) q = v + Math.sign(w) * slant }
+      const d = Math.abs(bend(q, h))
+      if (d < off) { off = d; best = q }
+    }
+    return best
+  }
+
 
   // the incline evens out from street to street, as far as cutting and filling allows
   for (let round = 0; round < 25; round++) for (let n = 0; n < x.length; n++) {
@@ -709,8 +798,8 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
     let lo = -1e9, hi = 1e9, sum = 0, w = 0
     for (const s of at[n]) { const o = streets[s], q = z[o.a === n ? o.b : o.a]; lo = Math.max(lo, q - INCLINE * o.len); hi = Math.min(hi, q + INCLINE * o.len); sum += q / o.len; w += 1 / o.len }
     if (!w || lo > hi) continue
-    const g = mix(bed, x[n], y[n]), aim = .6 * sum / w + .4 * g
-    z[n] = clamp(clamp(aim, Math.min(z[n], g - 2.5), Math.max(z[n], g + 2.5)), lo, hi)
+    const g = mix(bed, x[n], y[n]), aim = .85 * sum / w + .15 * g
+    z[n] = clamp(clamp(aim, Math.min(z[n], g - 3), Math.max(z[n], g + 3)), lo, hi)
   }
   /** a dead end goes on to a street nearby where the land allows it */
   const link = (n: number, blocked: (path: number[]) => boolean) => {
