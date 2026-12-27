@@ -118,6 +118,13 @@ const PIECES: Record<string, (...n: number[]) => Shape> = {
   sign: w => { const s = new Shape().box(-w / 2, 0, 0, w / 2, .55, .1, WHITE, TINTED); let x = -w * .32; for (let k = 0; x < w * .3; k++) { const l = .16 + .1 * (k * 7 % 3); s.box(x, .15, .1, x + l, .4, .13, rgb(0xfbf6e8)); x += l + (k % 5 === 4 ? .3 : .07) } return s },
   balcony: (w, d) => { const s = new Shape().box(-w / 2, -.2, 0, w / 2, 0, d, STONE), x = w / 2 - .04; railing(s, [-x, d - .04], [x, d - .04], 0); railing(s, [-x, .03], [-x, d - .04], 0); railing(s, [x, .03], [x, d - .04], 0); return s },
   rail: w => { const s = new Shape(); railing(s, [-w / 2, 0], [w / 2, 0], 0); return s },
+  /** beside stairs that go down along z, `rise` per step of 29 cm */
+  stairrail: (n, rise) => {
+    const s = new Shape(), l = n * .29, bar = (y0: number, r: number) => { const q = (z: number, x: number, u: number): V3 => [x * r, y0 - z / .29 * rise + u * r, z]; for (const [a, b] of [[[-1, 1], [1, 1]], [[1, 1], [1, -1]], [[1, -1], [-1, -1]], [[-1, -1], [-1, 1]]]) s.quad(q(l, a[0], a[1]), q(l, b[0], b[1]), q(0, b[0], b[1]), q(0, a[0], a[1]), WHITE, TINTED) }
+    bar(1, .03); bar(.55, .015)
+    for (let k = 0, m = Math.max(1, Math.round(n / 4)); k <= m; k++) { const z = l * k / m, y = -z / .29 * rise; s.box(-.025, y - .2, z - .025, .025, y + 1, z + .025, WHITE, TINTED) }
+    return s
+  },
   post: h => new Shape().box(-.07, -h, -.07, .07, 0, .07, WHITE, TINTED),
   dormer: w => {
     const s = new Shape(), x = w / 2, h = 1.45, top = h + x * .85, d = -3
@@ -216,13 +223,14 @@ export class Kit {
     this.flat([[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], top, topTint)
   }
 
-  /** turn: about the upright axis; tilt: about the piece's own x axis, before turning */
-  put(name: string, x: number, y: number, z: number, turn = 0, tint: Rgb = WHITE, size = 1, tilt = 0) {
+  /** turn: about the upright axis; tilt and pitch: before that, about the piece's own x and z axis */
+  put(name: string, x: number, y: number, z: number, turn = 0, tint: Rgb = WHITE, size = 1, tilt = 0, pitch = 0) {
     if (this.far && !name.startsWith('tree')) return
     let p = this.pieces.get(name)
     if (!p) this.pieces.set(name, p = { at: [], hue: [] })
     const c = Math.cos(turn), s = Math.sin(turn), ct = Math.cos(tilt), st = Math.sin(tilt)
-    const a = this.dir([c * size, 0, -s * size]), b = this.dir([s * st * size, ct * size, c * st * size]), d = this.dir([s * ct * size, -st * size, c * ct * size]), o = this.out([x, y, z])
+    const cp = Math.cos(pitch) * size, sp = Math.sin(pitch) * size, X: V3 = [c, 0, -s], Y: V3 = [s * st, ct, c * st], Z: V3 = [s * ct * size, -st * size, c * ct * size], mix = (u: number, v: number) => this.dir([0, 1, 2].map(k => X[k] * u + Y[k] * v) as V3)
+    const a = mix(cp, sp), b = mix(-sp, cp), d = this.dir(Z), o = this.out([x, y, z])
     for (let k = 0; k < 3; k++) p.at.push(a[k], b[k], d[k], o[k])
     p.hue.push(...tint, (this.seed * 31 + ++this.count * 57 & 1023) / 1024)
   }
