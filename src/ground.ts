@@ -1,4 +1,4 @@
-import { WORLD, cellAt, type Land } from './terrain.ts'
+import { WORLD, cellAt, defaultSetup, makeLand, type Land } from './terrain.ts'
 import { clamp } from './noise.ts'
 
 /** What the simulation knows about the land. Coordinates are the city's: metres from the corner of its region, y to the south. */
@@ -42,6 +42,9 @@ export const groundOf = (l: Land, size: number): Ground => {
     woods: (x, y) => clamp(mix(trees, x, y), 0, 1),
   }
 }
+
+/** land for measurements where the terrain should matter little: gentle hills, no sea */
+export const gentle = (seed: number, size: number) => groundOf(makeLand({ ...defaultSetup(), seed, relief: .2 }), size)
 
 /** metres from the sea that stay free, on flat and on steep shores */
 const FLAT = 60, STEEP = 15

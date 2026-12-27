@@ -1,7 +1,9 @@
+import { gentle } from './ground.ts'
+import { BLOCK } from './map.ts'
 import { Sim, defaultOptions } from './sim.ts'
 const [people, side, days, months] = process.argv.slice(2).map(Number)
 const t0 = performance.now()
-const s = new Sim({ ...defaultOptions(), people, side, days: days as 7, carCost: +(process.argv[6] ?? 1) })
+const s = new Sim({ ...defaultOptions(), people, side, days: days as 7, carCost: +(process.argv[6] ?? 1) }, gentle(1, side * BLOCK))
 const t1 = performance.now()
 for (let m = 0; m < 14; m++) s.step()
 s.timing = {}; s.traffic.events = 0

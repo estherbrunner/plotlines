@@ -10,7 +10,7 @@ import { BLOCK } from './map.ts'
 import { defaultSetup, makeLand, type Setup } from './terrain.ts'
 
 const SIDE = 66
-const lands: { name: string; seed: number; land?: Partial<Setup> }[] = [{ name: 'flat', seed: 1 }, { name: 'hilly', seed: 1, land: {} }, { name: 'coast', seed: 3, land: { relief: .2, coast: 'south' } }]
+const lands: { name: string; seed: number; land: Partial<Setup> }[] = [{ name: 'gentle', seed: 1, land: { relief: .2 } }, { name: 'hilly', seed: 1, land: {} }, { name: 'coast', seed: 3, land: { relief: .2, coast: 'south' } }]
 interface Job { city: number; years: number; run: number }
 
 const skill = (s: Sim) => { let x = 0, n = 0; for (let i = 0; i < s.pTop; i++) if (s.pHh[i] >= 0 && s.pAge[i] >= 228) { x += s.pSkill[i]; n++ } return x / n }
@@ -54,8 +54,8 @@ const figures = (s: Sim) => {
 }
 
 if (!isMainThread) {
-  const { city, years, run } = workerData as Job, c = lands[city], setup = c.land && { ...defaultSetup(), seed: c.seed, ...c.land }
-  const s = new Sim({ ...defaultOptions(), seed: c.seed, people: 10000, side: SIDE, tiles: 3 }, setup && groundOf(makeLand(setup), SIDE * BLOCK))
+  const { city, years, run } = workerData as Job, c = lands[city], setup = { ...defaultSetup(), seed: c.seed, ...c.land }
+  const s = new Sim({ ...defaultOptions(), seed: c.seed, people: 10000, side: SIDE, tiles: 3 }, groundOf(makeLand(setup), SIDE * BLOCK))
   s.policy.expand = 50; s.policy.incomeTax += run * 1e-4
   for (let m = 0; m < years * 12; m++) s.step()
   parentPort!.postMessage(figures(s))

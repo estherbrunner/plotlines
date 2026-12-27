@@ -1,5 +1,7 @@
 /** node src/experiment.ts <variant> <seed> <people> <side> <years>: one city, yearly averages to results/ */
 import { writeFileSync, mkdirSync } from 'node:fs'
+import { gentle } from './ground.ts'
+import { BLOCK } from './map.ts'
 import { Sim, defaultOptions, type Options, type Stats } from './sim.ts'
 
 type Event = [from: number, to: number, set: (s: Sim, on: boolean) => void]
@@ -52,7 +54,7 @@ export const variants: Record<string, { o?: Partial<Options>; events?: Event[] }
   drivers: { o: { carCost: 0 } }, driverstax: { o: { carCost: 0 } },
 }
 const [name, ...rest] = process.argv.slice(2), [seed, people, side, years] = rest.map(Number)
-const v = variants[name], s = new Sim({ ...defaultOptions(), seed, people, side, ...v.o })
+const v = variants[name], s = new Sim({ ...defaultOptions(), seed, people, side, ...v.o }, gentle(seed, side * BLOCK))
 const rows: Partial<Stats>[] = [], t = performance.now()
 const flows = new Set(['opened', 'closed', 'moves', 'jobMoves', 'births', 'deaths', 'arrived', 'left', 'started', 'exports', 'imports', 'netOutside', 'fired', 'trained', 'invested', 'selfmade', 'unserved', 'slowLost', 'midLost', 'fastLost', 'decisions', 'options', 'trips'])
 let error = ''

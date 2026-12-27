@@ -9,12 +9,12 @@ import { BLOCK } from './map.ts'
 import { FINANCE, REPAID } from './accounts.ts'
 import { defaultSetup, makeLand, type Setup } from './terrain.ts'
 
-interface City { name: string; seed: number; people: number; tiles: number; years: number; /** in year 30 everything the city owns is worn out, and it owes a year's income */ trial?: boolean; land?: Partial<Setup> }
+interface City { name: string; seed: number; people: number; tiles: number; years: number; /** in year 30 everything the city owns is worn out, and it owes a year's income */ trial?: boolean; land: Partial<Setup> }
 interface Outcome { name: string; print: string; errors: string[]; figures: Record<string, number>; seconds: number }
 
 const SIDE = 66
 const lands: Omit<City, 'years'>[] = [
-  { name: 'flat', seed: 1, people: 10000, tiles: 3 },
+  { name: 'gentle', seed: 1, people: 10000, tiles: 3, land: { relief: .2 } },
   { name: 'hilly', seed: 1, people: 10000, tiles: 3, land: {} },
   { name: 'mountains', seed: 2, people: 10000, tiles: 3, land: { relief: .8, climate: 'continental' } },
   { name: 'coast', seed: 3, people: 10000, tiles: 3, land: { relief: .2, coast: 'south' } },
@@ -35,8 +35,8 @@ const KEYS = ['pop', 'unemployment', 'vacancy', 'rent', 'wage', 'land', 'wellbei
 const SHARES = new Set<string>(['unemployment', 'vacancy', 'wellbeing'])
 
 const run = (c: City): Outcome => {
-  const t = performance.now(), errors: string[] = [], setup = c.land && { ...defaultSetup(), seed: c.seed, ...c.land }
-  const s = new Sim({ ...defaultOptions(), seed: c.seed, people: c.people, side: SIDE, tiles: c.tiles }, setup && groundOf(makeLand(setup), SIDE * BLOCK))
+  const t = performance.now(), errors: string[] = [], setup = { ...defaultSetup(), seed: c.seed, ...c.land }
+  const s = new Sim({ ...defaultOptions(), seed: c.seed, people: c.people, side: SIDE, tiles: c.tiles }, groundOf(makeLand(setup), SIDE * BLOCK))
   s.policy.expand = 50
   let peak = 0, low = 1, lowYear = 0, idle = 0, last: Stats[] = []
   try {

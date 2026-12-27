@@ -3,7 +3,7 @@ import { BUS, COURT, PRISON, KINDS, LANDMARKS, type Deed, type Site, type Move }
 import { DEPOT_ROOM, type Plan } from './buses.ts'
 import { hash } from './rng.ts'
 import { BLOCK } from './map.ts'
-import { groundOf } from './ground.ts'
+import { gentle, groundOf } from './ground.ts'
 import { makeLand, WORLD, type Land, type Setup } from './terrain.ts'
 import { paint, slopes } from './land-view.ts'
 
@@ -60,7 +60,7 @@ export interface SiteInfo { what: Deed; name: string; links: number[]; /** a new
 export type Deeds = { month: number; did: Extract<ToWorker, { type: 'rules' | 'buy' | 'answer' | 'goal' | 'release' }> }[]
 export type ToWorker =
   | { type: 'journal' }
-  | { type: 'new'; options: Options; /** left out: flat land */ land?: Setup; /** send a picture of the land */ picture?: boolean } | { type: 'step'; months: number; view: boolean }
+  | { type: 'new'; options: Options; land: Setup; /** send a picture of the land */ picture?: boolean } | { type: 'step'; months: number; view: boolean }
   | { type: 'rules'; policy: Policy; world: World } | { type: 'plot'; plot: number } | { type: 'buy'; tile: number } | { type: 'answer'; id: number; choice: number | 'later'; /** not now, but save up for it; with id -1: stop saving */ save?: boolean } | { /** changes the order of what the city saves up for */ type: 'goal'; id: number; move: Move } | { /** gives up land kept for later */ type: 'release'; id: number } | { type: 'bench'; people: number; side: number; months: number }
 export type FromWorker =
   | { type: 'map'; nx: Float32Array; ny: Float32Array; from: Int32Array; to: Int32Array; major: Uint8Array; poly: Float32Array; size: number; side: number; tiles: number; ptile: Int32Array; pnode: Int32Array; plink: Int32Array; /** in use so far; the tables have room for more */ links: number; plots: number; ltile: Int32Array; nz: Float32Array; len: Float32Array; path: Float32Array; pathAt: Int32Array; pathTo: Int32Array; grid: Int32Array; roads: number[][]; centre: number; /** per street: 0 on the ground, 1 a bridge, 2 a tunnel */ over: Uint8Array; /** share of each plot under trees at the start */ woods: Float32Array; picture?: Picture; /** kept by the page: which plot each merged one belongs to, or -1, and how often a plot has grown */ into?: Int32Array; grown?: Uint8Array; /** and what the 3D view has not taken in yet */ fresh?: { streets: Set<number>; plots: Set<number> } }
@@ -217,13 +217,13 @@ self.onmessage = ({ data }: MessageEvent<ToWorker>) => {
     if (sim && (data.type === 'rules' || data.type === 'buy' || data.type === 'answer' || data.type === 'goal' || data.type === 'release')) deeds.push({ month: sim.month, did: data })
     if (data.type === 'new') {
       deeds = []; setup = data.land
-      const land = data.land && makeLand(data.land, text => send({ type: 'progress', text })), width = data.options.side * BLOCK
-      sim = new Sim(data.options, land && groundOf(land, width))
-      const { nx, ny, from, to, major, poly, size, side, tiles, ptile, pnode, plink, links, plots, ltile, nz, len, path, pathAt, pathTo, grid, roads, centre, crossing, crossings, woods } = sim.map, view = land && data.picture ? picture(land, width) : undefined
+      const land = makeLand(data.land, text => send({ type: 'progress', text })), width = data.options.side * BLOCK
+      sim = new Sim(data.options, groundOf(land, width))
+      const { nx, ny, from, to, major, poly, size, side, tiles, ptile, pnode, plink, links, plots, ltile, nz, len, path, pathAt, pathTo, grid, roads, centre, crossing, crossings, woods } = sim.map, view = data.picture ? picture(land, width) : undefined
       sim.map.changes = { plots: new Set(), streets: new Set(), nodes: 0 }; told = sim.map.placed
       send({ type: 'map', nx, ny, from, to, major, poly, size, side, tiles, ptile, pnode, plink, links, plots, ltile, nz, len, path, pathAt, pathTo, grid, roads, centre, over: Uint8Array.from(crossing, c => c < 0 ? 0 : crossings[c].tunnel ? 2 : 1), woods, picture: view }, view ? [view.pixels.buffer] : [])
     } else if (data.type === 'bench') {
-      const s = new Sim({ ...defaultOptions(), people: data.people, side: data.side })
+      const s = new Sim({ ...defaultOptions(), people: data.people, side: data.side }, gentle(1, data.side * BLOCK))
       // the first year is untypical: everyone looks for a home at once
       for (let m = 0; m < 12; m++) { s.step(); send({ type: 'bench', done: m + 1, total: data.months + 12, ms: 0, pop: 0, decisions: 0 }) }
       let ms = 0, d = 0

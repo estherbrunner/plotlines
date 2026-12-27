@@ -103,12 +103,9 @@ for (const id of ['rules', 'spending', 'public', 'world', 'land', 'wishes']) { $
 
 // ---------- running ----------
 for (const [id, c] of Object.entries(CLIMATES)) $('climate').append(new Option(c.name, id))
-const landSetup = (seed: number): Setup | undefined => {
-  const relief = $<HTMLSelectElement>('relief').value
-  return relief === '' ? undefined : { ...defaultSetup(), seed, relief: +relief, climate: $<HTMLSelectElement>('climate').value, coast: $<HTMLSelectElement>('coast').value as Coast }
-}
+const landSetup = (seed: number): Setup => ({ ...defaultSetup(), seed, relief: +$<HTMLSelectElement>('relief').value, climate: $<HTMLSelectElement>('climate').value, coast: $<HTMLSelectElement>('coast').value as Coast })
 /** the land of the running city; the fields for a new city may already say something else */
-let home: Setup | undefined
+let home: Setup
 const start = () => {
   const id = ++run, people = +$<HTMLSelectElement>('size').value, seed = +$<HTMLInputElement>('seed').value || 1
   mine?.w.terminate(); twin?.w.terminate(); home = landSetup(seed)
@@ -432,9 +429,9 @@ const choose = (x: number, y: number, p = hit(x, y)) => {
 let scene: CityScene | undefined, solid = false, sceneFor = -1
 /** the flat map is on show: in the analysis tab, or as the main view where there is no 3D */
 const flat = () => board === 'map' || !solid
-/** shows the city, in 3D if its land and this browser allow it */
+/** shows the city, in 3D if this browser can */
 const show = async () => {
-  solid = !!home && !broken
+  solid = !broken
   arrange()
   if (solid) try {
     if (!scene) {
@@ -446,7 +443,7 @@ const show = async () => {
       await scene.land.ready
       ;(window as unknown as { cityScene: CityScene }).cityScene = scene
     }
-    if (home && sceneFor !== run) { sceneFor = run; scene.start(home) }
+    if (sceneFor !== run) { sceneFor = run; scene.start(home) }
   } catch (e) { console.error(e); broken = true; solid = false }
   $('making').textContent = broken ? 'This browser cannot show 3D graphics, so here is the map.' : solid ? $('making').textContent : ''
   arrange()

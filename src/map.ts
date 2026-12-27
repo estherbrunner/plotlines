@@ -128,22 +128,22 @@ export class CityMap {
   /** counts every change */
   version = 0; changes: Changes = { plots: new Set(), streets: new Set(), nodes: 0 }
 
-  private seed: number; private ground?: Ground; private net: Network
+  private seed: number; private ground: Ground; private net: Network
   /** strips of land under the streets and the plots, by place */
   private ways: Cells; private taken: Cells; private strips: number[][] = []; private free: number[] = []
 
-  constructor(seed: number, side: number, ground?: Ground) {
+  constructor(seed: number, side: number, ground: Ground) {
     const size = side * BLOCK, net = this.net = plan(seed, size, ground), T = Math.ceil(side / TILE)
     this.seed = seed; this.side = side; this.size = size; this.ground = ground; this.tiles = T; this.centre = net.centre; this.exits = net.exits; this.roads = net.roads
     const surface = net.streets.length
-    if (ground) net.streets.push(...tunnels(ground, net.x, net.y, net.z, net.streets))
+    net.streets.push(...tunnels(ground, net.x, net.y, net.z, net.streets))
     this.yields = new Float64Array(T * T); this.laid = new Float64Array(T * T)
     // what the land allows, cell by cell
     const F = this.fine = Math.ceil(size / FINE), taboo = this.taboo = new Uint8Array(F * F)
     let dry = 0
     for (let c = 0; c < F * F; c++) {
       const x = (c % F + .5) * FINE, y = ((c / F | 0) + .5) * FINE
-      if (ground && (ground.shore(x, y) < SHORE || ground.tidal(x, y) || ground.slope(x, y) > STEEP * .85)) taboo[c] = 1; else { this.yields[this.tileAt(x, y)] += FINE * FINE * NET; dry += FINE * FINE }
+      if (ground.shore(x, y) < SHORE || ground.tidal(x, y) || ground.slope(x, y) > STEEP * .85) taboo[c] = 1; else { this.yields[this.tileAt(x, y)] += FINE * FINE * NET; dry += FINE * FINE }
     }
     // enough for the densest city that fits
     const N = this.nodes = net.x.length + Math.ceil(dry / 32000) + 50, S = net.streets.length + Math.ceil(dry / 16000) + 100, B = Math.ceil(dry / 1250) + 2000, L = S * 2
@@ -175,7 +175,7 @@ export class CityMap {
   private mark(k: number, bank: number) {
     const { net, ground } = this, x = net.x[k], y = net.y[k]
     this.nx[k] = x; this.ny[k] = y; this.nz[k] = net.z[k]; this.ntile[k] = this.tileAt(x, y); this.bank[k] = bank; this.placed = k + 1
-    this.nwoods[k] = ground?.shore(x, y) ? ground.woods(x, y) : 0; this.view[k] = ground ? outlook(ground, x, y) : 0
+    this.nwoods[k] = ground.shore(x, y) ? ground.woods(x, y) : 0; this.view[k] = outlook(ground, x, y)
   }
   /** squared distance from each point of the grid to its junction */
   private reach: Float32Array
@@ -279,7 +279,7 @@ export class CityMap {
     const p = this.free.pop() ?? this.plots++, { ground } = this, { a, b } = this.net.streets[l.s]
     this.poly.set(l.q, p * 8); this.area[p] = l.area; this.plink[p] = l.s * 2; this.pnode[p] = l.near < .5 ? a : b; this.site[p] = +!!l.site
     this.ptile[p] = this.tileAt(l.x, l.y); for (let k = 0; k < 4; k++) this.corners[p * 4 + k] = this.tileAt(l.q[k * 2], l.q[k * 2 + 1])
-    this.pz[p] = ground?.height(l.x, l.y) ?? 0; this.slope[p] = l.slope ?? ground?.slope(l.x, l.y) ?? 0; this.woods[p] = ground?.woods(l.x, l.y) ?? 0
+    this.pz[p] = ground.height(l.x, l.y); this.slope[p] = l.slope ?? ground.slope(l.x, l.y); this.woods[p] = ground.woods(l.x, l.y)
     this.into[p] = this.after[p] = this.before[p] = -1
     ;(this.along[l.s] ??= []).push(p); this.nodePlots[this.pnode[p]].push(p); this.changes.plots.add(p)
     return p
@@ -320,7 +320,7 @@ export class CityMap {
         }
         let fits: Lot | undefined
         for (const deep of DEPTHS) if (fits = lot(deep, deep)) break
-        if (fits && ground) {
+        if (fits) {
           // how far back the ground can be used, measured at several places along the front
           const ends = Array.from({ length: ACROSS + 1 }, (_, k) => {
             let deep = 0
@@ -365,7 +365,7 @@ export class CityMap {
         const under = [...this.plotsAt(q)]
         if (under.some(fixed)) continue
         let slope = 0, n = 0
-        if (ground) for (let a = -wide / 2; a <= wide / 2 && !bad; a += 15) for (let b = edge; b <= edge + deep; b += 15) { const [gx, gy] = put(a, b), g = ground.slope(gx, gy); slope += g; n++; if (g > STEEP || ground.shore(gx, gy) < SHORE || ground.tidal(gx, gy)) { bad = true; break } }
+        for (let a = -wide / 2; a <= wide / 2 && !bad; a += 15) for (let b = edge; b <= edge + deep; b += 15) { const [gx, gy] = put(a, b), g = ground.slope(gx, gy); slope += g; n++; if (g > STEEP || ground.shore(gx, gy) < SHORE || ground.tidal(gx, gy)) { bad = true; break } }
         if (bad || slope / (n || 1) > TILTED) continue
         // from the left to the right, seen from the street
         found.push({ q: side > 0 ? q : [q[2], q[3], q[0], q[1], q[6], q[7], q[4], q[5]], x, y, area: wide * deep, s, near: .5 + slide, site: true, slope: slope / (n || 1), under })

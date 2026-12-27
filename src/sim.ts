@@ -285,8 +285,7 @@ export class Sim {
 
   air: Air; crime: Crime
 
-  /** without `ground` the land is flat, dry and bare */
-  constructor(o: Options, ground?: Ground) {
+  constructor(o: Options, ground: Ground) {
     this.o = o
     const m = this.map = new CityMap(o.seed, o.side, ground), N = m.nodes, B = m.area.length
     this.woods = f32(B)

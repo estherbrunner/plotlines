@@ -69,13 +69,13 @@ export interface Network {
  * the slope where it is steep, cross it only as steeply as allowed, and run straight where the land is flat. Nothing here is built yet. What the
  * blocks are filled with is up to the city: small streets branch off where and when somebody needs them.
  */
-export const plan = (seed: number, size: number, ground?: Ground): Network => {
+export const plan = (seed: number, size: number, ground: Ground): Network => {
   const r = new Rng(seed, 1, 0, 0), nk = key(seed, 91)
   const G = 30, F = Math.ceil(size / G) + 1
-  const raw = (x: number, y: number) => ground ? ground.height(x, y) : 0
-  const wet = (x: number, y: number) => !!ground && (x < 0 || y < 0 || x > size || y > size ? ground.lake(x, y) : ground.shore(x, y) < 5)
+  const raw = (x: number, y: number) => ground.height(x, y)
+  const wet = (x: number, y: number) => x < 0 || y < 0 || x > size || y > size ? ground.lake(x, y) : ground.shore(x, y) < 5
   // only a road to a neighbouring city may cross the shore
-  const tidal = (x: number, y: number) => !!ground && ground.tidal(x, y)
+  const tidal = (x: number, y: number) => ground.tidal(x, y)
   // the lie of the land without its bumps
   let calm = new Float32Array(F * F)
   for (let j = 0; j < F; j++) for (let i = 0; i < F; i++) calm[j * F + i] = raw(i * G, j * G)
@@ -174,7 +174,7 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
     return line
   }
   /** what a road costs here for the water nearby: it follows a bank where there is one */
-  const bankside = (px: number, py: number) => { if (!ground) return 1; const d = ground.shore(px, py); return d > RIVERSIDE[1] && d < RIVERSIDE[2] ? RIVERSIDE[0] : 1 }
+  const bankside = (px: number, py: number) => { const d = ground.shore(px, py); return d > RIVERSIDE[1] && d < RIVERSIDE[2] ? RIVERSIDE[0] : 1 }
 
   /** the parts of a grid of n by n cells of Q metres that lie so far out on the water that no bridge gets there */
   const open = (water: Uint8Array, n: number, Q: number) => {
@@ -185,7 +185,7 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
 
   // the rivers, piece by piece, in cells of 60 m
   const brooks = new Map<number, number[]>(), pieces: [number, number, number, number, number][] = [], brook = (px: number, py: number) => Math.floor(px / C + 1000) * 4096 + Math.floor(py / C + 1000)
-  for (const p of ground?.rivers ?? []) for (let k = 0; k + 5 < p.length; k += 3) {
+  for (const p of ground.rivers) for (let k = 0; k + 5 < p.length; k += 3) {
     const q: typeof pieces[number] = [p[k], p[k + 1], p[k + 3], p[k + 4], p[k + 2]]
     for (const c of new Set([brook(q[0], q[1]), brook(q[2], q[3]), brook(q[0], q[3]), brook(q[2], q[1])])) { const l = brooks.get(c); if (l) l.push(pieces.length); else brooks.set(c, [pieces.length]) }
     pieces.push(q)
@@ -212,7 +212,7 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
   // ---------- where the city starts, and the roads to its neighbours ----------
   const mid = size / 2
   let cx = mid, cy = mid
-  if (ground) {
+  {
     let best = 1e9
     for (let j = -10; j <= 10; j++) for (let i = -10; i <= 10; i++) {
       const px = mid + i * 40, py = mid + j * 40
@@ -226,7 +226,7 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
   let centre = junction(cx, cy, mix(bed, cx, cy))
   const roads: number[][] = [], exits: number[] = []
   {
-    const Q = 40, B = ground ? BEYOND : 0, n = Math.floor((size + 2 * B) / Q) + 1, px = (c: number) => cx + (c % n - ox) * Q, py = (c: number) => cy + ((c / n | 0) - oy) * Q
+    const Q = 40, B = BEYOND, n = Math.floor((size + 2 * B) / Q) + 1, px = (c: number) => cx + (c % n - ox) * Q, py = (c: number) => cy + ((c / n | 0) - oy) * Q
     const ox = Math.round((cx + B) / Q), oy = Math.round((cy + B) / Q)
     const h = new Float32Array(n * n), water = new Uint8Array(n * n), slow = new Float32Array(n * n)
     for (let c = 0; c < n * n; c++) {
@@ -719,7 +719,7 @@ export const plan = (seed: number, size: number, ground?: Ground): Network => {
     } }
     /** bridges from bank to bank where two main streets come near each other, denser in the centre */
     const span = () => {
-      const near: { a: number; b: number; d: number }[] = [], ends = x.map((_, k) => k).filter(k => at[k].length && at[k].length < 4 && !at[k].some(s => streets[s].span) && ground && ground.shore(x[k], y[k]) < SPAN)
+      const near: { a: number; b: number; d: number }[] = [], ends = x.map((_, k) => k).filter(k => at[k].length && at[k].length < 4 && !at[k].some(s => streets[s].span) && ground.shore(x[k], y[k]) < SPAN)
       for (const a of ends) for (const b of ends) if (a < b) {
         const dx = x[b] - x[a], dy = y[b] - y[a], d = Math.hypot(dx, dy)
         if (d < 40 || d > SPAN) continue
