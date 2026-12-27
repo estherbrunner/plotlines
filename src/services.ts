@@ -249,7 +249,12 @@ export class Services {
       for (const p of f.plots) sim.bBusy[p] = 0
       f.quality = .7; this.log.push({ month, text: `${this.nameOf(f)} opened` })
     }
-    for (const f of this.list.filter(f => f.closes && f.closes <= month)) this.close(f)
+    for (const f of this.list.filter(f => f.closes && f.closes <= month)) {
+      // its staff move on to the one that takes over
+      const next = this.list.find(g => g.kind === f.kind && g.opens === f.closes && g.firm >= 0)
+      if (next && f.firm >= 0) for (let i = 0; i < sim.pTop; i++) if (sim.pHh[i] >= 0 && sim.pFirm[i] === f.firm) sim.hire(i, next.firm, true)
+      this.close(f)
+    }
     for (let k = 0; k < K; k++) this.assign(k)
     for (let n = 0; n < m.nodes; n++) {
       let c = 0

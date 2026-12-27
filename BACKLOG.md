@@ -8,18 +8,14 @@ None open.
 
 ## Ready to test
 
-- [ ] T77 Courts and lawyers. Thieves who are caught, residents who sue each other and firms that are owed money go to court. Until a city has one, the next town hears 25 cases a month. From about 20,000 people, and once there is a university, the minister proposes a court near the centre (three sizes, can be extended); its staff belongs to Security. Too few judges mean long waits: firms' costs rise by up to 6%, thefts by up to a fifth, and after two years a case is dropped, which counts like a thief let go. Lawyer is a new trade that takes three years at the university. Law firms are a kind of office and sell to firms, to residents in court and to the city. Measured in three cities over 40 years: law firms have about 1% of all jobs, a case takes 2 to 6 months, up to 14 for a while until the first court is staffed. Without a court, or with half the money for Security, cases wait two years and there are three to five times as many thefts. After 100 years seven of ten checked cities are smaller than before, by 2 to 34% (flat 161,000 to 107,000), three larger, by up to 26%; after 40 years the flat city is about a tenth smaller in three runs, the hilly one is not and the coast is larger. Well-being is a little lower after 40 years. Each city ran once over 100 years, so much of it may be chance. Esther does not mind the flat city: that option goes (T80). Look at: whether the court comes at the right time and place, and whether the wait is easy to understand in the Security budget.
-
-- [ ] T80, step 1: larger plots for public buildings, on branch `public-plots`. Up to 8 neighbouring plots instead of 3, by kind and class: a usual primary school takes 5, a hospital or power plant 8, a police station 2. Where the right place has no room for that, a facility takes fewer plots rather than move far away. Measured against `main` (three lands, three runs, 40 years): 2.3 to 2.8 plots per facility instead of 1.3; in the middle of each range, cities have 14% fewer people on flat land, 12% fewer on hilly land and as many on the coast; well-being is about the same, except on the coast, where it falls from .69 to .60. The baselines are not saved, for they come from another version of Node: `npm run verify save` and `npm run compare save` after merging. Look at: whether schools, hospitals and plants look large enough next to homes.
-
-- [ ] T80, step 2: large sites and land for later, on branch `site-planning`, which contains step 1.
-  - The street plan keeps large sites free along the main streets before it lays any side street: 0.8, 2.5 and 5.8 hectares, 40 to 100 of them in the whole region. A facility that would really take about that much goes there if it can, landmarks and prisons too. On such a site it stands in green.
-  - Three rules under Proposals and land, all on: large sites are only for public buildings; land is claimed as soon as a minister asks for a building; empty land that is claimed is bought before the building can be paid for, if the purse allows.
-  - A claim keeps everyone else from building there. If the proposal is put off, the recommended site stays claimed for ten years, one per kind of building, and the next proposal comes back to it. Buildings on claimed land stay until the city builds. Claims are listed, can be given up, and are marked on the map and in 3D. Land bought and no longer needed is sold.
-  - Reserved land costs a quarter of the land around it, for nobody else may build there. A guess, like the ten years.
-  - Measured against `main` (three lands, three runs, 40 years): in the middle of each range, 6% fewer people on flat land, 18% fewer on hilly land, 7% more on the coast; well-being .05 to .12 lower. After about 30 years 7 to 8% of the land belongs to public buildings. `npm run verify full`, ten cities up to 100 years, passes: 3% fewer people in all, well-being .55 instead of .52 on average. Left to themselves, cities hardly ever have the money to buy land early.
-  - Not yet: streets of their own inside a site, private campuses and shopping centres, schools that grow upwards instead of outwards, new prices for new sizes. Baselines: `npm run verify save` and `npm run compare save` after merging.
-  - Look at: whether sites are where you would want them and large enough; whether claims hold back too much building.
+- [ ] T80, T81, T83 The land and its streets. Cowork's three branches, brought together with offices and courts.
+  - T80 Public buildings take plots of a believable size: up to 8 side by side, or a site of 0.45 to 5.8 hectares laid out inside a block when a minister asks. Three rules under Proposals and land, all on: large sites are only for public buildings; land is claimed as soon as a minister asks; empty claimed land is bought early if the purse allows. A claim lasts ten years, is listed and marked on the map and in 3D, and can be given up. Reserved land costs a quarter of the land around it, a guess like the ten years.
+  - T81 Halls have one floor and reach back into the open land behind their plot.
+  - T83 Only ring roads, arterial roads and main streets are planned. Small streets and plots emerge where land is needed. Tiles are 600 m wide instead of 540.
+  - Fixed while merging: woods on land without plots no longer counted for the surroundings; and a university was proposed only while every basic service was good, so a city that started slowly got neither a university nor a court for decades.
+  - Look at: whether the streets look like those of a real city; whether schools, hospitals, plants and halls look large enough; whether claims hold back too much building; whether a city should cross its river sooner, for it now finds enough land on its own bank at first.
+  - Also fixed: bridges to empty land were never proposed, because their worth was counted in plots, which now appear only with a street; land out of reach counted as free, so a full city bought none; a city left to itself saves for five years at most for a large university and buys the best tile it can pay for; when a larger facility replaces smaller ones, their staff move along (found by Cowork: a city of 82,000 was a year without a hospital).
+  - Measured against `main` (three lands, three runs, 40 years, before the staff fix): in the middle of each range, 11% fewer people on gentle land, 6% more on hilly land, 16% fewer on the coast; well-being lower on gentle and hilly land (.55 and .53 instead of .65 and .68), higher on the coast. `npm run verify` passes. Ten cities of up to 100 years passed before the last fixes; the run on the final version follows.
 
 ## Cluster: Traffic (changes the economy, new baseline)
 
@@ -33,13 +29,19 @@ Measured in six cities after 45 years (flat 1 and coast 3, three runs each). Wid
 Findings of 2026-12-24: too much industry still after T29; larger cities are polluted everywhere; without higher taxes the city cannot afford land.
 
 - [ ] T71 Ministers suggest larger and cleaner facilities sooner. Esther finds the first growth slow because upgrades come late. Together with T38: cleaner plants also improve the surroundings (T70). Against it: in years 7 to 15 the city has hardly any money for projects, so either loans become normal for upgrades that pay for themselves, or something else has to wait. Measure first when upgrades are proposed, and when they would pay.
-- [ ] T81 Industry halls on plots of a realistic size, as Esther suspected. Measured on `site-planning` (three cities, year 40): homes, shops and offices are plausible (medians: house 700 m², block of flats 1,400 to 1,600, small commerce 800, large commerce 2,400). Halls are not: 1,600 m² of hall stand on 2,080 m², 4,000 m² on 4,200, always two storeys on half the plot, so floor area equals plot area and no yard is left. Real industry is mostly one storey, with floor area about 70% of the plot and 28 to 40% yard (London, 2018); building plots sold for business in Nuremberg had 0.66 ha on average (2009 to 2018). About 45 m² per worker is plausible and stays. Suggestion: one storey, 40 to 50% covered: 0.35 ha for the 1,600 m² hall, 0.9 ha for 4,000, and a new class of 10,000 m² on 2 to 2.5 ha for the largest factories. The street plan has to set aside industrial sites on flat land at main roads in the outskirts, as T80 does for public buildings, sold to factories only: owners can merge at most 7 plots in a row, about 0.45 ha. Industry would need about twice its land, 50 instead of 27 ha in a city of 40,000. Risk: dearer land for exporters; larger factories, tried for T29, cost one city half its people, so jobs per factory stay as they are at first. Needs T80, step 2.
 - [ ] T37 Only if factories close the city in: a zone for industry in one direction only, and rules that make cleaner technology mandatory. Esther wants to try without first. After T70, factories still stand on 12 to 15 of 16 sides after 40 years, though they harm less.
 - [ ] T38 Cleaner plants for the city itself. In a test city after 40 years, before T31, its two power plants, landfill and sewage ponds caused 67% of all fumes and factories 6%, because it could only afford the cheapest and dirtiest class.
 - [ ] T58 The pay spiral in a shrinking city. Public employers raise pay by up to 2% a month while posts stay empty, however little money the city has; private firms hire less instead. In the dying twin of T57 wages rose from 5,100 to 7,900 while jobs were lost, in a city emptied by the highest income tax ninefold, and local costs with them. Holding public pay near private pay saved three of four populations of that city even without the cure of T57, but once a city shrinks fast, private pay rises too. Tried and left out, because it changes every city.
   - A ghost town needs a floor as well: 200 people on nine tiles, for whom banks give up more than the city's income every month. Facilities have to close, or the game has to say that the city has failed.
 - [ ] T46 The economics of technology: what imported and local know-how cost and bring, what research firms sell and to whom, and what a city gains from its own university. Esther wants this apart from the schools (T45).
 - [ ] T35 Land prices, fine-tuning only. That land gets too dear for large cities is intended: it keeps them to a size that runs in a browser on an average computer of 2025. Esther finds it no longer a big issue. In report `2026-12-25-070734` (349,000 people, 39 quarters) a quarter cost 360 to 490 m, about two months' income, but would have paid for itself only after 94 to 99 years.
+
+## Cluster: Buildings (graphics only)
+
+- [ ] T84 Realistic buildings in the city. Step 1 is done: a pattern book (`buildings.html`) with a home, flats above a shop and a factory that adapt to plot, slope, street, sun and floors.
+  - Step 2: homes, flats and factories in the city, with details only near the camera. Decided by Esther: Use becomes a layer like the others. While it is active, buildings are coloured by use; without a layer, the normal view shows them with walls, windows and roofs.
+  - Step 3: patterns for offices, shops, hotels, research, schools, hospitals, plants and the other public buildings. Until then they stay plain.
+  - Needs T80, T81 and T83, because buildings adapt to their plots.
 
 ## Cluster: Verification
 
@@ -48,12 +50,13 @@ Findings of 2026-12-24: too much industry still after T29; larger cities are pol
 
 ## Cluster: Street network (changes the economy, new baseline)
 
+- [ ] T83, step 2: fewer homes along main streets. Since the street skeleton about 60% of residents live on a main street, before it was 27 to 37%, so noise is why fewer homes have good surroundings. Small blocks are bounded by main streets on all sides. Either the smaller main streets become ordinary ones, or shops and offices bid more for plots along them. First hear from Esther how it plays.
+- [ ] T80, step 3: streets of their own inside a site, private campuses and shopping centres, schools that grow upwards instead of outwards, new prices for new sizes, factories of 10,000 m².
 - [ ] T17 Through traffic: the plan now has main streets around the centre (T15), but the city builds them piece by piece like any other street. The transport minister should propose a missing stretch where traffic that only passes through jams the centre. Counts through traffic apart from traffic that starts or ends there. 82% of all traffic ran on the roads to the neighbouring cities, which meet in the centre; to be measured again with the ring.
 - [ ] T55 The transport minister removes streets nobody needs, and the land becomes free again. Report `2026-12-25-110519`: carless dead ends at the outskirts of a city of 444,000 people. Today that would save next to nothing: the street budget is a share of the income, and the need for it counts people and lanes. So upkeep has to depend on the length of the streets first. A street may go only if no plot, bus line or planned street needs it. T15 and T16 leave fewer such streets. Needs T5 for the upkeep.
 
 ## Cluster: The land shapes the city (changes the economy, new baseline)
 
-- [ ] T80 Remove the flat option, as Esther decided: Plotlines is about a city in credible terrain, flat land was only for early tests without obstacles. Take it out of the New city dialog, and replace the flat city in `verify.ts` and `compare.ts` by one with gentle terrain. Measuring scripts should use terrain too.
 Decided by Esther on 2026-12-25: lands differ in difficulty, but on none may a city be doomed from the start. Cities that grow more slowly than before are fine: reaching 100,000 people and surviving 100 years had become almost too easy.
 
 Checked on 2026-12-25 (T64): 45 cities by themselves for 40 years, one draw each, in all nine climates, from gentle to mountainous. None failed: from 10,000 people they grew to between 23,000 and 50,000, and the deepest fall was 18%. The slowest was mountainous and continental without a coast. Deserts are no harder than other lands today (37,000 to 46,000), because water plays no part.
@@ -112,8 +115,7 @@ Decided on 2026-12-24:
 
 ### Alongside: 3D
 
-- [ ] T8 3D on flat land without water too. The rest of this task came with T60. Not together with T3 or T4.
-- [ ] T9 Visual clues on the stylised city: decay, vacancy, wealth, jams, missing services. Start with two or three pictures to choose from. Needs T4, T8.
+- [ ] T9 Visual clues on the stylised city: decay, vacancy, wealth, jams, missing services. Start with two or three pictures to choose from. Needs T4.
 
 ## Later
 
