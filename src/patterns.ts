@@ -84,19 +84,30 @@ export class Lot {
     const [xs, zs] = [0, 1].map(k => this.corners.map(c => c[k])); x0 = Math.max(x0, Math.min(...xs)); x1 = Math.min(x1, Math.max(...xs)); z0 = Math.max(z0, Math.min(...zs)); z1 = Math.min(z1, Math.max(...zs))
     if (x1 <= x0 || z1 <= z0) return
     const area = this.corners.reduce((s, [x, z], k) => { const [a, b] = this.corners[(k + 1) % 4]; return s + x * b - a * z }, 0), turn = Math.sign(area)
-    // cut where levelled ground begins and ends, so that it keeps sharp edges
-    const cuts = (from: number, to: number, at: number[]) => { const n = Math.max(1, Math.ceil((to - from) / cell)), all = [...Array.from({ length: n + 1 }, (_, k) => from + (to - from) * k / n), ...at.filter(c => c > from && c < to)].sort((p, q) => p - q); return all.filter((c, k) => !k || c - all[k - 1] > 1e-3) }
-    const us = cuts(x0, x1, this.pads.flatMap(p => [p.x0, p.x1])), vs = cuts(z0, z1, this.pads.flatMap(p => [p.z0, p.z1]))
-    for (let i = 0; i + 1 < us.length; i++) for (let j = 0; j + 1 < vs.length; j++) {
-      const a = us[i], b = us[i + 1], c = vs[j], d = vs[j + 1], on = this.pad((a + b) / 2, (c + d) / 2)
-      if (on?.paved && lift < .045) continue
+    // cut only where levelled ground begins or ends, and where the ground bends
+    const piece = (a: number, c: number, b: number, d: number): void => {
+      let on: Pad | undefined
+      for (let k = this.pads.length - 1; k >= 0 && !on; k--) {
+        const q = this.pads[k], e = .001
+        if (q.x0 > b - e || q.x1 < a + e || q.z0 > d - e || q.z1 < c + e) continue
+        for (const x of [q.x0, q.x1]) if (x > a + e && x < b - e) { piece(a, c, x, d); return piece(x, c, b, d) }
+        for (const z of [q.z0, q.z1]) if (z > c + e && z < d - e) { piece(a, c, b, z); return piece(a, z, b, d) }
+        on = q
+      }
+      if (on?.paved && lift < .045) return
+      const h = on ? on.h : (x: number, z: number) => this.natural(x, z), mx = (a + b) / 2, mz = (c + d) / 2, wide = b - a > cell, deep = d - c > cell
+      if (wide || deep) {
+        const A = h(a, c), B = h(b, c), C = h(b, d), D = h(a, d), off = Math.max(Math.abs(h(mx, c) - (A + B) / 2), Math.abs(h(b, mz) - (B + C) / 2), Math.abs(h(mx, d) - (C + D) / 2), Math.abs(h(a, mz) - (A + D) / 2), Math.abs(h(mx, mz) - (A + C) / 2), Math.abs(h(mx, mz) - (B + D) / 2))
+        if (off > (far ? .02 : .008)) { if (wide && (!deep || b - a > d - c)) { piece(a, c, mx, d); return piece(mx, c, b, d) } piece(a, c, b, mz); return piece(a, mz, b, d) }
+      }
       let p: [number, number][] = [[a, d], [b, d], [b, c], [a, c]]
       for (let k = 0; k < 4 && p.length; k++) {
         const [ex, ez] = this.corners[k], [fx, fz] = this.corners[(k + 1) % 4], side = ([x, z]: [number, number]) => turn * ((fx - ex) * (z - ez) - (fz - ez) * (x - ex))
         p = p.flatMap((q, i) => { const r = p[(i + 1) % p.length], s = side(q), t = side(r), cut: [number, number][] = s * t < -1e-9 ? [[q[0] + (r[0] - q[0]) * s / (s - t), q[1] + (r[1] - q[1]) * s / (s - t)]] : []; return s >= -1e-9 ? [q, ...cut] : cut })
       }
-      if (p.length > 2) this.kit.face(p.map(([x, z]) => [x, (on ? on.h(x, z) : this.natural(x, z)) + lift, z]), p.map(([x, z]) => [x, z]), kind, tint)
+      if (p.length > 2) this.kit.face(p.map(([x, z]) => [x, h(x, z) + lift, z]), p.map(([x, z]) => [x, z]), kind, tint)
     }
+    piece(x0, z0, x1, z1)
   }
   /** a wall that leaves out openings the ground would cover */
   wall(a: [number, number], b: [number, number], y: number, h: number, pitch: number, kind: number, tint: Rgb, cell?: (k: number, n: number) => Opening | undefined, margin?: number) {
@@ -129,7 +140,7 @@ export class Lot {
 
   /** The way from the street to a door with its sill at height y: even, or with stairs where it is steep. Returns false where neither fits. */
   path(x: number, wide: number, y: number, z = 0) {
-    const { kit } = this, end = this.front(x), s = this.street(x), drop = y - s, room = end - z, a = x - wide / 2, b = x + wide / 2, n = Math.ceil(Math.abs(drop) / .175), rise = drop / n, run = n * .29, rail = rgb(0x4a4e54)
+    const { kit } = this, end = this.front(x), s = this.street(x), drop = y - s, room = end - z, a = x - wide / 2, b = x + wide / 2, n = Math.ceil(Math.abs(drop) / .175), rise = drop / n, run = n * .29, rail = rgb(0x4a4e54), before = [this.pads.length, this.later.length], far = () => { if (kit.far) [this.pads.length, this.later.length] = before }
     if (Math.abs(drop) <= .09 * room) this.drive(a, b, z, y - .04)
     else if (run + 1.1 <= room) {
       const c = z + 1.1, e = c + run
@@ -151,10 +162,10 @@ export class Lot {
       })
       this.take(Math.min(a, to), z, Math.max(b, to), d)
       this.later.push(() => this.lay(PAVING, SLABS, Math.min(to, to + way * 1.4), z, Math.max(to, to + way * 1.4), 30, .05)); this.take(Math.min(to, to + way * 1.4), z, Math.max(to, to + way * 1.4), end)
-      return true
+      far(); return true
     } else return false
     this.later.push(() => this.lay(PAVING, SLABS, a, z, b, 30, .05)); this.take(a - .1, z, b + .1, end)
-    return true
+    far(); return true
   }
   /** what can only be drawn once all ground is levelled */
   private later: (() => void)[] = []
@@ -165,19 +176,33 @@ export class Lot {
     const wall = (a: [number, number], b: [number, number], inner: (x: number, z: number) => number, outer: (x: number, z: number) => number, within: boolean) => {
       const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(l / 1.5)), dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l
       if (l < .01) return
-      for (let k = 0; k < n; k++) {
-        const at = (t: number): [number, number] => [a[0] + dx * l * t, a[1] + dz * l * t], p = at(k / n), q = at((k + 1) / n), m = at((k + .5) / n)
-        if (within && !this.holds(m[0], m[1], .1) || this.solid.some(r => m[0] > r[0] - .05 && m[0] < r[2] + .05 && m[1] > r[1] - .05 && m[1] < r[3] + .05)) continue
-        // heights are read a little away from the ends, where other levelled ground may begin
-        const near = (u: [number, number]): [number, number] => [u[0] + (m[0] - u[0]) * .02, u[1] + (m[1] - u[1]) * .02], i0 = inner(...near(p)), i1 = inner(...near(q)), o0 = outer(...near(p)), o1 = outer(...near(q)), diff = (i0 + i1 - o0 - o1) / 2, high = Math.abs(diff)
-        if (high < (kit.far ? .5 : .12)) continue
-        // the outer side is to the right on the way from a to b as seen from above, looking along z
-        const [s, e, h0, h1, l0, l1] = diff > 0 ? [p, q, i0, i1, o0, o1] : [q, p, o1, o0, i1, i0], c = kit.far ? .02 : .12, ux = (e[0] - s[0]) / (l / n), uz = (e[1] - s[1]) / (l / n), w = .22, back = (u: [number, number]): [number, number] => [u[0] + uz * w, u[1] - ux * w], S = back(s), E = back(e)
+      type Bit = { p: [number, number]; q: [number, number]; i0: number; i1: number; o0: number; o1: number }
+      let run: Bit | undefined
+      const at = (t: number): [number, number] => [a[0] + dx * l * t, a[1] + dz * l * t], draw = () => {
+        if (!run) return
+        const { p, q, i0, i1, o0, o1 } = run, [s, e, h0, h1, l0, l1] = i0 + i1 > o0 + o1 ? [p, q, i0, i1, o0, o1] : [q, p, o1, o0, i1, i0], c = kit.far ? .02 : .12, len = Math.hypot(e[0] - s[0], e[1] - s[1]), ux = (e[0] - s[0]) / len, uz = (e[1] - s[1]) / len, w = .22, S = [s[0] + uz * w, s[1] - ux * w], E = [e[0] + uz * w, e[1] - ux * w]
+        run = undefined
         kit.flat([[s[0], l0 - .3, s[1]], [e[0], l1 - .3, e[1]], [e[0], h1 + c, e[1]], [s[0], h0 + c, s[1]]], CONCRETE, tint)
-        if (kit.far) continue
+        if (kit.far) return
         kit.flat([[s[0], h0 + c, s[1]], [e[0], h1 + c, e[1]], [E[0], h1 + c, E[1]], [S[0], h0 + c, S[1]]], CONCRETE, STONE); kit.flat([[E[0], h1 - .1, E[1]], [S[0], h0 - .1, S[1]], [S[0], h0 + c, S[1]], [E[0], h1 + c, E[1]]], CONCRETE, tint)
-        if (high > 1.2 && !fenced) kit.put(`rail:${(l / n).toFixed(1)}`, (s[0] + e[0]) / 2 + uz * .11, (h0 + h1) / 2 + c, (s[1] + e[1]) / 2 - ux * .11, Math.atan2(-uz, ux), rgb(0x4a4e54), 1, 0, Math.atan2(h1 - h0, l / n))
       }
+      // walls end exactly where other levelled ground begins
+      const ends = [...Array.from({ length: n + 1 }, (_, k) => k / n), ...this.pads.flatMap(r => [...Math.abs(dx) > .1 ? [r.x0, r.x1].map(x => (x - a[0]) / dx / l) : [], ...Math.abs(dz) > .1 ? [r.z0, r.z1].map(z => (z - a[1]) / dz / l) : []]).filter(t => t > 0 && t < 1)].sort((u, v) => u - v).filter((t, k, all) => !k || t - all[k - 1] > .02 / l)
+      for (let k = 0; k + 1 < ends.length; k++) {
+        const p = at(ends[k]), q = at(ends[k + 1]), m = at((ends[k] + ends[k + 1]) / 2), len = l * (ends[k + 1] - ends[k])
+        if (within && !this.holds(m[0], m[1], .1) || this.solid.some(r => m[0] > r[0] - .05 && m[0] < r[2] + .05 && m[1] > r[1] - .05 && m[1] < r[3] + .05)) { draw(); continue }
+        // heights are read a little away from the ends, where other levelled ground may begin
+        const near = (u: [number, number]): [number, number] => [u[0] + (m[0] - u[0]) * .02, u[1] + (m[1] - u[1]) * .02], i0 = inner(...near(p)), i1 = inner(...near(q)), o0 = outer(...near(p)), o1 = outer(...near(q)), diff = (i0 + i1 - o0 - o1) / 2
+        if (Math.abs(diff) < (kit.far ? .5 : .12)) { draw(); continue }
+        // a straight wall is drawn in one piece
+        const r = run as Bit | undefined, t = r ? Math.hypot(p[0] - r.p[0], p[1] - r.p[1]) : 0, T = t + len, on = (from: number, to: number, mid: number) => Math.abs(from + (to - from) * t / T - mid) < (kit.far ? .15 : .03)
+        if (r && r.i0 + r.i1 > r.o0 + r.o1 === diff > 0 && Math.abs(r.i1 - i0) < .1 && Math.abs(r.o1 - o0) < .1 && on(r.i0, i1, i0) && on(r.o0, o1, o0)) { r.q = q; r.i1 = i1; r.o1 = o1 } else { draw(); run = { p, q, i0, i1, o0, o1 } }
+        if (!kit.far && !fenced && Math.abs(diff) > 1.2 && len > .3) {
+          const g = Math.sign(diff), h = diff > 0 ? [i0, i1] : [o1, o0], ux = dx * g, uz = dz * g
+          kit.put(`rail:${len.toFixed(1)}`, m[0] + uz * .11, (h[0] + h[1]) / 2 + .12, m[1] - ux * .11, Math.atan2(-uz, ux), rgb(0x4a4e54), 1, 0, Math.atan2(h[1] - h[0], len))
+        }
+      }
+      draw()
     }
     const O = .03
     for (const r of this.pads) {
