@@ -2,6 +2,8 @@ import { BUILDING, DEPARTMENTS, FINANCE, LEAST, allot, divide, INCOME, PLANNING,
 import { WIDENINGS } from './streets.ts'
 import { FUMES, LAWYER, NOISE, type Sim } from './sim.ts'
 import { Rng, unit } from './rng.ts'
+import { DRIFT } from './air.ts'
+import { WIDE } from './map.ts'
 import { cellsOf } from './crime.ts'
 import { AWAY, duty } from './court.ts'
 import { BUS_COST, BUS_RUNNING, CREW, DEPOT_ROOM, STOP_COST, type Plan } from './buses.ts'
@@ -54,6 +56,8 @@ export type Move = 'up' | 'down' | 'remove'
 const useful = (k: number) => k === VOCATIONAL || k === UNIVERSITY || k === BUS || k === PRISON || k === COURT
 /** residents from which on a city thinks about them. A university comes first, for research is worth more to a town. */
 const FROM: Record<number, number> = { [VOCATIONAL]: 20000, [UNIVERSITY]: 12000 }
+/** A city this much larger asks for them even if some basic service lags behind, as one always does while it grows. Otherwise a city that starts slowly would never get a university. */
+const OVERDUE = 1.25
 const share = (k: number) => KINDS[k]?.share ?? 1
 /** a depot: its capacity is buses, not residents, and its staff and running costs depend on how many are out */
 const DEPOT = { names: ['Bus depot', 'Bus depot', 'Bus depot'], plots: [4, 4, 4], capacity: DEPOT_ROOM, cost: 9e6, staff: 0, running: 0, effect: -.08, radius: 200 }
@@ -147,6 +151,8 @@ export interface Proposal { id: number; kind: number; topic: 'build' | 'renew' |
 /** more staff than this changes nothing */
 export const MOST = 1.3
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x
+/** squares of open land that far off still count */
+const AWAY_FROM = 6
 /** effect of trees nearby on well-being, at best, and the share of the land around that has to be under trees for it */
 const WOODS = .15, WOODED = .5
 /** what twice as many accidents as usual cost everybody in well-being */
@@ -325,11 +331,19 @@ export class Services {
     this.mean[k] = w ? s / w : 1
   }
 
+  /** m² per square of the map that could be plots but are none yet */
+  openLand() {
+    const { map: m } = this.sim, open = m.dry.slice()
+    for (let p = 0; p < m.plots; p++) if (m.area[p] && m.into[p] < 0) { const q = p * 8, c = ((m.poly[q + 1] + m.poly[q + 5]) / 2 / WIDE | 0) * m.squares + ((m.poly[q] + m.poly[q + 4]) / 2 / WIDE | 0); open[c] = Math.max(0, open[c] - m.area[p]) }
+    return open
+  }
+
   /** nuisance from the city's own plants and sirens, good neighbours, trees and views */
   surroundings() {
     const { map: m, traffic: t, nodeOpen, nearStart, nearNode, air } = this.sim, { ext } = this
     const trees = new Float32Array(m.nodes), ground = new Float32Array(m.nodes)
     for (let p = 0; p < m.plots; p++) { trees[m.pnode[p]] += (this.sim.bPub[p] === PARK + 1 ? 1 : this.sim.woods[p]) * m.area[p]; ground[m.pnode[p]] += m.area[p] }
+    const open = this.openLand()
     for (let n = 0; n < m.nodes; n++) {
       if (!nodeOpen[n]) { ext[n] = 0; continue }
       let cars = 0
@@ -339,7 +353,14 @@ export class Services {
       ext[n] += OUTLOOK * m.view[n]
       let good = 0, wood = 0, land = 0
       for (let k = nearStart[n]; k < nearStart[n + 1]; k++) { const b = nearNode[k], w = air.near[k]; wood += trees[b] * w; land += ground[b] * w }
-      // woods beyond the last houses count as well
+      // woods on land without plots count as well, inside a block or beyond the last houses, as far as they stand the fumes
+      const cx = m.nx[n] / WIDE | 0, cy = m.ny[n] / WIDE | 0, live = air.alive(n)
+      for (let j = Math.max(0, cy - AWAY_FROM); j <= Math.min(m.squares - 1, cy + AWAY_FROM); j++) for (let i = Math.max(0, cx - AWAY_FROM); i <= Math.min(m.squares - 1, cx + AWAY_FROM); i++) {
+        const c = j * m.squares + i
+        if (!open[c]) continue
+        const w = Math.exp(-Math.hypot((i + .5) * WIDE - m.nx[n], (j + .5) * WIDE - m.ny[n]) / DRIFT) * open[c]
+        land += w; wood += w * m.wild[c] * live
+      }
       if (wood) good += WOODS * Math.min(1, wood / land / WOODED)
       for (const f of this.list) {
         if (f.opens > this.sim.month) continue
@@ -482,10 +503,12 @@ export class Services {
     for (let n = 0; n < this.sim.map.nodes; n++) if (this.now(k, n) < .75) x += this.users[k][n]
     return x
   }
+  /** pays its bills and has nothing urgent on its hands */
+  get solvent() { const { sim } = this; return sim.cityCash >= 0 && !sim.bank.late && this.pressing.until <= sim.month }
   /** every service people cannot do without has room for them and works tolerably: only then does the city turn to what is merely useful */
   get sound() {
     const { sim } = this
-    if (sim.cityCash < 0 || sim.bank.late || this.pressing.until > sim.month) return false
+    if (!this.solvent) return false
     for (let k = 0; k < ESSENTIAL; k++) {
       let cap = 0
       for (const f of this.list) if (f.kind === k && f.opens <= sim.month) cap += this.room(k, f.size)
@@ -503,7 +526,7 @@ export class Services {
   spoken(f: Facility) { return this.goals.some(g => g.site.of === f || g.site.gone?.includes(f)) }
   propose(k: number) {
     const { sim } = this, { month } = sim, e = KINDS[k], few = share(k), who = this.users[k]
-    if (useful(k) && (sim.policy.wait > 0 && !this.sound || this.homes < FROM[k] || this.saves(k) || this.list.some(f => f.kind === k && f.opens > month))) return
+    if (useful(k) && (sim.policy.wait > 0 && !this.sound && !(this.solvent && this.homes > FROM[k] * OVERDUE) || this.homes < FROM[k] || this.saves(k) || this.list.some(f => f.kind === k && f.opens > month))) return
     if (month < this.retry[k] || this.proposals.some(p => p.kind === k && p.topic === 'build') || this.list.filter(f => f.kind === k && (f.opens > month || f.works > month)).length > 1 + (this.list.filter(f => f.kind === k).length >> 3)) return
     let pop = 0, cap = 0, short = 0, without = 0, late: string | undefined
     for (let n = 0; n < sim.map.nodes; n++) pop += who[n]

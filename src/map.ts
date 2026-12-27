@@ -27,6 +27,8 @@ const TILTED = .11
 /** Of land that is dry and not steep, about this share ends up as plots; the rest are streets, and corners nobody can use. Measured on cities grown until nothing was left. */
 const NET = .5
 const FINE = 11
+/** side of the squares in which open land is counted, in metres */
+export const WIDE = 100
 /** metres between two points at which free land is probed */
 const PROBE = 15
 
@@ -113,6 +115,8 @@ export class CityMap {
   tiles: number; ptile: Int32Array; corners: Int32Array; ntile: Int32Array; ltile: Int32Array
   /** m² of plots each tile may hold in the end, and m² laid out so far */
   yields: Float64Array; laid: Float64Array
+  /** land by squares of WIDE metres, `squares` of them per side: m² that could be plots, and share of it under trees by nature */
+  squares: number; dry: Float32Array; wild: Float32Array
   /** height and rise per metre, per plot; share under trees, per plot and node; all 0 on flat land */
   pz: Float32Array; slope: Float32Array; woods: Float32Array; nwoods: Float32Array
   /** nearest junction to each point of a grid of side + 1 by side + 1 points */
@@ -140,10 +144,11 @@ export class CityMap {
     this.yields = new Float64Array(T * T); this.laid = new Float64Array(T * T)
     // what the land allows, cell by cell
     const F = this.fine = Math.ceil(size / FINE), taboo = this.taboo = new Uint8Array(F * F)
+    const A = this.squares = Math.ceil(size / WIDE); this.dry = new Float32Array(A * A); this.wild = Float32Array.from(this.dry, (_, c) => ground.woods((c % A + .5) * WIDE, ((c / A | 0) + .5) * WIDE))
     let dry = 0
     for (let c = 0; c < F * F; c++) {
       const x = (c % F + .5) * FINE, y = ((c / F | 0) + .5) * FINE
-      if (ground.shore(x, y) < SHORE || ground.tidal(x, y) || ground.slope(x, y) > STEEP * .85) taboo[c] = 1; else { this.yields[this.tileAt(x, y)] += FINE * FINE * NET; dry += FINE * FINE }
+      if (ground.shore(x, y) < SHORE || ground.tidal(x, y) || ground.slope(x, y) > STEEP * .85) taboo[c] = 1; else { this.yields[this.tileAt(x, y)] += FINE * FINE * NET; this.dry[(y / WIDE | 0) * A + (x / WIDE | 0)] += FINE * FINE * NET; dry += FINE * FINE }
     }
     // enough for the densest city that fits
     const N = this.nodes = net.x.length + Math.ceil(dry / 32000) + 50, S = net.streets.length + Math.ceil(dry / 16000) + 100, B = Math.ceil(dry / 1250) + 2000, L = S * 2
