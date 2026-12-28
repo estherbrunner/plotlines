@@ -14,15 +14,6 @@ None open.
   - All ten cities pass 100 years. They have fewer, larger schools, and spread within the usual range.
   - Look at, in a new city: whether hospitals, universities and schools look large enough; whether they still stand near those who need them.
 
-- [ ] T94 Steep streets and terraces, the three cases Esther reported. Pictures: `inbox/T94-*.png`.
-  - Homes high above their street stand about a floor lower and up to 3.6 m further back. The garage and entrance are in front, with a terrace on top. The back of the ground floor lies in the hillside; where it lies deep, the garden is reached from upstairs. Homes in a row there are wide enough for a garage each.
-  - Flats in sections: the strip of grass beside the way into the garage is level now, with one or two parking spaces.
-  - Flats, offices and hotels that look onto the roof of their wing have a terrace there, and no balconies collide in the corner.
-  - Look at: homes and flats on steep streets, and wings from behind.
-
-- [ ] T98 Buildings flicker between coarse and detailed while the view moves (Esther, 2026-12-28). Blocks near the limit of 200 m switched back and forth, and a block where something was built showed its coarse version for a moment. Details now stay up to 260 m, and the old block stays until the new one is complete.
-  - Look at: panning and zooming close to the ground while time runs.
-
 - [ ] T99 Long wings step down (Esther, `inbox/2026-12-28-165439-…`). Pictures: `inbox/T99-*.png`.
   - Wings of flats, offices and hotels longer than 20 m consist of stretches of about 14 m, each a floor or more lower than the one before, with a terrace on its roof. The end keeps two floors, or one behind low buildings.
   - Where the ground falls to the back, the wing follows it down with whole floors instead of standing on a high foundation.
