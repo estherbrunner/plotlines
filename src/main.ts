@@ -81,7 +81,7 @@ $('rules').innerHTML = `<h3>Zones</h3>${sliders('zones')}<h3>Everywhere</h3>${sl
 const val = (id: string) => +$<HTMLInputElement>(`r-${id}`).value
 /** what the last budget gives each department a month, null: what it needs; undefined if that is so for all */
 let accepted: (number | null)[] | undefined
-const policy = (): Policy => ({ ...defaultPolicy(), ...Object.fromEntries(rules.map(r => [r.id, val(r.id) / (percent.has(r.id) ? 100 : 1)])), renew: $<HTMLInputElement>('r-renew').checked, claim: $<HTMLInputElement>('r-claim').checked, early: $<HTMLInputElement>('r-early').checked, expand: $<HTMLInputElement>('r-expand').checked ? val('horizon') : 0, wait: ({ ask: 0, year: 12, self: 6 } as Record<string, number>)[$<HTMLSelectElement>('r-wait').value], ...accepted && asks() ? { amounts: accepted } : {} } as unknown as Policy)
+const policy = (): Policy => ({ ...defaultPolicy(), ...Object.fromEntries(rules.map(r => [r.id, val(r.id) / (percent.has(r.id) ? 100 : 1)])), renew: $<HTMLInputElement>('r-renew').checked, expand: $<HTMLInputElement>('r-expand').checked ? val('horizon') : 0, wait: ({ ask: 0, year: 12, self: 6 } as Record<string, number>)[$<HTMLSelectElement>('r-wait').value], ...accepted && asks() ? { amounts: accepted } : {} } as unknown as Policy)
 const world = (): World => ({ exportPrice: +$<HTMLInputElement>('w-export').value / 100, interest: +$<HTMLInputElement>('w-interest').value / 100 })
 const showRules = () => {
   for (const r of rules) $(`o-${r.id}`).textContent = r.show(val(r.id))
@@ -548,18 +548,10 @@ const saving = () => {
     const li = $('goals').children[k], have = Math.max(0, Math.min(g.price, x.fund - before)), years = (before + g.price - x.fund) / pace / 12
     before += g.price
     li.querySelector('b')!.textContent = g.name
-    li.querySelector('small')!.textContent = `${million(have)} of ${million(g.price)}${years <= 0 || !pace ? '' : years < 1.5 ? ', in about a year' : `, in about ${num(years)} years`}`
+    li.querySelector('small')!.textContent = `${million(have)} of ${million(g.price)}${years <= 0 || !pace ? '' : years < 1.5 ? ', in about a year' : `, in about ${num(years)} years`}${g.bought ? '. The land is bought' : ''}`
     li.querySelector('i')!.style.width = `${have / g.price * 100}%`
   })
   $('goals-none').textContent = list.length ? 'The city saves for the first, then for the next. Building starts by itself once the money is there. How much the city sets aside is up to you, under “What else the city pays for”.' : 'Nothing at the moment. Choose “Save up for” at a proposal the city cannot pay for yet.'
-}
-/** land kept for what the city could not pay for yet */
-let clung = ''
-const clinging = () => {
-  const list = city?.claims ?? [], key = list.map(c => c.id + +c.bought).join()
-  $('kept').hidden = !list.length
-  if (key !== clung) { clung = key; $('claims').innerHTML = list.map(c => `<li><div><b></b><small></small></div><button data-claim="${c.id}" title="Give the land up" aria-label="Give up the land for: ${esc(c.name)}">×</button></li>`).join('') }
-  list.forEach((c, k) => { const li = $('claims').children[k]; li.querySelector('b')!.textContent = `${LETTER[c.kind]} · ${c.name}`; li.querySelector('small')!.textContent = `${hectares(c.area)}, until year ${1 + Math.floor(c.until / 12)}, ${c.bought ? 'bought' : `not bought yet: ${million(c.price)}`}` })
 }
 const hectares = (m2: number) => m2 < 1000 ? `${num(m2)} m²` : `${(m2 / 1e4).toFixed(1)} ha`
 const per = (k: number) => KINDS[k]?.users ?? 'people'
@@ -592,7 +584,7 @@ const wanted = (on: boolean) => { $('wanted').hidden = !on; $('ask').setAttribut
 $('ask').onclick = () => { if (due()) { const on = !!$('day').hidden || !!board; if (board) open(''); showDay(on); return } const on = !!$('wanted').hidden || !!board; if (board) open(''); wanted(on) }
 $('wanted-close').onclick = () => { wanted(false); $('ask').focus() }
 const wishes = () => {
-  saving(); clinging()
+  saving()
   // what can wait is answered on the budget day
   const cash = purse().cash, all = city?.proposals ?? [], list = asks() ? [] : all, later = asks() ? all : [], day = due()
   const key = list.map(p => p.id + p.sites.map(s => +(cash >= s.price) + +pays(p, s)).join('')).join() + '/' + later.map(p => p.id + +p.urgent).join() + day + (city?.goals.map(g => g.name).join() ?? '')
@@ -859,7 +851,6 @@ $('proposals').addEventListener('click', e => {
   if (b?.dataset.show) { const p = city?.proposals.find(x => x.id === +b.dataset.show!); visit(p?.sites[p.pick]); return }
   if (b && mine) { const p = city?.proposals.find(x => x.id === +b.dataset.id!), pick = b.dataset.choice!, s = p?.sites[+pick]; if (s) marks.push({ month: month(), mine: true, text: `${b.dataset.save ? 'You save for' : 'You chose'}: ${s.name}` }); for (const o of $('proposals').querySelectorAll('button')) o.disabled = true; listed = ''; post(mine.w, { type: 'answer', id: +b.dataset.id!, choice: pick === 'later' ? 'later' : +pick, save: !!b.dataset.save }) }
 })
-$('claims').onclick = e => { const b = (e.target as HTMLElement).closest('button'); if (b && mine) post(mine.w, { type: 'release', id: +b.dataset.claim! }) }
 $('goals').onclick = e => { const b = (e.target as HTMLElement).closest('button'); if (b && mine) post(mine.w, { type: 'goal', id: +b.dataset.goal!, move: b.dataset.move as Move }) }
 $('r-wait').addEventListener('change', () => { if (!asks()) { given.clear(); accepted = undefined }; settled = month(); listed = ''; wishes(); daily(); tick() })
 $('taste').innerHTML = LIKES.map((x, i) => `<option value="${i}">${x}</option>`).join('')

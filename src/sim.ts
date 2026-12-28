@@ -41,8 +41,6 @@ export interface Policy {
   support: number; pension: number
   /** share of a full wage per job lost beyond 4% unemployment that goes into extra street works */
   works: number
-  /** nobody may build on land a minister has asked for; the city buys such land before it can pay for the building, if nothing stands there */
-  claim: boolean; early: boolean
   /** the city buys land by itself while a tile pays for itself within this many years; 0: only on request */
   expand: number
   /** share the city pays: of childcare fees, and of training for people without work */
@@ -93,7 +91,7 @@ export const defaultOptions = (): Options =>
   ({ seed: 1, people: 10000, side: 18, days: 7, samples: 40, rentSpeed: 1, wageSpeed: 1, carCost: 1, staffCost: 1, temper: 1, trades: 1, patience: 1, invest: 1, startups: 1, local: 1, inflation: 1, noise: 1, cluster: 1, fair: 1, rising: 1, ageing: 1, luxury: 1, foresight: 1, openLabour: 1, purse: 5000, drive: 2, tastes: 1, pull: 1, inherit: .6, merge: 1, buses: 1, tiles: 0 })
 
 export const defaultPolicy = (): Policy =>
-  ({ incomeTax: .19, landTax: .01, maxCoverage: .55, floorsCentre: 20, floorsInner: 8, floorsOuter: 20, fumesCentre: 0, fumesInner: 1, fumesOuter: 2, streets: .15, save: .08, carTax: 0, fare: 30, bus: 1, services: 1, police: 1, fire: 1, school: 1, secondary: 1, vocational: 1, university: 1, hospital: 1, water: 1, power: 1, waste: 1, sewage: 1, park: 1, renew: true, urgent: .05, touristTax: 0, wait: 6, support: 1300, pension: 0, retire: 65, childcare: 0, retrain: 0, works: 0, claim: true, early: true, expand: 0 })
+  ({ incomeTax: .19, landTax: .01, maxCoverage: .55, floorsCentre: 20, floorsInner: 8, floorsOuter: 20, fumesCentre: 0, fumesInner: 1, fumesOuter: 2, streets: .15, save: .08, carTax: 0, fare: 30, bus: 1, services: 1, police: 1, fire: 1, school: 1, secondary: 1, vocational: 1, university: 1, hospital: 1, water: 1, power: 1, waste: 1, sewage: 1, park: 1, renew: true, urgent: .05, touristTax: 0, wait: 6, support: 1300, pension: 0, retire: 65, childcare: 0, retrain: 0, works: 0, expand: 0 })
 
 /** What people differ in. Everyone has a number from 0 to 1 for each: how much they care. */
 export const TASTES = ['quiet', 'green', 'space', 'lively', 'near', 'feet', 'public', 'venture', 'bold'] as const
@@ -235,6 +233,8 @@ const NEARLY = 1.5
 /** what open land costs, against the same area cut into plots with a street in front */
 const RAW = .25
 
+/** metres from the centre within which a town by a river has had a bridge from the start */
+const HEART = 600
 export class Sim {
   o: Options; policy = defaultPolicy(); world: World = { exportPrice: 1, interest: .03 }
   map: CityMap; traffic: Traffic; buses: Buses; month = 0
@@ -474,6 +474,28 @@ export class Sim {
     }
     return seen
   }
+  /** metres from a junction along streets the city has or could build on its land, but no new bridges; to the nearest `most` junctions */
+  along(start: number, most = 1e9) {
+    const { map: m, traffic: t } = this, far = new Float64Array(m.nodes).fill(Infinity), done = new Uint8Array(m.nodes), todo: [number, number][] = [[0, start]]
+    far[start] = 0
+    while (todo.length && most > 0) {
+      // the nearest one is on top of the heap
+      const [d, n] = todo[0], last = todo.pop()!
+      if (todo.length) { let i = 0; for (;;) { let k = 2 * i + 1; if (k >= todo.length) break; if (k + 1 < todo.length && todo[k + 1][0] < todo[k][0]) k++; if (todo[k][0] >= last[0]) break; todo[i] = todo[k]; i = k } todo[i] = last }
+      if (done[n]) continue
+      done[n] = 1; most--
+      for (let j = m.inStart[n]; j < m.inStart[n + 1]; j++) {
+        const e = m.inLink[j], u = m.from[e], w = d + m.len[e]
+        if (w >= far[u] || !(this.buildable(e) || t.built[e] && this.open[m.ltile[e]])) continue
+        far[u] = w
+        let i = todo.length
+        for (; i && todo[(i - 1) >> 1][0] > w; i = (i - 1) >> 1) todo[i] = todo[(i - 1) >> 1]
+        todo[i] = [w, u]
+      }
+    }
+    for (let n = 0; n < m.nodes; n++) if (!done[n]) far[n] = Infinity
+    return far
+  }
   /** a new street with its ground works */
   streetPrice(e: number) {
     const { map: m } = this
@@ -632,8 +654,9 @@ export class Sim {
   /** The first streets: outwards from the middle until there is enough land to build on. Where this bank has too little, the town was founded with a bridge to the next. */
   foundStreets(area: number) {
     const { map: m } = this, cx = m.nx[m.centre], cy = m.ny[m.centre], seen = new Set<number>(), own = (k: number) => this.open[k]
-    let have = 0
-    const shores = new Set<number>(), far = (e: number) => Math.hypot((m.nx[m.from[e]] + m.nx[m.to[e]]) / 2 - cx, (m.ny[m.from[e]] + m.ny[m.to[e]]) / 2 - cy), edge: number[] = [], out = (n: number) => Math.hypot(m.nx[n] - cx, m.ny[n] - cy)
+    const far = (e: number) => Math.hypot((m.nx[m.from[e]] + m.nx[m.to[e]]) / 2 - cx, (m.ny[m.from[e]] + m.ny[m.to[e]]) / 2 - cy)
+    let have = 0, bridged = m.crossings.some(x => !x.tunnel && this.traffic.built[x.links[0]] && far(x.links[0]) < HEART)
+    const shores = new Set<number>(), edge: number[] = [], out = (n: number) => Math.hypot(m.nx[n] - cx, m.ny[n] - cy)
     // junctions whose blocks are still open
     let corners = [m.centre]
     // long bridges are dear: rather a short one a little further away
@@ -653,11 +676,14 @@ export class Sim {
         for (const p of m.along[e >> 1]!) have += m.area[p]
         continue
       }
-      if (k < 0) {
+      // a town by a river grew where people cross it
+      const heart = !bridged && [...shores].some(e => far(e) < HEART && (k < 0 || far(e) < far(edge[k])))
+      if (k < 0 || heart) {
         let over = -1
-        for (const e of shores) if (!(this.nodeOpen[m.from[e]] && this.nodeOpen[m.to[e]]) && (over < 0 || toll(e) < toll(over))) over = e
-        if (over < 0) break
-        shores.delete(over); seen.add(over); edge.push(over); k = edge.length - 1
+        for (const e of shores) if (!(this.nodeOpen[m.from[e]] && this.nodeOpen[m.to[e]]) && (!heart || far(e) < HEART) && (over < 0 || toll(e) < toll(over))) over = e
+        if (over >= 0) { shores.delete(over); seen.add(over); edge.push(over); k = edge.length - 1 }
+        else if (k < 0) break
+        bridged = true
       }
       const [e] = edge.splice(k, 1)
       if (!this.traffic.built[e]) this.openStreet(e)

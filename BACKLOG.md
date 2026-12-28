@@ -15,10 +15,17 @@ None open.
   - Private investors build only as large as the streets to the next main street allow. Rarely matters: 95% of large private buildings stand on main streets anyway.
   - Overland roads that run side by side become one, and fork later.
   - Look at, in a new city: whether it grows without gaps and arms; whether it buys land soon enough; whether streets around new hospitals and schools flow; whether roads fork where you expect it.
+- [ ] T88 Hilly city 1 grows again. Esther found the cause: with the new land there was no bridge near the centre, only one in the industrial area.
+  - A town by a river starts with a bridge near its centre.
+  - A bridge counts by how much shorter it makes the way to free land. Before, the far bank was worth nothing once any other bridge reached it, however long the detour.
+  - Without claims: a minister's proposal no longer keeps others from building on its site. The city buys the land for what it saves up for as soon as it can, and only bought land is kept free. A large site is set aside for an open proposal for half a year at most, unless it is urgent.
+  - Proposals left for the next budget are worked out anew before it, with today's figures, prices and sites. Before, they kept the figures of the day they were made.
+  - A bug of T85: for a large public building the city sometimes widened the wrong street, and the way to a new hospital jammed until its city lost a quarter of its people. Now it widens the way drivers take.
+  - Look at, in a new hilly city 1: whether both banks fill up; whether the figures in proposals fit the city; whether a project you save for gets its land in time ("The land is bought" in the list).
 
 ## Next
 
-1. T88: why hilly city 1 stays small. Short, and it may be broken.
+1. T89: fewer, larger courts. Short.
 2. T84, step 2: realistic homes, flats and factories in the city.
 3. T52: autosave.
 4. T11: the rest of the budget day.
@@ -30,6 +37,7 @@ None open.
   - Step 2: homes, flats and factories in the city, with details only near the camera. Decided by Esther: Use becomes a layer like the others. While it is active, buildings are coloured by use; without a layer, the normal view shows them with walls, windows and roofs.
   - Step 3: patterns for offices, shops, hotels, research, schools, hospitals, plants and the other public buildings. Until then they stay plain.
 - [ ] T4 `npm run shots`: pictures of fixed scenes (lands, seasons, near and far, map layers) in a headless browser, before and after side by side. Best together with T84, step 2.
+- [ ] T90 Trees stand inside public buildings (Esther, hilly city 1, year 83, report 2026-12-28-061101). A small bug: with T84, step 2, or sooner.
 - [ ] T9 Visual clues in the city: decay, vacancy, wealth, jams, missing services. Start with two or three pictures to choose from. After T84, step 2, because the clues sit on the new walls and roofs.
 - [ ] T24 Several buildings on one plot. Changes the economy.
 
@@ -56,13 +64,13 @@ Decided on 2026-12-24:
   4. Bars in the departments table, which Esther misses since its lines open in place (T5).
 - [ ] T71 Larger and cleaner facilities sooner, and more to decide in the first ten years (with the former T38 and T50). Esther finds the first growth slow because upgrades come late. Cities stay dirty because at first they can only afford the cheapest class: in a test city after 40 years its own plants caused 67% of all fumes, factories 6% (measured before T31). Left alone, three test cities approved at most one project a year in years 6 to 10. Against it: in years 7 to 15 there is hardly any money, so either loans become normal for upgrades that pay for themselves, or something else has to wait. Measure first, on today's version, when upgrades are proposed and when they would pay.
 - [ ] T6 Forecasts: demand per department, cost and return of each proposal, and the city's finances.
+- [ ] T89 Almost every city builds five or six small courts (Esther, hilly city 1, year 117). Rather larger ones that are extended as demand rises. The minister takes the cheapest that covers what is missing today, which is always little. Same rule for prisons, so check both.
 - [ ] T75 The bill for neglect. After years of too little staff, Esther set a city of 500,000 back to 100%. The worst service came only then: it borrowed 6 billion for worn-out facilities, and the interest almost broke it. That this is dear is right, but the budget should show it coming: what the backlog of renewals would cost by now, next to what a cut saves. Check whether everything is renewed at once, so that works close many facilities in the same years. Repairs work better since T85, so measure again first. With T6.
 - [ ] T12 Who is for and against a proposal, and why, from the model's figures; where the interests of departments conflict. Needs T6.
 - [ ] T10 Move the automatic decisions out of the player's options, but keep them for tests. Needs T7, T9 and T12. Ends the milestone with a playtest.
 
 ## Setbacks and crises (changes the economy, new baseline)
 
-- [ ] T88 Hilly city 1 stays small and unhappy: after 100 years 73,000 people and well-being .34 with T85, 115,000 and .42 before, 160,000 and .62 before the new land. One run each, and single cities vary a lot, while mountains 2 grew from 94,000 to 156,000 in the same test. Repeat it three times on both versions, then find the cause if it is more than chance.
 - [ ] T79 Very low support for those out of work empties a young city: with 300 a month instead of 1,300, a test city lost 80% of its people, already before crime existed. Find out why so many depend on it at the start, and soften it, or say so at the slider.
 - [ ] T58 The pay spiral in a shrinking city. Public employers raise pay by up to 2% a month while posts stay empty, however little money the city has; private firms hire less instead. In the dying twin of T57 wages rose from 5,100 to 7,900 while jobs were lost, and local costs with them. Holding public pay near private pay saved three of four populations of that city, but once a city shrinks fast, private pay rises too. Tried and left out, because it changes every city.
   - A ghost town needs a floor as well: 200 people on nine tiles, for whom banks give up more than the city's income every month. Facilities have to close, or the game has to say that the city has failed.
