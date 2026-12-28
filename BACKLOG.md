@@ -13,13 +13,18 @@ None open.
   - Trees, lamps and cars do not stop it.
   - Look at: flying close to hospitals and schools, and between wings.
 
+- [ ] T52 Autosave: a reload no longer ends the city, and neither do most merges.
+  - The browser keeps one city, with its twin, charts, rules, camera and an open budget. It is saved every 20 seconds, when the window is hidden, and before Vite reloads the page.
+  - If a merge changed the game too much, a message says so and offers a new city. Merges that only change graphics or texts never do that.
+  - With two windows, only the first one saves; the other says so at the top.
+  - Look at: reload the page at any time, also on budget day, and restart the browser. Opening takes about as long as founding a city.
+
 ## Next
 
-1. T52: autosave.
-2. T11: the rest of the budget day.
-3. T71: larger and cleaner facilities sooner, and more to decide early.
-4. T93: homes above shops, with T95: no huge gardens behind offices, and T97: hotels in buildings of their own.
-5. T100: no awkward gaps between plots, with T95 or right after it.
+1. T11: the rest of the budget day.
+2. T71: larger and cleaner facilities sooner, and more to decide early.
+3. T93: homes above shops, with T95: no huge gardens behind offices, and T97: hotels in buildings of their own.
+4. T100: no awkward gaps between plots, with T95 or right after it.
 
 T92 (trees) fits in whenever a small graphics task does.
 
@@ -38,8 +43,7 @@ T92 (trees) fits in whenever a small graphics task does.
 
 ## Safe running cities
 
-- [ ] T52 Autosave of the running city in the browser, one city. A reload no longer ends it, and neither does a merge that leaves the saved state readable. If a merge does change it, say so and offer a new city instead of loading nonsense.
-- [ ] T3 Replay a report: bring a city to the reported month and camera. It has to run in the browser: replays there are exact, but Node rounds exp, sin and the like differently and ends up with another city. A browser update can do the same to old reports, so compare the fingerprint and say so. With T52, a report could carry the saved city instead. A start: `inbox/tools/rec.mjs` replays a report in the browser's worker and keeps what it sent, `play.mjs` shows it again within seconds; all nine reports of 2026-12-28 came out exactly.
+- [ ] T3 Replay a report: bring a city to the reported month and camera. It has to run in the browser: replays there are exact, but Node rounds exp, sin and the like differently and ends up with another city. A browser update can do the same to old reports, so compare the fingerprint and say so. As cities are saved now (T52), a report could carry the saved city instead, about 10 to 40 MB. A start: `inbox/tools/rec.mjs` replays a report in the browser's worker and keeps what it sent, `play.mjs` shows it again within seconds; all nine reports of 2026-12-28 came out exactly.
 
 ## Budget and ministers
 

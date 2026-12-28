@@ -163,11 +163,15 @@ fieldset{border:0;border-top:1px solid var(--rule);margin:0;padding:10px 0 14px}
   <label for="coast">Coast <select id="coast"><option value="none">None</option><option value="north">Sea to the north</option><option value="east">Sea to the east</option><option value="south">Sea to the south</option><option value="west">Sea to the west</option></select></label>
   <label for="twin"><input id="twin" type="checkbox" checked>Run a twin city without your changes</label>
 </div>
-  <p>The city you have now ends when a new one starts.</p>
+  <p>Your city is saved in this browser every 20 seconds and opens again when you come back. It ends when a new one starts.</p>
   <button id="restart">Start</button> <button id="new-close">Cancel</button>
   <hr><button id="bench">Measure 100,000 people on this computer</button>
   <p id="pace">Runs three simulated years, every person and building on its own, and reports how long a year takes. The city pauses meanwhile.</p>
   <p id="live"></p>
+</dialog>
+<dialog id="lost" aria-labelledby="lost-title"><h2 id="lost-title">Your city cannot be opened</h2>
+  <p id="lost-text"></p>
+  <button id="lost-new">Start the same city again</button> <button onclick="this.closest('dialog').close()">Choose another</button>
 </dialog>
 <dialog id="report" aria-labelledby="report-title"><form id="report-form">
   <h2 id="report-title">Report a finding</h2>

@@ -100,7 +100,7 @@ export class CityScene {
   run(on: boolean) { void this.land.ready.then(() => this.land.renderer.setAnimationLoop(on ? () => this.land.frame() : null)) }
 
   /** makes the land and forgets the last city */
-  start(setup: Setup) {
+  start(setup: Setup, from?: { at: number[]; target: number[] }) {
     this.worker?.terminate(); this.data = undefined; this.clear()
     const w = this.worker = new Worker(new URL('./land-worker.ts', import.meta.url), { type: 'module' })
     w.onmessage = ({ data }: MessageEvent<FromLand>) => {
@@ -113,6 +113,7 @@ export class CityScene {
         this.land.standing = undefined; this.land.show(data.land, data.month, true); this.land.lines.visible = false
         const y = this.land.heightAt(0, 0)
         this.land.controls.target.set(0, y, 0); this.land.camera.position.set(-500, y + 1100, 1650)
+        if (from) { this.land.controls.target.fromArray(from.target); this.land.camera.position.fromArray(from.at); this.last.copy(this.land.camera.position) }
         w.terminate(); this.onprogress?.('')
         if (this.look) { this.found(this.look.map); this.update(this.look) }
       })

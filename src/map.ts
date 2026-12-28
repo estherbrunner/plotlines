@@ -132,7 +132,7 @@ export class CityMap {
   /** counts every change */
   version = 0; changes: Changes = { plots: new Set(), streets: new Set(), nodes: 0 }
 
-  private seed: number; private ground: Ground; private net: Network
+  private seed: number; readonly ground: Ground; private net: Network
   /** strips of land under the streets and the plots, by place */
   private ways: Cells; private taken: Cells; private strips: number[][] = []; private free: number[] = []
 

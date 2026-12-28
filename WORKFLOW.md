@@ -21,6 +21,7 @@ For Claude Code, Claude Cowork and Esther alike. `VISION.md` says where we are g
    - Economy: `npm run verify`, and `npm run verify full` for economy clusters. If the change is intended, add `save` and commit `verify.json` with the task, so the diff shows what moved.
    - Claims about size, land use or money need `npm run compare`: chance alone moves a single city by up to a fifth.
    - Graphics only: `npm run verify` must say "economy unchanged".
+   - If a value the simulation keeps gets another meaning, raise `FORMAT` in `src/save.ts`, or saved cities go on as nonsense. New fields are noticed without that. Tell Esther before merging when saved cities will not open any more.
 6. **Hand over.** One commit per task, merged into local `main`. Add to Ready to test: what to look at, with which settings, and before and after pictures if it is visible. Esther pushes.
 
 A task closes when Esther confirms it, or with the milestone test if nothing was reported. Stop when three tasks wait for a test, or only decisions are left.

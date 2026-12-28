@@ -60,6 +60,8 @@ export interface Network {
   centre: number; exits: number[]
   /** those roads beyond the region: x, y, z, x, y, z… */
   roads: number[][]
+  /** what else has to be saved with a city: the streets at each junction, and streets and junctions by place */
+  at: number[][]; cells: number[][]; junctions: number[][]
   /** Small streets that could be laid from junction n right now, at most one per free side. `blocked`: is something in the way of this line? */
   branches(n: number, blocked: (path: number[]) => boolean): Branch[]
   /** Lays one of them. Returns the street, and the one it cut in two with the new part of that, or -1. */
@@ -837,7 +839,7 @@ export const plan = (seed: number, size: number, ground: Ground): Network => {
     return { street: lay(from, to, path, false), cut: hit ? hit.s : -1, tail: hit ? S : -1 }
   }
 
-  return { x, y, z, streets, centre, exits, roads, branches, add }
+  return { x, y, z, streets, centre, exits, roads, at, cells, junctions, branches, add }
 }
 
 const length = (p: number[]) => { let s = 0; for (let k = 0; k + 3 < p.length; k += 2) s += Math.hypot(p[k + 2] - p[k], p[k + 3] - p[k + 1]); return s }

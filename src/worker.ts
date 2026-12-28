@@ -6,6 +6,9 @@ import { BLOCK } from './map.ts'
 import { gentle, groundOf } from './ground.ts'
 import { makeLand, WORLD, type Land, type Setup } from './terrain.ts'
 import { paint, slopes } from './land-view.ts'
+import { FORMAT, freeze, thaw, Unreadable, type Columns } from './save.ts'
+import { read, write } from './store.ts'
+import { DEPARTMENTS, ITEMS } from './accounts.ts'
 
 export interface View { use: Int8Array; /** class of each building: 0 to 3 homes, then premises and halls */ cls: Int8Array; floors: Uint8Array; /** share of each plot under its building */ foot: Float32Array; rent: Float32Array; land: Float32Array; empty: Float32Array; busy: Uint8Array; flow: Float32Array
   /** per land tile: already part of the city, and the asking price (Infinity: not for sale) */
@@ -59,13 +62,21 @@ export interface SiteInfo { what: Deed; name: string; links: number[]; /** a new
 export type Deeds = { month: number; did: Extract<ToWorker, { type: 'rules' | 'buy' | 'answer' | 'goal' }> }[]
 export type ToWorker =
   | { type: 'journal' }
+  /** saves the city in the browser, with what the page needs to go on; the twin has a place of its own */
+  | { type: 'save'; slot: Slot; page?: Saved; /** there is a twin that is saved too */ twin?: boolean } | { type: 'load'; slot: Slot; month: number }
   | { type: 'new'; options: Options; land: Setup; /** send a picture of the land */ picture?: boolean } | { type: 'step'; months: number; view: boolean }
   | { type: 'rules'; policy: Policy; world: World } | { type: 'plot'; plot: number } | { type: 'buy'; tile: number } | { type: 'answer'; id: number; choice: number | 'later'; /** not now, but save up for it; with id -1: stop saving */ save?: boolean } | { /** changes the order of what the city saves up for */ type: 'goal'; id: number; move: Move } | { type: 'bench'; people: number; side: number; months: number }
 export type FromWorker =
   | { type: 'map'; nx: Float32Array; ny: Float32Array; from: Int32Array; to: Int32Array; major: Uint8Array; poly: Float32Array; size: number; side: number; tiles: number; ptile: Int32Array; pnode: Int32Array; plink: Int32Array; /** in use so far; the tables have room for more */ links: number; plots: number; ltile: Int32Array; nz: Float32Array; len: Float32Array; path: Float32Array; pathAt: Int32Array; pathTo: Int32Array; grid: Int32Array; roads: number[][]; centre: number; /** per street: 0 on the ground, 1 a bridge, 2 a tunnel */ over: Uint8Array; /** share of each plot under trees at the start */ woods: Float32Array; picture?: Picture; /** kept by the page: which plot each merged one belongs to, or -1, and how often a plot has grown */ into?: Int32Array; grown?: Uint8Array; /** and what the 3D view has not taken in yet */ fresh?: { streets: Set<number>; plots: Set<number> } }
+  | { type: 'saved'; month: number; /** why not */ error?: string; ms: number } | { type: 'unreadable'; text: string }
   | { type: 'progress'; text: string } | { type: 'journal'; month: number; fingerprint: string; options: Options; land?: Setup; deeds: Deeds }
   | { type: 'state'; stats: Stats[]; ms: number; view?: View; city?: PublicInfo } | { type: 'plot'; plot: number; lines: PlotInfo | null } | { type: 'bought'; tile: number; ok: boolean; purse: Purse; view: View } | { type: 'answered'; ok: boolean; purse: Purse; view: View; city: PublicInfo }
   | { type: 'bench'; done: number; total: number; ms: number; pop: number; decisions: number } | { type: 'error'; text: string }
+export type Slot = 'city' | 'twin'
+/** what the page remembers of a saved city */
+export interface Saved { month: number; /** when it was saved */ at: number; rows: Columns; twin?: Columns; land: Setup; /** all that can be set on the page, by id */ fields: Record<string, string | boolean>; state: object; camera?: { at: number[]; target: number[] } }
+/** the city as the worker saves it */
+interface Kept { version: string; land: Setup; options: Options; deeds: Deeds; month: number; /** what the land and the plan of the streets were like at the start */ ground: string; sim: unknown }
 /** the city's region from above, `side` pixels wide and high */
 export interface Picture { side: number; pixels: Uint8ClampedArray<ArrayBuffer>; /** 1 where there is water */ wet: Uint8Array }
 export interface PlotInfo { title: string; facts: [string, string][]; people: { who: string; why: string }[]; more: number }
@@ -86,7 +97,44 @@ const send = (m: FromWorker, t: Transferable[] = []) => (self as unknown as Work
 /** the city's money right now, for it changes with every answer while the month stands still */
 export type Purse = Pick<Stats, 'cityCash' | 'fund' | 'debt'>
 const purse = (s: Sim): Purse => ({ cityCash: s.cityCash, fund: s.fund, debt: s.bank.debt })
-let sim: Sim | undefined, setup: Setup | undefined, deeds: Deeds = []
+let sim: Sim | undefined, setup: Setup | undefined, deeds: Deeds = [], ground = ''
+/** saved cities fit as long as this and the names of all fields stay the same */
+const VERSION = [FORMAT, KINDS.length, LANDMARKS.length, TRADES.length, TASTES.length, DEPARTMENTS.length, ITEMS.length].join()
+/** a number for the land a city was founded on */
+const survey = ({ map: m }: Sim) => { let x = m.plots; for (const a of [m.nx, m.ny, m.nz, m.path, m.poly, m.woods]) for (let i = 0; i < a.length; i++) if (a[i]) x = hash(x, i, Math.round(a[i] * 100), 0); return `${m.nodes},${m.links},${x}` }
+const found = (options: Options, land: Setup, seen: boolean) => {
+  const l = makeLand(land, text => send({ type: 'progress', text })), width = options.side * BLOCK
+  sim = new Sim(options, groundOf(l, width)); setup = land; ground = survey(sim)
+  return seen ? picture(l, width) : undefined
+}
+/** the whole map; `later`: plots may have been merged by now */
+const chart = (s: Sim, view: Picture | undefined, later = false) => {
+  const { nx, ny, from, to, major, poly, size, side, tiles, ptile, pnode, plink, links, plots, ltile, nz, len, path, pathAt, pathTo, grid, roads, centre, crossing, crossings, woods, into } = s.map, quads = later ? poly.slice() : poly
+  s.map.changes = { plots: new Set(), streets: new Set(), nodes: 0 }; told = s.map.placed; s.mergers.length = 0
+  for (let p = 0; p < plots; p++) if (into[p] >= 0) quads.fill(0, p * 8, p * 8 + 8)
+  send({ type: 'map', nx, ny, from, to, major, poly: quads, size, side, tiles, ptile, pnode, plink, links, plots, ltile, nz, len, path, pathAt, pathTo, grid, roads, centre, over: Uint8Array.from(crossing, c => c < 0 ? 0 : crossings[c].tunnel ? 2 : 1), woods, into, picture: view }, view ? [view.pixels.buffer] : [])
+}
+const show = (s: Sim, stats: Stats[], ms: number) => { const v = view(s); send({ type: 'state', stats, ms, view: v, city: city(s) }, Object.values(v).flatMap(a => ArrayBuffer.isView(a) ? [a.buffer as ArrayBuffer] : [])) }
+const save = async (s: Sim, { slot, page, twin }: Extract<ToWorker, { type: 'save' }>) => {
+  const t = performance.now(), month = s.month
+  try {
+    const kept: Kept = { version: VERSION, land: setup!, options: s.o, deeds: deeds.slice(), month, ground, sim: freeze(s, [s.map.ground]) }
+    await write(slot === 'city' ? { city: kept, page, ...twin ? {} : { twin: undefined } } : { twin: kept })
+    send({ type: 'saved', month, ms: performance.now() - t })
+  } catch (e) { send({ type: 'saved', month, error: String(e), ms: performance.now() - t }) }
+}
+const load = async (slot: Slot, month: number) => {
+  try {
+    const kept = await read<Kept>(slot)
+    if (!kept || kept.month !== month) throw new Unreadable('the saved parts do not belong together')
+    if (kept.version !== VERSION) throw new Unreadable(`version ${kept.version} instead of ${VERSION}`)
+    const seen = found(kept.options, kept.land, slot === 'city')
+    if (ground !== kept.ground) throw new Unreadable('the land has another shape')
+    thaw(sim!, kept.sim, [sim!.map.ground]); deeds = kept.deeds
+    chart(sim!, seen, true)
+    if (slot === 'city') show(sim!, [], 0)
+  } catch (e) { sim = undefined; send({ type: 'unreadable', text: String(e) }) }
+}
 
 const names = 'Ada Ben Carla David Elif Finn Greta Hugo Ines Jonas Kaja Luca Mara Nils Olga Pablo Rahel Sami Tilda Urs Vera Wim Yara Zeno Alma Bruno Chiara Dario Emma Felix Hana Ivo Lena Marco Noor Otto Pia Reto Sofia Theo'.split(' ')
 const mood = ['The owner waits long before changing anything.', 'The owner reacts at an average pace.', 'The owner reacts fast to every change.']
@@ -215,12 +263,9 @@ self.onmessage = ({ data }: MessageEvent<ToWorker>) => {
   try {
     if (sim && (data.type === 'rules' || data.type === 'buy' || data.type === 'answer' || data.type === 'goal')) deeds.push({ month: sim.month, did: data })
     if (data.type === 'new') {
-      deeds = []; setup = data.land
-      const land = makeLand(data.land, text => send({ type: 'progress', text })), width = data.options.side * BLOCK
-      sim = new Sim(data.options, groundOf(land, width))
-      const { nx, ny, from, to, major, poly, size, side, tiles, ptile, pnode, plink, links, plots, ltile, nz, len, path, pathAt, pathTo, grid, roads, centre, crossing, crossings, woods } = sim.map, view = data.picture ? picture(land, width) : undefined
-      sim.map.changes = { plots: new Set(), streets: new Set(), nodes: 0 }; told = sim.map.placed
-      send({ type: 'map', nx, ny, from, to, major, poly, size, side, tiles, ptile, pnode, plink, links, plots, ltile, nz, len, path, pathAt, pathTo, grid, roads, centre, over: Uint8Array.from(crossing, c => c < 0 ? 0 : crossings[c].tunnel ? 2 : 1), woods, picture: view }, view ? [view.pixels.buffer] : [])
+      deeds = []
+      const seen = found(data.options, data.land, !!data.picture)
+      chart(sim!, seen)
     } else if (data.type === 'bench') {
       const s = new Sim({ ...defaultOptions(), people: data.people, side: data.side }, gentle(1, data.side * BLOCK))
       // the first year is untypical: everyone looks for a home at once
@@ -231,13 +276,15 @@ self.onmessage = ({ data }: MessageEvent<ToWorker>) => {
         const x = s.history.at(-1)!; d += x.decisions
         send({ type: 'bench', done: 13 + m, total: data.months + 12, ms: ms / (m + 1), pop: x.pop, decisions: d / (m + 1) })
       }
-    } else if (!sim) return
+    } else if (data.type === 'load') void load(data.slot, data.month)
+    else if (!sim) return
+    else if (data.type === 'save') void save(sim, data)
     else if (data.type === 'step') {
       const t = performance.now()
       for (let i = 0; i < data.months; i++) sim.step()
       const ms = (performance.now() - t) / data.months, stats = sim.history.slice(-data.months)
       sim.history.length = 0
-      if (data.view) { const v = view(sim); send({ type: 'state', stats, ms, view: v, city: city(sim) }, Object.values(v).flatMap(a => ArrayBuffer.isView(a) ? [a.buffer as ArrayBuffer] : [])) } else send({ type: 'state', stats, ms })
+      if (data.view) show(sim, stats, ms); else send({ type: 'state', stats, ms })
     } else if (data.type === 'journal') send({ type: 'journal', month: sim.month, fingerprint: sim.fingerprint(), options: sim.o, land: setup, deeds })
     else if (data.type === 'rules') { sim.policy = data.policy; sim.world = data.world }
     else if (data.type === 'buy') { const ok = sim.buyTile(data.tile); send({ type: 'bought', tile: data.tile, ok, purse: purse(sim), view: view(sim) }) }

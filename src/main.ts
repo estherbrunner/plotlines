@@ -3,7 +3,9 @@ import { inCharge, BUILDING, DEPARTMENTS, FINANCE, INCOME, ITEMS, REPAID, REPAIR
 import { AWAY } from './court.ts'
 import { GOALS, KINDS, ESSENTIAL, PARK, LANDMARK, STREET, CROSSING, BUS, PRISON, COURT, VOCATIONAL, UNIVERSITY } from './services.ts'
 import type { Move } from './services.ts'
-import type { FromWorker, News, PlotInfo, PublicInfo, SiteInfo, ToWorker, View } from './worker.ts'
+import type { FromWorker, News, PlotInfo, PublicInfo, SiteInfo, Saved, ToWorker, View } from './worker.ts'
+import { columns, rows as unpack } from './save.ts'
+import { read } from './store.ts'
 import type { CityScene } from './city-scene.ts'
 import { CLIMATES } from './climate.ts'
 import { hash, unit } from './rng.ts'
@@ -20,7 +22,7 @@ const post = (w: Worker, m: ToWorker) => w.postMessage(m)
 type Mapping = Extract<FromWorker, { type: 'map' }>
 interface City { w: Worker; rows: Stats[]; busy: boolean; ms: number }
 let mine: City | undefined, twin: City | undefined
-let map: Mapping | undefined, view: View | undefined, city: PublicInfo | undefined, shown: SiteInfo | undefined, playing = true, picked = -1, tile = -1, layer = '', run = 0
+let map: Mapping | undefined, view: View | undefined, city: PublicInfo | undefined, shown: SiteInfo | undefined, playing = true, picked = -1, tile = -1, layer = '', run = 0, /** makes the errors of Finance differ from city to city */ luck = 0
 let paths: Path2D[] = [], marks: { month: number; text: string; /** decided by you, so it gets a line in the charts */ mine?: boolean }[] = []
 /** who lived here at the start */
 let founded: PublicInfo['culture'] | undefined
@@ -35,7 +37,7 @@ const blur = () => { const lack = 1 - (city?.skill[FINANCE] ?? 1); return lack <
 const range = (x: number, key: string, size = Math.abs(x)): [number, number] => {
   let h = 7
   for (const c of key) h = hash(h, c.charCodeAt(0), 0, 0)
-  const w = blur() * size, u = .1 + .8 * unit(h, Math.floor(month() / 12), run, 0)
+  const w = blur() * size, u = .1 + .8 * unit(h, Math.floor(month() / 12), luck, 0)
   return [x - 2 * w * u, x + 2 * w * (1 - u)]
 }
 /** an estimate as text, a range if Finance cannot do better */
@@ -106,20 +108,26 @@ for (const [id, c] of Object.entries(CLIMATES)) $('climate').append(new Option(c
 const landSetup = (seed: number): Setup => ({ ...defaultSetup(), seed, relief: +$<HTMLSelectElement>('relief').value, climate: $<HTMLSelectElement>('climate').value, coast: $<HTMLSelectElement>('coast').value as Coast })
 /** the land of the running city; the fields for a new city may already say something else */
 let home: Setup
-const start = () => {
-  const id = ++run, people = +$<HTMLSelectElement>('size').value, seed = +$<HTMLInputElement>('seed').value || 1
-  mine?.w.terminate(); twin?.w.terminate(); home = landSetup(seed)
+const start = (saved?: Saved) => {
+  const id = luck = ++run, people = +$<HTMLSelectElement>('size').value, seed = +$<HTMLInputElement>('seed').value || 1
+  mine?.w.terminate(); twin?.w.terminate(); home = saved?.land ?? landSetup(seed)
   const options = { ...defaultOptions(), seed, people, side: REGION, tiles: START_TILES[people] }
   marks = []; view = undefined; city = shown = founded = undefined; mine = undefined; settled = opened = 0; plan.clear(); given.clear(); accepted = undefined; pending = []; showDay(false); wishes(); map = undefined; picked = tile = -1; zoom = 1; panX = panY = 0; showPlot(null)
-  startPolicy = policy()
-  $('status').textContent = 'Founding the city…'
+  startPolicy = policy(); keeping = undefined; for (const w of waiters.splice(0)) w(); kept = performance.now(); touched = false; from = saved?.camera
+  if (saved) { const s = saved.state as Remembered; ({ marks, founded, settled, accepted, startPolicy, playing, luck } = s); buttons(); for (const [d, x] of s.given) given.set(d, x) }
+  const opening = saved ? `Opening your city of year ${1 + (saved.month / 12 | 0)}` : ''
+  $('status').textContent = opening ? `${opening}…` : 'Founding the city…'
   const make = (main: boolean): City => {
-    const c: City = { w: spawn(), rows: [], busy: true, ms: 0 }
+    const old = main ? saved?.rows : saved?.twin, c: City = { w: spawn(), rows: old ? unpack(old) as unknown as Stats[] : [], busy: true, ms: 0 }
     c.w.onmessage = ({ data }: MessageEvent<FromWorker>) => {
       if (id !== run) return
-      if (data.type === 'progress') { if (main) $('status').textContent = `${data.text}…`; return }
+      if (data.type === 'progress') { if (main) $('status').textContent = opening ? `${opening}: ${data.text.toLowerCase()}…` : `${data.text}…`; return }
+      if (data.type === 'unreadable') { console.warn(data.text); if (main) lose(saved!); else { twin = undefined; c.w.terminate(); $<HTMLInputElement>('twin').checked = false; marks.push({ month: month(), text: 'The twin city could not be opened again' }); tick() } return }
+      // an opened city shows its state next
+      if (data.type === 'map' && saved) { if (main) { map = data; outline() } else { c.busy = false; tick() } return }
+      if (data.type === 'saved') { keeping?.(data.error); return }
       if (data.type === 'map') { if (main) { map = data; outline(); startPolicy = policy() } c.busy = false; post(c.w, { type: 'rules', policy: main ? startPolicy : { ...startPolicy, wait: 6 }, world: world() }); tick() }
-      else if (data.type === 'state') { c.busy = false; c.ms = c.ms ? c.ms * .8 + data.ms * .2 : data.ms; c.rows.push(...data.stats); if (data.view && main) { see(data.view); news(data.city!); budget() } if (main && picked >= 0) post(c.w, { type: 'plot', plot: picked }); dirty = true; tick() }
+      else if (data.type === 'state') { c.busy = false; c.ms = c.ms ? c.ms * .8 + data.ms * .2 : data.ms; join(c.rows, data.stats); touched = true; if (data.view && main) { see(data.view); news(data.city!); budget(); if (saved && !data.stats.length) reopen(saved) } if (main && picked >= 0) post(c.w, { type: 'plot', plot: picked }); dirty = true; tick() }
       else if (data.type === 'bought') { Object.assign(mine!.rows.at(-1) ?? {}, data.purse); if (data.ok) { marks.push({ month: month(), mine: true, text: 'Bought land' }); tile = -1; showPlot(null) } see(data.view); budget(); dirty = true }
       else if (data.type === 'answered') { Object.assign(mine!.rows.at(-1) ?? {}, data.purse); see(data.view); news(data.city); budget(); confirmed(data.ok); dirty = true; tick() }
       else if (data.type === 'plot') { if (data.plot === picked) showPlot(data.lines) }
@@ -127,14 +135,85 @@ const start = () => {
       else if (data.type === 'error') { playing = false; $('status').textContent = data.text; buttons() }
     }
     c.w.onerror = () => { $('status').textContent = 'The simulation could not start in this browser.' }
-    post(c.w, { type: 'new', options, land: home, picture: main })
+    post(c.w, saved ? { type: 'load', slot: main ? 'city' : 'twin', month: saved.month } : { type: 'new', options, land: home, picture: main })
     return c
   }
   void show()
-  mine = make(true); twin = $<HTMLInputElement>('twin').checked ? make(false) : undefined
+  mine = make(true); twin = (saved ? saved.twin : $<HTMLInputElement>('twin').checked) ? make(false) : undefined
+}
+/** figures that did not exist yet when the city was saved start with their first value */
+const join = (all: Stats[], more: Stats[]) => {
+  const first = more[0] as unknown as Record<string, number> | undefined, last = all.at(-1)
+  if (first && last) for (const k of Object.keys(first)) if (!(k in last)) for (const r of all) (r as unknown as Record<string, number>)[k] = first[k]
+  all.push(...more)
+}
+
+// ---------- autosave ----------
+/** seconds between two saves while time goes by */
+const EVERY = 20
+/** what the page knows of a city that neither the simulation nor a field says */
+interface Remembered { marks: typeof marks; founded: typeof founded; settled: number; accepted: typeof accepted; startPolicy: Policy; playing: boolean; luck: number; given: [number, number][]; /** an open budget */ day?: { plan: [number, { choice: number | 'later'; save: boolean }][]; taxed: typeof taxed; review: boolean } }
+let kept = 0, /** something changed since */ touched = false, /** as soon as the month ends */ soon = false, trouble = '', /** another window has the city */ mayKeep = false, from: Saved['camera']
+/** waits for the workers to finish a save */
+let keeping: ((error?: string) => void) | undefined
+let waiters: (() => void)[] = []
+const FIELDS = [...document.querySelectorAll<HTMLInputElement | HTMLSelectElement>('#rules input,#spending input,#public input,#world input,#land input,#land select,#wishes input,#wishes select,#new input,#new select,#speed')].filter(f => f.id)
+const snapshot = (): Saved => {
+  const eye = scene?.look && scene.land, day = opened === month() && due() ? { plan: [...plan], taxed, review } : undefined
+  return { month: month(), at: Date.now(), rows: columns(mine!.rows), twin: twin && columns(twin.rows), land: home, fields: Object.fromEntries(FIELDS.map(f => [f.id, f instanceof HTMLInputElement && f.type === 'checkbox' ? f.checked : f.value])), state: { marks, founded, settled, accepted, startPolicy, playing, luck, given: [...given], day } satisfies Remembered,
+    camera: eye ? { at: eye.camera.position.toArray(), target: eye.controls.target.toArray() } : from }
+}
+/** Saves between two months, so that page and simulation agree. The simulation copies its state first and goes on while the browser writes it. */
+const keep = () => {
+  if (!mayKeep || !mine || keeping || !touched || !(soon || performance.now() - kept > EVERY * 1000) || mine.busy || twin?.busy || !view || pending.length) return
+  let left = twin ? 2 : 1, failed = ''
+  soon = touched = false; kept = performance.now()
+  keeping = error => { if (error) { console.error(error); failed = 'not saved' } if (--left) return; trouble = failed; if (failed) touched = true; keeping = undefined; for (const w of waiters.splice(0)) w() }
+  post(mine.w, { type: 'save', slot: 'city', page: snapshot(), twin: !!twin })
+  if (twin) post(twin.w, { type: 'save', slot: 'twin' })
+}
+/** saves at the next chance; done when it is written, or when there is nothing to save */
+const keepNow = () => new Promise<void>(done => {
+  if (!mayKeep || !mine || !view || !touched && !keeping) { done(); return }
+  const again = () => { if (!touched) { done(); return } soon = true; waiters.push(done); keep() }
+  if (keeping) waiters.push(again); else again()
+})
+/** takes up an open budget where it was left */
+const reopen = (s: Saved) => {
+  touched = false
+  // someone may have moved a slider meanwhile
+  post(mine!.w, { type: 'rules', policy: policy(), world: world() })
+  const { day } = s.state as Remembered
+  if (day && due()) { plan.clear(); for (const [id, c] of day.plan) plan.set(id, c); taxed = day.taxed; review = day.review; showDay(true); daily() }
+}
+/** a city that this version of the game cannot open; it stays where it is until the player founds another */
+const lose = (s: Saved) => {
+  mine?.w.terminate(); twin?.w.terminate(); mine = twin = undefined; run++
+  $('status').textContent = 'No city'; $('lost-text').textContent = `Plotlines has changed too much since your city was saved in year ${1 + (s.month / 12 | 0)}, so it cannot go on. It is replaced when a new one starts.`
+  $<HTMLDialogElement>('lost').showModal()
+}
+$<HTMLDialogElement>('lost').addEventListener('close', () => { if (!mine) $<HTMLDialogElement>('new').showModal() })
+$('lost-new').onclick = () => { const d = $<HTMLDialogElement>('lost'); playing = true; buttons(); start(); d.close() }
+for (const type of ['change', 'click']) document.addEventListener(type, () => { touched = true })
+setInterval(keep, 2000)
+document.addEventListener('visibilitychange', () => { if (document.hidden) void keepNow() })
+addEventListener('pagehide', () => { void keepNow() })
+// Vite waits for this before it reloads the page after a merge
+if (import.meta.hot) import.meta.hot.on('vite:beforeFullReload', () => Promise.race([keepNow(), new Promise<void>(done => setTimeout(done, 8000))]))
+/** Opens the saved city, or founds the first. Only one window at a time has a city that is saved. */
+const begin = async () => {
+  let saved: Saved | undefined
+  try {
+    // a page that is just being reloaded may still hold on to it
+    mayKeep = !navigator.locks || await new Promise<boolean>(ok => { const stop = new AbortController(), late = setTimeout(() => stop.abort(), 3000); navigator.locks.request('plotlines-city', { signal: stop.signal }, () => { clearTimeout(late); ok(true); return new Promise(() => {}) }).catch(() => ok(false)) })
+    if (mayKeep) saved = await read<Saved>('page'); else trouble = 'not saved: a city is open in another window'
+  } catch (e) { console.error(e); mayKeep = false; trouble = 'not saved' }
+  for (const f of FIELDS) if (saved && f.id in saved.fields) { const v = saved.fields[f.id]; if (typeof v === 'boolean') (f as HTMLInputElement).checked = v; else f.value = v }
+  showRules(); start(saved)
 }
 let last = 0, waiting = 0
 const tick = () => {
+  keep()
   if (!playing || due() || !mine || mine.busy || twin?.busy || waiting) return
   const speed = +$<HTMLSelectElement>('speed').value, wait = last + 1000 / speed - performance.now()
   if (wait > 4) { waiting = window.setTimeout(() => { waiting = 0; tick() }, wait); return }
@@ -179,7 +258,7 @@ let dirty = true, scale = 1, ox = 0, oy = 0
 /** the land around the city, drawn once */
 let land: HTMLCanvasElement | undefined, water: HTMLCanvasElement | undefined
 const outline = () => {
-  map!.into = new Int32Array(map!.pnode.length).fill(-1); map!.grown = new Uint8Array(map!.pnode.length); map!.fresh = { streets: new Set(), plots: new Set() }
+  map!.grown = new Uint8Array(map!.pnode.length); map!.fresh = { streets: new Set(), plots: new Set() }
   const { picture } = map!
   land = undefined
   if (picture) {
@@ -444,7 +523,7 @@ const show = async () => {
       await scene.land.ready
       ;(window as unknown as { cityScene: CityScene }).cityScene = scene
     }
-    if (sceneFor !== run) { sceneFor = run; scene.start(home) }
+    if (sceneFor !== run) { sceneFor = run; scene.start(home, from) }
   } catch (e) { console.error(e); broken = true; solid = false }
   $('making').textContent = broken ? 'This browser cannot show 3D graphics, so here is the map.' : solid ? $('making').textContent : ''
   arrange()
@@ -933,7 +1012,8 @@ $('charts').innerHTML = series.map(s => `<figure><figcaption>${s.label}<b id="v-
 const facts = () => {
   const x = mine?.rows.at(-1)
   if (!x) return
-  $('status').textContent = `Year ${1 + (x.month / 12 | 0)}, month ${1 + x.month % 12}`
+  // a city that is being opened has figures, but nothing to see yet
+  if (view) $('status').textContent = `Year ${1 + (x.month / 12 | 0)}, month ${1 + x.month % 12}${trouble ? ` · ${trouble}` : ''}`
   $('pop').textContent = num(x.pop); $('cash').textContent = million(x.cityCash)
   // how much of a year's income there is of each
   const year = mine!.rows.slice(-12), income = year.reduce((s, r) => s + r.cityIncome, 0) / year.length * 12
@@ -1018,4 +1098,4 @@ if (import.meta.env.DEV) {
 }
 addEventListener('resize', () => { dirty = true })
 new MutationObserver(() => { dirty = true }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
-showRules(); showPlot(null); buttons(); open(''); start(); requestAnimationFrame(draw)
+showRules(); showPlot(null); buttons(); open(''); void begin(); requestAnimationFrame(draw)
