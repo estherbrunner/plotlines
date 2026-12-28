@@ -23,8 +23,6 @@ None open.
   - A bug of T85: for a large public building the city sometimes widened the wrong street, and the way to a new hospital jammed until its city lost a quarter of its people. Now it widens the way drivers take.
   - Confirmed by Esther: hilly city 1 now grows as expected. It is still slow at first, which is fine.
   - Still to look at: whether the figures in proposals fit the city; whether a project you save for gets its land in time ("The land is bought" in the list).
-- [ ] T89 Fewer, larger courts and prisons. A first court has room for ten years of growth. Later the city extends it up to four times before it builds another one, and that is never a small one. Left to itself, a city that saves in vain for five years still settles for a small one. Look at: how many courts a city has after 50 and 100 years, and whether the first one comes too late.
-
 - [ ] T84, step 2: realistic homes, flats and factories in the city. Pictures: `inbox/T84-city.png`, `T84-near.png`, `T84-use.png`.
   - Homes up to two floors are houses with gardens, higher ones are blocks of flats, with a shop below where there is one. Workshops and factories up to two floors get halls and yards. Shops, offices, hotels and public buildings stay plain, in the colour of stone, until step 3.
   - Use is a layer like the others under Analysis. "None", or a click on "Showing Use ×", brings the normal view back.
