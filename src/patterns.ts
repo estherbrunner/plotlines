@@ -601,8 +601,8 @@ const flats: Pattern = {
     }
     // ground floor at the sides and the back
     const near = (g: number) => g < 1.6
-    lot.sides(x0, x1, -d, 0).forEach(([a, b], s) => { if (s) lot.wall(a, b, 0, S, 3.4, shops ? CONCRETE : finish, shops ? stone : tint, s === 2 && !near(back) ? k => k % 3 === 1 && Math.abs(lot.ground(0, -d - .5)) < .4 ? { w: 1.05, h: 2.15, up: 0, fit: 'door:1.05:2.15', tint: frame } : { w: 1.2, h: 1.4, up: 1.2, fit: 'window:1.2:1.4' } : undefined) })
-    storeys(lot.sides(x0, x1, -d, 0), 1, floors, S, [false, near(gaps[1]), near(back), near(gaps[0])], sunny)
+    lot.sides(x0, x1, -d, 0).forEach(([a, b], s) => { if (s) lot.wall(a, b, 0, S, 3.4, shops ? CONCRETE : finish, shops ? stone : tint, s === 2 ? k => k % 3 === 1 && Math.abs(lot.ground(0, -d - .5)) < .4 ? { w: 1.05, h: 2.15, up: 0, fit: 'door:1.05:2.15', tint: frame } : { w: 1.2, h: 1.4, up: 1.2, fit: 'window:1.2:1.4' } : undefined) })
+    storeys(lot.sides(x0, x1, -d, 0), 1, floors, S, [false, near(gaps[1]), false, near(gaps[0])], sunny === 2 && back < 2 ? 0 : sunny)
     let top = S + (floors - 1) * H
     const garden = c() < .5, roofing = garden ? GRASS : GRAVEL, cover = garden ? rgb(0x7f8f52) : rgb(0xa9a59b)
     if (wing) {
@@ -705,7 +705,7 @@ const street0 = (lot: Lot, plan: ReturnType<typeof arrange>, d: number, S: numbe
   if (shops) for (let k = 0; k < n; k++) if (k !== door && (k !== under || below)) kit.put(`sign:${Math.max(2, Math.floor(bays) - 1)}`, plan.at(k), S - .62, .02, 0, k % 2 ? brand : darker(brand, .7))
   kit.box(x0 - .04, S - .05, -.1, x1 + .04, S + .12, .14, PLAIN, STONE)
   const side = (a: [number, number], b: [number, number], blind: boolean) => { const w = span(Math.hypot(b[0] - a[0], b[1] - a[1]), 3.4, .6, 2.4); lot.wall(a, b, 0, S, 3.4, kind, tint, blind ? undefined : () => ({ w, h: 1.6, up: 1.1, fit: `ribbon:${w}:1.6` })) }
-  lot.sides(x0, x1, -d, 0).forEach(([a, b], s) => { if (s) side(a, b, [false, gaps[1] < 1.6, back < 1.6, gaps[0] < 1.6][s]) })
+  lot.sides(x0, x1, -d, 0).forEach(([a, b], s) => { if (s) side(a, b, [false, gaps[1] < 1.6, false, gaps[0] < 1.6][s]) })
   if (!wing) return
   lot.base(wx[0], wx[1], wz, -d, BASE)
   lot.sides(wx[0], wx[1], wz, -d).forEach(([a, b], s) => { if (s) side(a, b, s === 2 ? lot.behind((wx[0] + wx[1]) / 2, -wz) < 1.6 : s === (right ? 1 : 3) && gaps[+right] < 1.6) })
@@ -727,7 +727,7 @@ const office: Pattern = {
     street0(lot, plan, d, S, shops, style === 'loft' ? BRICK : CONCRETE, style === 'loft' ? tint : style === 'glass' ? rgb(0x9a9d9e) : darker(tint, .85), frame, brand)
     const set0 = style !== 'loft' && f >= set('attic') && c() < .65, floors = f - +set0, garden = c() < .4, roofing = garden ? GRASS : GRAVEL, cover = garden ? rgb(0x7f8f52) : rgb(0xa9a59b), panels = c() * 100 < set('panels'), edge = style === 'loft' ? STONE : tint
     let top = S + (floors - 1) * H
-    facade(lot, [x0, x1, -d, 0], 1, floors, S, H, [false, near(gaps[1]), near(back), near(gaps[0])], skin)
+    facade(lot, [x0, x1, -d, 0], 1, floors, S, H, [false, near(gaps[1]), false, near(gaps[0])], skin)
     if (wing) {
       const h = Math.max(1, floors - 1), y = S + (h - 1) * H
       facade(lot, [wx[0], wx[1], wz, -d], 1, h, S, H, [true, right && near(gaps[1]), near(lot.behind((wx[0] + wx[1]) / 2, -wz)), !right && near(gaps[0])], skin, 0)
@@ -756,11 +756,11 @@ const hotel: Pattern = {
   ],
   build(lot, set) {
     const { kit } = lot, c = () => lot.chance(), H = 3.1, f = Math.max(2, lot.site.floors), W = lot.wide, x0 = -W / 2, x1 = W / 2, d = Math.min(lot.deep, set('depth')), raised = lot.lift(), S = set('ground')
-    const tint = lot.pick(FLAT_WALLS), frame = lot.pick(FRAMES), brand = lot.pick(SHOPS), sunny = lot.sunny(0, 1) >= lot.sunny(0, -1) ? 0 : 2, skin: Skin = { style: 'rooms', kind: PLASTER, tint, frame, sunny }
+    const tint = lot.pick(FLAT_WALLS), frame = lot.pick(FRAMES), brand = lot.pick(SHOPS), sunny = lot.sunny(0, 1) >= lot.sunny(0, -1) ? 0 : 2, skin: Skin = { style: 'rooms', kind: PLASTER, tint, frame, sunny: sunny === 2 && lot.behind(0, d) < 2 ? 0 : sunny }
     const plan = arrange(lot, d, S, true, c() < .5, raised, frame), { gaps, back, wing, wx, wz, right, n, door, under, below, glass } = plan, near = (g: number) => g < 1.6, dx = plan.at(door), top = S + (f - 1) * H
     street0(lot, plan, d, S, false, CONCRETE, darker(tint, .75), frame, brand)
     for (let k = 0; k < n; k++) if (k !== door && (k !== under || below) && glass >= 1) kit.put(`awning:${glass}`, plan.at(k), S - 1.05, .05, 0, brand)
-    facade(lot, [x0, x1, -d, 0], 1, f, S, H, [false, near(gaps[1]), near(back), near(gaps[0])], skin)
+    facade(lot, [x0, x1, -d, 0], 1, f, S, H, [false, near(gaps[1]), false, near(gaps[0])], skin)
     if (wing) {
       const h = Math.max(1, f - 1)
       facade(lot, [wx[0], wx[1], wz, -d], 1, h, S, H, [true, right && near(gaps[1]), near(lot.behind((wx[0] + wx[1]) / 2, -wz)), !right && near(gaps[0])], { ...skin, sunny: right ? 3 : 1 }, 0)
@@ -816,9 +816,9 @@ const store: Pattern = {
     }
     // goods come in at the back
     const dock = cars && back > 8 ? 2 : -1
-    lot.sides(x0, x1, -d, 0).forEach(([a, b], s) => { if (!s) return; const blind = [false, near(gaps[1]), near(back), near(gaps[0])][s]
+    lot.sides(x0, x1, -d, 0).forEach(([a, b], s) => { if (!s) return; const blind = [false, near(gaps[1]), false, near(gaps[0])][s]
       lot.wall(a, b, 0, S, large ? 5.5 : 3.4, kind, tint, blind ? undefined : (k, m) => s === dock && k === (m >> 1) ? { w: 3, h: 3.6, up: .001, fit: 'dock' } : large ? { w: 3.6, h: .8, up: S - 1.5, fit: 'ribbon:3.6:0.8' } : k % 2 ? undefined : { w: 1.2, h: 1.4, up: 1.2, fit: 'window:1.2:1.4' }) })
-    facade(lot, [x0, x1, -d, 0], 1, f, S, H, [false, near(gaps[1]), near(back), near(gaps[0])], { style: large ? 'bands' : kind === BRICK ? 'loft' : 'rooms', kind, tint, frame: DARK_FRAME })
+    facade(lot, [x0, x1, -d, 0], 1, f, S, H, [false, near(gaps[1]), false, near(gaps[0])], { style: large ? 'bands' : kind === BRICK ? 'loft' : 'rooms', kind, tint, frame: DARK_FRAME })
     if (large) {
       // a roof over the pavement and a tall front with the name
       const e = plan.at(door), m = clamp(e, x0 + 4.2, x1 - 4.2)
