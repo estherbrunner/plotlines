@@ -14,7 +14,7 @@ renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.toneMapping = TH
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(35, 1, 1, 9000), controls = new MapControls(camera, canvas)
 Object.assign(controls, { enableDamping: true, dampingFactor: .1, maxPolarAngle: 1.52, minDistance: 8, maxDistance: 4000, zoomToCursor: true }); controls.listenToKeyEvents(canvas)
 const sun = new THREE.DirectionalLight(0xffffff, 3.6), sky = new THREE.HemisphereLight(0xc4d9f0, 0x6b6455, 1.25), SHADOW = 150
-sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -.0004; sun.shadow.normalBias = .06
+sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -.00014; sun.shadow.normalBias = .06
 Object.assign(sun.shadow.camera, { left: -SHADOW, right: SHADOW, top: SHADOW, bottom: -SHADOW, near: 1, far: 900 })
 scene.background = new THREE.Color(0xcfdeea); scene.fog = new THREE.Fog(0xcfdeea, 1200, 6000); scene.add(sun, sun.target, sky)
 const table = new THREE.Mesh(new THREE.CircleGeometry(9000, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xa9a598, roughness: 1 })); table.receiveShadow = true; scene.add(table)
@@ -29,10 +29,12 @@ const CASES: Record<PatternId, Case[]> = {
   house: [
     { label: 'Ordinary plot', wide: 23, deep: 32, share: .17, floors: 2 }, { label: 'Narrow', wide: 10, deep: 32, share: .27, floors: 2 }, { label: 'Wide: a terrace', wide: 36, deep: 30, share: .32, floors: 2 },
     { label: 'Rises to the back', wide: 23, deep: 32, share: .17, floors: 1, back: .27 }, { label: 'Falls to the back', wide: 23, deep: 32, share: .17, floors: 2, back: -.25 }, { label: 'Slopes sideways', wide: 24, deep: 30, share: .18, floors: 2, right: .2 }, { label: 'Slanting', wide: 24, deep: 30, share: .17, floors: 1, skew: 10 },
+    { label: 'A row along a slope', wide: 50, deep: 32, share: .3, floors: 2, right: .1 }, { label: 'A row on a steep slope', wide: 40, deep: 32, share: .3, floors: 2, right: -.16, back: .12 },
   ],
   flats: [
     { label: 'Ordinary plot', wide: 27, deep: 38, share: .3, floors: 4 }, { label: 'Narrow, between neighbours', wide: 12, deep: 28, share: .4, floors: 5 }, { label: 'Deep: with a wing', wide: 30, deep: 42, share: .6, floors: 6 },
     { label: 'Ten floors', wide: 32, deep: 36, share: .32, floors: 10 }, { label: 'Slopes sideways', wide: 27, deep: 34, share: .33, floors: 4, right: .1 }, { label: 'Falls to the back', wide: 25, deep: 34, share: .33, floors: 5, back: -.2 }, { label: 'Slanting', wide: 27, deep: 34, share: .33, floors: 3, skew: 9 },
+    { label: 'Hillside: garage below', wide: 40, deep: 46, share: .35, floors: 3, back: .2 }, { label: 'Level: a yard and a wing', wide: 44, deep: 50, share: .42, floors: 3 }, { label: 'Above the street', wide: 34, deep: 42, share: .33, floors: 3, back: .1, right: .06 },
   ],
   factory: [
     { label: 'Ordinary plot', wide: 72, deep: 82, share: .36, floors: 1 }, { label: 'Small', wide: 34, deep: 46, share: .4, floors: 1 }, { label: 'Deep', wide: 48, deep: 96, share: .45, floors: 1 }, { label: 'Two floors, sloping', wide: 60, deep: 70, share: .4, floors: 2, right: .06 }, { label: 'Slanting', wide: 62, deep: 74, share: .4, floors: 1, skew: 20 },

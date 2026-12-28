@@ -15,7 +15,7 @@ const GREENS = hex(0x5a6b3c, 0x667542, 0x4c6038, 0x737b48), CARS = hex(0xb8bcc2,
 const UP = [[0, 1], [1, 0], [0, -1], [-1, 0]] as const
 
 /** ground made level, or evenly sloping, for something that needs it */
-interface Pad { x0: number; z0: number; x1: number; z1: number; h: (x: number, z: number) => number; paved?: boolean }
+interface Pad { x0: number; z0: number; x1: number; z1: number; h: (x: number, z: number) => number; paved?: boolean; /** part of a path or its stairs */ path?: boolean }
 /** steepest ramp a car drives up */
 const RAMP = .13
 
@@ -48,9 +48,9 @@ export class Lot {
   /** Where the ground falls away behind the street, the building is raised, so that nobody has to step down to its door. Returns whether it was. */
   lift() { const by = this.street(0) + .05; if (by > .1) this.kit.oy += Math.min(by, 2); return by > .1 }
   /** makes the ground level at height y */
-  level(x0: number, z0: number, x1: number, z1: number, y: number) { this.pads.push({ x0, z0, x1, z1, h: () => y }) }
+  level(x0: number, z0: number, x1: number, z1: number, y: number, path = false) { this.pads.push({ path, x0, z0, x1, z1, h: () => y }) }
   /** a drive that climbs evenly from the street to height y at z0 */
-  drive(x0: number, x1: number, z0: number, y: number) { this.pads.push({ x0, z0, x1, z1: 100, h: (x, z) => y + (this.street(x) - y) * clamp((z - z0) / (this.front(x) - z0), 0, 1), paved: true }) }
+  drive(x0: number, x1: number, z0: number, y: number, path = false) { this.pads.push({ path, x0, z0, x1, z1: 100, h: (x, z) => y + (this.street(x) - y) * clamp((z - z0) / (this.front(x) - z0), 0, 1), paved: true }) }
   /** how much a wall facing this way sees of the sun at noon: 1 straight, -1 not at all */
   sunny(x: number, z: number) { const [a, , b] = this.kit.dir([x, 0, z]); return a * this.site.sun[0] + b * this.site.sun[1] }
   /** from where to where the plot reaches at this depth */
@@ -118,12 +118,16 @@ export class Lot {
     this.kit.flat((q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]) > 0 ? sheet : sheet.reverse(), GRASS, LAWN)
     this.corners.forEach((a, k) => {
       const b = this.corners[(k + 1) % 4], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(l / (this.kit.far ? 12 : 5)), turn = (b[0] - a[0]) * (mz - a[1]) - (b[1] - a[1]) * (mx - a[0]) < 0
-      const at = (t: number): V3[] => {
-        const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, d = Math.hypot(mx - x, mz - z) || 1, ux = (mx - x) / d, uz = (mz - z) / d, h = this.natural(x, z) + .06, X = x - ux * 1.8, Z = z - uz * 1.8
-        return [[x, Math.max(h, this.ground(x + ux * .02, z + uz * .02) + .02), z], [x, h, z], [X, this.natural(X, Z) + .06, Z]]
+      const at = (t: number, mid: number): V3[] => {
+        const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, d = Math.hypot(mx - x, mz - z) || 1, ux = (mx - x) / d, uz = (mz - z) / d, h = this.natural(x, z) + .06, X = x - ux * 1.8, Z = z - uz * 1.8, s = t + (mid - t) * .02, G = this.ground(a[0] + (b[0] - a[0]) * s + ux * .05, a[1] + (b[1] - a[1]) * s + uz * .05)
+        // the skirt stays behind walls that hold back the ground, and the strip behind those of a cutting
+        const e = G < h - .1 ? .1 : 0
+        return [[x + ux * .06, Math.max(h, G + .02), z + uz * .06], [x - ux * e, h, z - uz * e], [X, this.natural(X, Z) + .06, Z]]
       }
-      for (let i = 0; i < n; i++) {
-        const p = at(i / n), q = at((i + 1) / n)
+      const cuts = this.pads.flatMap(r => [...Math.abs(b[0] - a[0]) > .1 ? [r.x0, r.x1].map(x => (x - a[0]) / (b[0] - a[0])) : [], ...Math.abs(b[1] - a[1]) > .1 ? [r.z0, r.z1].map(z => (z - a[1]) / (b[1] - a[1])) : []]).filter(t => t > 0 && t < 1)
+      const ts = [...Array.from({ length: n + 1 }, (_, i) => i / n), ...cuts].sort((u, v) => u - v).filter((t, i, all) => !i || t - all[i - 1] > 1e-3)
+      for (let i = 0; i + 1 < ts.length; i++) {
+        const mid = (ts[i] + ts[i + 1]) / 2, p = at(ts[i], mid), q = at(ts[i + 1], mid)
         for (const [s, kind, tint] of [[0, GRAVEL, earth], [1, GRASS, LAWN]] as const) {
           if (!s && Math.max(p[0][1] - p[1][1], q[0][1] - q[1][1]) < .03) continue
           const f = [p[s + 1], q[s + 1], q[s], p[s]]; this.kit.flat(turn ? f : f.reverse(), kind, tint)
@@ -139,34 +143,34 @@ export class Lot {
   /** the four walls of a body: front, right, back, left */
   sides(x0: number, x1: number, z0: number, z1: number): [[number, number], [number, number]][] { return [[[x0, z1], [x1, z1]], [[x1, z1], [x1, z0]], [[x1, z0], [x0, z0]], [[x0, z0], [x0, z1]]] }
   /** Carries a body down to the ground; where the slope lays a storey bare, it gets windows. `holes`: doors and gates in the front below the ground floor, each with the height of its sill. */
-  base(x0: number, x1: number, z0: number, z1: number, tint: Rgb, holes: { x: number; y: number; o: Opening }[] = []) {
+  base(x0: number, x1: number, z0: number, z1: number, tint: Rgb, holes: { x: number; y: number; o: Opening }[] = [], /** height of its ground floor */ Y = 0) {
     const walls = this.sides(x0, x1, z0, z1), H = 2.7, { kit } = this
-    const lows = walls.map(([a, b], s) => Math.min(...[.02, .25, .5, .75, .98].map(t => this.ground(a[0] + (b[0] - a[0]) * t + UP[s][0] * .1, a[1] + (b[1] - a[1]) * t + UP[s][1] * .1)), ...s ? [] : holes.map(h => h.y))), low = Math.min(...lows)
+    const lows = walls.map(([a, b], s) => Math.min(...[.02, .25, .5, .75, .98].map(t => this.ground(a[0] + (b[0] - a[0]) * t + UP[s][0] * .1, a[1] + (b[1] - a[1]) * t + UP[s][1] * .1)), ...s ? [] : holes.map(h => h.y)) - Y), low = Math.min(...lows)
     if (low > -.02) return
     walls.forEach(([a, b], s) => {
-      const [nx, nz] = UP[s], bare = (k: number, n: number) => { const t = (k + .5) / n; return this.ground(a[0] + (b[0] - a[0]) * t + nx * .5, a[1] + (b[1] - a[1]) * t + nz * .5) }, foot = low - .4
+      const [nx, nz] = UP[s], bare = (k: number, n: number) => { const t = (k + .5) / n; return this.ground(a[0] + (b[0] - a[0]) * t + nx * .5, a[1] + (b[1] - a[1]) * t + nz * .5) - Y }, foot = low - .4
       if (!s && holes.length) {
         let from = x0
-        const plain = (to: number) => { if (to > from + .01) kit.storey([from, z1], [to, z1], foot, -foot, 3, CONCRETE, tint) }
+        const plain = (to: number) => { if (to > from + .01) kit.storey([from, z1], [to, z1], Y + foot, -foot, 3, CONCRETE, tint) }
         for (const { x, y, o } of [...holes].sort((p, q) => p.x - q.x)) {
           const l = x - o.w / 2 - .15, r = x + o.w / 2 + .15
-          plain(l); kit.storey([l, z1], [r, z1], y, -y, r - l, CONCRETE, tint, () => o, 0); if (y > foot) kit.storey([l, z1], [r, z1], foot, y - foot, 3, CONCRETE, tint); from = r
+          plain(l); kit.storey([l, z1], [r, z1], y, Y - y, r - l, CONCRETE, tint, () => o, 0); if (y - Y > foot) kit.storey([l, z1], [r, z1], Y + foot, y - Y - foot, 3, CONCRETE, tint); from = r
         }
         return plain(x1)
       }
       const depth = Math.min(H, -foot)
-      kit.storey(a, b, -depth, depth, 3, CONCRETE, tint, depth < H ? undefined : (k, n) => bare(k, n) < -2.1 ? { w: 1.2, h: 1.1, up: 1, fit: 'window:1.2:1.1' } : undefined)
-      if (foot < -H) kit.storey(a, b, foot, -H - foot, 3, CONCRETE, tint)
+      kit.storey(a, b, Y - depth, depth, 3, CONCRETE, tint, depth < H ? undefined : (k, n) => bare(k, n) < -2.1 ? { w: 1.2, h: 1.1, up: 1, fit: 'window:1.2:1.1' } : undefined)
+      if (foot < -H) kit.storey(a, b, Y + foot, -H - foot, 3, CONCRETE, tint)
     })
   }
 
   /** The way from the street to a door with its sill at height y: even, or with stairs where it is steep. Returns false where neither fits. */
   path(x: number, wide: number, y: number, z = 0) {
     const { kit } = this, end = this.front(x), s = this.street(x), drop = y - s, room = end - z, a = x - wide / 2, b = x + wide / 2, n = Math.ceil(Math.abs(drop) / .175), rise = drop / n, run = n * .29, rail = rgb(0x4a4e54), before = [this.pads.length, this.later.length], far = () => { if (kit.far) [this.pads.length, this.later.length] = before }
-    if (Math.abs(drop) <= .09 * room) this.drive(a, b, z, y - .04)
+    if (Math.abs(drop) <= .09 * room) this.drive(a, b, z, y - .04, true)
     else if (run + 1.1 <= room) {
       const c = z + 1.1, e = c + run
-      this.level(a, z - .5, b, c, y - .04); this.pads.push({ x0: a, z0: c, x1: b, z1: e, h: (_, q) => y - (q - c) / run * drop - Math.abs(rise) * 1.2 }); this.drive(a, b, e, s)
+      this.level(a, z - .5, b, c, y - .04, true); this.pads.push({ path: true, x0: a, z0: c, x1: b, z1: e, h: (_, q) => y - (q - c) / run * drop - Math.abs(rise) * 1.2 }); this.drive(a, b, e, s, true)
       this.later.push(() => {
         for (let k = 1; k < n; k++) kit.box(a, Math.min(y, s) - .3, c + (k - 1) * .29, b, y - k * rise + .01, c + k * .29, CONCRETE, STONE)
         if (Math.abs(drop) > .7) for (const u of [a + .05, b - .05]) kit.put(`stairrail:${n}:${rise.toFixed(3)}`, u, y, c, 0, rail)
@@ -195,14 +199,14 @@ export class Lot {
   finish(fenced = false) {
     for (const f of this.later) f()
     const { kit } = this, tint = rgb(0xaaa598)
-    const wall = (a: [number, number], b: [number, number], inner: (x: number, z: number) => number, outer: (x: number, z: number) => number, within: boolean) => {
+    const wall = (a: [number, number], b: [number, number], inner: (x: number, z: number) => number, outer: (x: number, z: number) => number, within: boolean, path = false) => {
       const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(l / 1.5)), dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l
       if (l < .01) return
       type Bit = { p: [number, number]; q: [number, number]; i0: number; i1: number; o0: number; o1: number }
       let run: Bit | undefined
       const at = (t: number): [number, number] => [a[0] + dx * l * t, a[1] + dz * l * t], draw = () => {
         if (!run) return
-        const { p, q, i0, i1, o0, o1 } = run, [s, e, h0, h1, l0, l1] = i0 + i1 > o0 + o1 ? [p, q, i0, i1, o0, o1] : [q, p, o1, o0, i1, i0], c = kit.far ? .02 : .12, len = Math.hypot(e[0] - s[0], e[1] - s[1]), ux = (e[0] - s[0]) / len, uz = (e[1] - s[1]) / len, w = .22, S = [s[0] + uz * w, s[1] - ux * w], E = [e[0] + uz * w, e[1] - ux * w]
+        const { p, q, i0, i1, o0, o1 } = run, [s, e, h0, h1, l0, l1] = i0 + i1 > o0 + o1 ? [p, q, i0, i1, o0, o1] : [q, p, o1, o0, i1, i0], c = kit.far ? .02 : path && i0 + i1 > o0 + o1 ? .03 : .12, len = Math.hypot(e[0] - s[0], e[1] - s[1]), ux = (e[0] - s[0]) / len, uz = (e[1] - s[1]) / len, w = .22, S = [s[0] + uz * w, s[1] - ux * w], E = [e[0] + uz * w, e[1] - ux * w]
         run = undefined
         kit.flat([[s[0], l0 - .3, s[1]], [e[0], l1 - .3, e[1]], [e[0], h1 + c, e[1]], [s[0], h0 + c, s[1]]], CONCRETE, tint)
         if (kit.far) return
@@ -229,7 +233,7 @@ export class Lot {
     const O = .03
     for (const r of this.pads) {
       const zs = this.corners.map(c => c[1]), x0 = r.x0, x1 = r.x1, z0 = Math.max(r.z0, Math.min(...zs)), z1 = Math.min(r.z1, Math.max(...zs))
-      this.sides(x0, x1, z0, z1).forEach(([a, b], s) => { if (s === 0 && r.z1 > z1 || s === 2 && r.z0 < z0) return; const [nx, nz] = UP[s]; wall(a, b, (x, z) => this.ground(x - nx * O, z - nz * O), (x, z) => this.ground(x + nx * O, z + nz * O), true) })
+      this.sides(x0, x1, z0, z1).forEach(([a, b], s) => { if (s === 0 && r.z1 > z1 || s === 2 && r.z0 < z0 || s % 2 === 0 && r.path) return; const [nx, nz] = UP[s]; wall(a, b, (x, z) => this.ground(x - nx * O, z - nz * O), (x, z) => this.ground(x + nx * O, z + nz * O), true, r.path) })
     }
     if (this.pads.length) for (let k = 0; k < 4; k++) {
       const [mx, mz] = [0, 1].map(j => this.corners.reduce((s, c) => s + c[j] / 4, 0)); let a = this.corners[k], b = this.corners[(k + 1) % 4]
@@ -247,21 +251,21 @@ export class Lot {
     return { p: (a: number, y: number, b: number): V3 => on ? [a, y, b] : [b, y, -a], turn: on ? 0 : Math.PI / 2, a0: on ? x0 : -z1, a1: on ? x1 : -z0, b0: on ? z0 : x0, b1: on ? z1 : x1 }
   }
   /** Returns how to stand things on it: s = 1 for the slope towards the street (or the right), a along the ridge, t from the eaves (0) to the ridge (1). */
-  gable(ridge: 'x' | 'z', x0: number, x1: number, z0: number, z1: number, y: number, slope: number, over: number, kind: number, tint: Rgb, wall: number, plaster: Rgb, hip = false, attic?: Opening) {
-    const { kit } = this, { p, turn, a0, a1, b0, b1 } = this.axis(ridge, x0, x1, z0, z1), half = (b1 - b0) / 2, mid = (b0 + b1) / 2, rise = half * slope, t = .2, ye = y - over * slope, g = hip ? over : over * .7
+  gable(ridge: 'x' | 'z', x0: number, x1: number, z0: number, z1: number, y: number, slope: number, over: number, kind: number, tint: Rgb, wall: number, plaster: Rgb, hip = false, attic?: Opening, /** ends, at a1 and at a0, that touch another house */ joined = [false, false]) {
+    const { kit } = this, { p, turn, a0, a1, b0, b1 } = this.axis(ridge, x0, x1, z0, z1), half = (b1 - b0) / 2, mid = (b0 + b1) / 2, rise = half * slope, t = .2, ye = y - over * slope, [g1, g0] = joined.map(j => j ? .12 : hip ? over : over * .7)
     const cut = hip ? Math.min(half, (a1 - a0) / 2 - .01) : 0, top = y + rise + t, edge = darker(tint, .55)
     for (const s of [1, -1]) {
-      const b = mid + s * (half + over), l = s > 0 ? a0 - g : a1 + g, r = s > 0 ? a1 + g : a0 - g, L = l + s * (cut + (hip ? over : 0)), R = r - s * (cut + (hip ? over : 0))
+      const b = mid + s * (half + over), l = s > 0 ? a0 - g0 : a1 + g1, r = s > 0 ? a1 + g1 : a0 - g0, L = l + s * (cut + (hip ? over : 0)), R = r - s * (cut + (hip ? over : 0))
       kit.flat([p(l, ye + t, b), p(r, ye + t, b), p(R, top, mid), p(L, top, mid)], kind, tint)
       kit.flat([p(l, ye, b), p(r, ye, b), p(r, ye + t, b), p(l, ye + t, b)], PLAIN, edge)
       { const i = hip ? s > 0 ? a0 : a1 : l, j = hip ? s > 0 ? a1 : a0 : r; kit.flat([p(r, ye, b), p(l, ye, b), p(i, y, mid + s * half), p(j, y, mid + s * half)], PLAIN, STONE) }
       if (hip) {
-        const a = s > 0 ? a1 + g : a0 - g, c = s > 0 ? R : r + cut + over
-        kit.flat([p(a, ye + t, mid + s * (half + over)), p(a, ye + t, mid - s * (half + over)), p(s > 0 ? c : a0 - g + cut + over, top, mid)], kind, tint)
+        const a = s > 0 ? a1 + g1 : a0 - g0, c = s > 0 ? R : r + cut + over
+        kit.flat([p(a, ye + t, mid + s * (half + over)), p(a, ye + t, mid - s * (half + over)), p(s > 0 ? c : a0 - g0 + cut + over, top, mid)], kind, tint)
         kit.flat([p(a, ye, mid - s * (half + over)), p(a, ye, mid + s * (half + over)), p(s > 0 ? a1 : a0, y, mid + s * half), p(s > 0 ? a1 : a0, y, mid - s * half)], PLAIN, STONE)
         kit.flat([p(a, ye, mid + s * (half + over)), p(a, ye, mid - s * (half + over)), p(a, ye + t, mid - s * (half + over)), p(a, ye + t, mid + s * (half + over))], PLAIN, edge)
       } else {
-        const a = s > 0 ? a1 : a0, e = s > 0 ? a1 + g : a0 - g, o = attic && attic.h + attic.up + .3 < rise * (1 - attic.w / 2 / half) ? attic : undefined, from = mid + s * half, to = mid - s * half
+        const a = s > 0 ? a1 : a0, e = s > 0 ? a1 + g1 : a0 - g0, o = attic && !joined[s > 0 ? 0 : 1] && attic.h + attic.up + .3 < rise * (1 - attic.w / 2 / half) ? attic : undefined, from = mid + s * half, to = mid - s * half
         kit.face([p(a, y, from), p(a, y, to), p(a, y + rise, mid)], [[0, 0], [2 * half, 0], [half, rise]], wall, plaster, o ? [2 * half, o.w, o.up, o.up + o.h] : undefined)
         if (o?.fit) { const [x, h, z] = p(a, y + o.up, mid); kit.put(o.fit, x, h, z, turn + s * Math.PI / 2, o.tint) }
         for (const k of [1, -1]) { const q = [p(e, ye, mid + s * k * (half + over)), p(e, y + rise, mid), p(e, top, mid), p(e, ye + t, mid + s * k * (half + over))]; kit.flat(k > 0 ? q : q.reverse(), PLAIN, edge); const u = [p(e, ye, mid + s * k * (half + over)), p(a, ye, mid + s * k * (half + over)), p(a, y + rise, mid), p(e, y + rise, mid)]; kit.flat(k > 0 ? u : u.reverse(), PLAIN, STONE) }
@@ -315,6 +319,110 @@ const darker = (c: Rgb, k: number): Rgb => [c[0] * k, c[1] * k, c[2] * k]
 
 const HOUSE_WALLS = hex(0xf1ebdd, 0xe9d9b8, 0xe2c9a6, 0xdfe0dc, 0xcdd5cf, 0xe6b89c, 0xf4f2ec), ROOFS = hex(0x8a5444, 0x7a4a3c, 0x5b5552, 0x6d5347, 0x4b4d50, 0x94644e), SHUTTERS = hex(0x4d6b57, 0x7a3b32, 0x46627a, 0x6b5a48, 0x37423f)
 
+/** Homes side by side. Along a slope each has its own ground floor, so that all are entered from the street with a few steps at most; homes at the same height share a roof. */
+const terrace = (lot: Lot, set: (key: string) => number) => {
+  const { kit } = lot, c = () => lot.chance(), H = 2.8, f = clamp(lot.site.floors, 1, 4), units = Math.round(lot.wide / 7.5), w = Math.min(lot.wide, units * 9), d = Math.min(lot.deep, 10.5), x0 = -w / 2, x1 = w / 2, each = w / units
+  const plaster = lot.pick(HOUSE_WALLS), finish = c() < .18 ? BRICK : PLASTER, tint = finish === BRICK ? rgb(0x96655a) : plaster, tiles = lot.pick(ROOFS), frame = lot.pick(FRAMES), shutters = lot.pick(SHUTTERS)
+  lot.take(x0 - .6, -d - .6, x1 + .6, .3)
+  const gaps = lot.gaps(x0, x1, d), drive = gaps[1] > gaps[0] ? 1 : -1, back = lot.behind(0, d), middle = (k: number) => x0 + (k + .5) * each, all = Array.from({ length: units }, (_, k) => k)
+  /** the garage door at street level, or as close to it as the ground allows */
+  const sill = (x: number) => { const s = lot.street(x); return s + clamp(lot.natural(x, 0) - s, -.3, .3) }
+  const own = all.map(k => { const m = middle(k), l = m - each / 2 + .1, r = m + each / 2 - .1; return Math.max(...[l, m, r].flatMap(x => [lot.natural(x, 0), lot.natural(x, -d)]), lot.street(m) + .05) + .15 })
+  const steep = Math.max(...all.map(k => own[k] - sill(middle(k)))), cellar = each > 6.6 && steep > 1.5
+  if (cellar) for (const k of all) own[k] = Math.max(own[k], sill(middle(k) - 1.6) + 2.5)
+  const rows: { from: number; to: number; y: number }[] = []
+  for (const k of all) { const r = rows.at(-1); if (r && Math.abs(r.y - own[k]) < .35) { r.to = k + 1; r.y = Math.max(r.y, own[k]) } else rows.push({ from: k, to: k + 1, y: own[k] }) }
+  const shut = c() * 100 < set('shutters') && set('bay') > 2.5, per = Math.max(2, Math.round(each / set('bay'))), panels = c() * 100 < set('solar'), slope = Math.tan(set('pitch') * Math.PI / 180), over = set('over')
+  const win: Opening = { w: 1.2, h: 1.4, up: .85, fit: 'window:1.2:1.4' }, gate: Opening = { w: 2.5, h: 2.2, up: 0, fit: 'gate:2.5:2.2', tint: frame }, french: Opening = { w: 2, h: 2.2, up: .02, fit: 'french:2:2.2', tint: frame }
+
+  const homes = rows.flatMap(({ from, to, y }) => all.slice(from, to).map(k => {
+    const a = x0 + from * each, pitch = (w * (to - from) / units - .7) / (per * (to - from)), bay = (k - from) * per, m = middle(k), g = m - 1.6, low = cellar && y - lot.natural(m + 1.7, .5) > 1.5, x = cellar ? m + 1.7 : a + .35 + (bay + .5) * pitch
+    return { m, y, bay, g, gy: sill(g), x, low, at: low ? Math.min(y - 2.45, lot.street(x) + clamp(lot.natural(x, .5) - lot.street(x), -1.6, 1.6)) : y, door: lot.pick(SHUTTERS) }
+  }))
+  for (const { from, to } of rows) lot.solid.push([x0 + from * each, -d, x0 + to * each, 0])
+  if (cellar) for (const o of homes) lot.drive(o.g - 1.5, o.g + 1.5, 0, o.gy - .03)
+  const garage = !cellar && Math.max(...gaps) >= 3.5 ? stall(lot, drive > 0 ? x1 + .02 : x0 - 3.22, finish, tint, frame) : undefined
+  const seats = back > 4 ? homes.map(o => { const half = Math.min(2.3, each / 2 - .3); return seat(lot, [o.m - half, -d - 3, o.m + half, -d], o.y) }) : []
+  const ways = homes.map(o => lot.path(o.x, 1.4, o.at))
+  lot.lay(GRASS, LAWN, -200, -300, 200, 100, .02)
+
+  rows.forEach(({ from, to, y }, i) => {
+    const a = x0 + from * each, b = x0 + to * each, L = b - a, mine = homes.slice(from, to), left = rows[i - 1], right = rows[i + 1], bays = per * (to - from), pitch = (L - .7) / bays, entry = (o: typeof homes[0]): Opening => ({ w: 1.05, h: 2.15, up: 0, fit: 'door:1.05:2.15', tint: o.door })
+    lot.base(a, b, -d, 0, BASE, cellar ? mine.flatMap(o => [{ x: o.g, y: o.gy, o: gate }, ...o.low ? [{ x: o.x, y: o.at, o: entry(o) }] : []]) : [], y)
+    lot.sides(a, b, -d, 0).forEach(([p, q], s) => {
+      const next = s === 1 ? right : s === 3 ? left : undefined
+      // a wall that the next house hides
+      if (next && next.y >= y) return
+      for (let e = 0; e < f; e++) {
+        const Y = y + e * H, door = (k: number) => s || e ? undefined : mine.find(o => !o.low && Math.abs(o.x - (a + .35 + (k + .5) * pitch)) < pitch / 2)
+        if (next || s % 2 && gaps[s === 1 ? 1 : 0] < 1.2) { lot.wall(p, q, Y, H, 3, finish, tint); continue }
+        const n = lot.wall(p, q, Y, H, s % 2 ? 2.9 : pitch, finish, tint, k => { const o = door(k); return o ? entry(o) : s === 2 && !e && k % per === per >> 1 ? french : s % 2 && (k + e) % 2 ? undefined : win })
+        if (shut && s % 2 === 0) for (let k = 0; k < n; k++) {
+          const x = s ? b - .35 - (k + .5) * pitch : a + .35 + (k + .5) * pitch
+          if (!door(k) && !(s && !e) && pitch > 2.45 && lot.ground(x, s ? -d - .4 : .4) < Y + .7) kit.put('shutters:1.2:1.4', x, Y + win.up, s ? -d : 0, s ? Math.PI : 0, shutters)
+        }
+      }
+    })
+    const roof = lot.gable('x', a, b, -d, 0, y + f * H, slope, over, TILES, tiles, finish, tint, false, { w: 1.2, h: 1.2, up: .5, fit: 'window:1.2:1.2' }, [!!right, !!left]), s = roof.sunny(1) >= roof.sunny(-1) ? 1 : -1, tiers = Math.min(2, Math.floor((roof.slant - 1.1) / 1.75))
+    if (panels && tiers > 0) { if (kit.far) roof.patch(s, a + .7, b - .7, .45 / roof.slant, (.45 + 1.75 * tiers) / roof.slant); for (let x = a + 1.2; x < b - 1.1; x += 1.08) for (let r = 0; r < tiers; r++) roof.on('solar', s, x, (1.3 + r * 1.75) / roof.slant) }
+    if (slope > .55) for (let n = Math.max(1, Math.floor(L / 4.2)), k = 0; k < n; k++) { const x = a + L * (k + .5) / n; if (roof.slant > 5 && slope > .7) roof.on('dormer:1.7', -s, x, .2, tiles, true, -.1); else roof.on('skylight', -s, x, .5) }
+    for (let k = 0; k < to - from; k++) roof.on('chimney', -s, a + (k + .82) * each, .86, undefined, true)
+  })
+  homes.forEach((o, k) => {
+    if (ways[k]) kit.put('canopy:1.7', o.x, o.at + 2.35, 0)
+    kit.put('bin', o.x + (cellar ? -1.2 : 1.2), lot.ground(o.x + (cellar ? -1.2 : 1.2), .5), .5, 0, rgb(0x3d5a45))
+    if (cellar) { lot.lay(PAVING, SLABS, o.g - 1.5, 0, o.g + 1.5, 30, .05); lot.take(o.g - 1.5, 0, o.g + 1.5, lot.front(o.g)); if (c() < .8) lot.car(o.g, 2.4, Math.PI / 2) }
+  })
+  garage?.()
+  for (const s of seats) s(2, frame)
+  greenery(lot, x0, x1, set('green'))
+  lot.finish()
+}
+
+/** a garage beside the house, level with the street; returns what draws it once the ground is laid */
+const stall = (lot: Lot, a: number, finish: number, tint: Rgb, frame: Rgb) => {
+  const { kit } = lot, b = a + 3.2, s = lot.street((a + b) / 2), y = s + clamp(lot.natural((a + b) / 2, 0) - s, -.3, .3)
+  lot.level(a - .1, -7.3, b + .1, -1.4, y - .03); lot.drive(a, b, -1.4, y - .03); lot.solid.push([a - .1, -7.3, b + .1, -1.45])
+  return () => {
+    lot.lay(PAVING, SLABS, a, -1.5, b, 30, .05); lot.take(a, -7.4, b, lot.front(a))
+    kit.storey([a, -1.4], [b, -1.4], y, 2.6, 3, finish, tint, () => ({ w: 2.5, h: 2.15, up: 0, fit: 'gate:2.5:2.15', tint: frame }), .1)
+    kit.box(a, Math.min(y, lot.natural(a, -7), lot.natural(b, -7)) - .4, -7.2, b, y, -1.42, CONCRETE, BASE); kit.box(a, y, -7.2, b, y + 2.6, -1.42, finish, tint); kit.box(a - .15, y + 2.6, -7.35, b + .15, y + 2.78, -1.1, PLAIN, STONE, GRASS, LAWN)
+    if (lot.chance() < .75) lot.car((a + b) / 2, 1.4, Math.PI / 2)
+  }
+}
+
+/** A place to sit outside, level with a floor at height y: cut into ground that rises, on a deck where it falls. Returns what draws it on the given side of the house. */
+const seat = (lot: Lot, [ax, az, bx, bz]: number[], y: number) => {
+  const { kit } = lot, h = [lot.natural(ax, az), lot.natural(bx, bz), lot.natural(ax, bz), lot.natural(bx, az)].map(v => v - y), cut = Math.max(...h) > .1, low = Math.min(...h)
+  if (cut) lot.level(ax, az, bx, bz, y - .09)
+  return (side: number, frame: Rgb) => {
+    const [nx, nz] = UP[side], c = () => lot.chance(), Y = y - .03
+    if (cut) lot.lay(PAVING, SLABS, ax, az, bx, bz, .06); else {
+      // on the ground if it can, on posts if the slope falls away
+      const under = y + (low < -.9 ? -.25 : low - .3)
+      kit.box(ax, under, az, bx, Y, bz, WOOD, rgb(0x9c7f60))
+      if (low < -.9) { kit.flat([[ax, under, az], [bx, under, az], [bx, under, bz], [ax, under, bz]], WOOD, rgb(0x6d5943)); for (const px of [ax + .15, bx - .15]) for (const pz of [az + .15, bz - .15]) kit.put(`post:${Math.max(.5, Math.ceil(y + .3 - lot.ground(px, pz)))}`, px, under, pz, 0, rgb(0x7d6549)) }
+    }
+    const mx = (ax + bx) / 2, mz = (az + bz) / 2
+    kit.put('table', mx + nx * .3, Y, mz + nz * .3, c() * 3); if (c() < .7) kit.put('parasol', mx + nx * .3, Y, mz + nz * .3, 0, lot.pick(SHUTTERS))
+    if (low < -.6 && !cut) {
+      const wide = +(nx ? bz - az : bx - ax).toFixed(1), t = nx ? Math.PI / 2 : 0
+      kit.put(`rail:${wide}`, mx + nx * 1.45, Y, mz + nz * 1.45, t, frame)
+      for (const e of [-1, 1]) kit.put('rail:3', mx + e * nz * (wide / 2 - .05), Y, mz + e * nx * (wide / 2 - .05), t + Math.PI / 2, frame)
+    }
+    lot.take(ax, az, bx, bz)
+  }
+}
+
+/** hedges around the plot, flowers in front of a house from x0 to x1, and trees */
+const greenery = (lot: Lot, x0: number, x1: number, per: number) => {
+  const { kit } = lot, c = () => lot.chance(), open = (x: number, z: number) => lot.taken.some(t => x > t[0] - .2 && x < t[2] + .2 && z > t[1] && z < t[3] + 1.5), picket = c() < .4, leaves = lot.pick(GREENS)
+  if (picket) lot.along('picket', 1.5, 0, .3, rgb(0xefece2), open); else lot.along('hedge', 1, 0, .5, leaves, open)
+  for (const e of [1, 2, 3]) lot.along('hedge', 1, e, .4, leaves, open)
+  for (let x = x0 + .8; x < x1; x += 1.3) if (!lot.taken.slice(1).some(t => x > t[0] - .5 && x < t[2] + .5) && lot.ground(x, .8) > -2) kit.put(c() < .5 ? `flowers:${c() * 4 | 0}` : `bush:${c() * 3 | 0}`, x, lot.ground(x, .7), .7, 0, leaves, .8 + .3 * c())
+  lot.trees(per, 6.5)
+}
+
 const house: Pattern = {
   name: 'Single home',
   params: [
@@ -324,43 +432,35 @@ const house: Pattern = {
     { key: 'green', label: 'Trees in the garden', min: 0, max: 3, step: .1, value: 1.2, unit: ' per 100 m²' },
   ],
   build(lot, set) {
+    // a very wide plot holds a row of homes
+    if (lot.wide >= 15) return terrace(lot, set)
     const { kit } = lot, c = () => lot.chance(), H = 2.8, f = clamp(lot.site.floors, 1, 4)
     lot.lift()
     const plaster = lot.pick(HOUSE_WALLS), finish = c() < .18 ? BRICK : PLASTER, tint = finish === BRICK ? rgb(0x96655a) : plaster, tiles = lot.pick(ROOFS), frame = lot.pick(FRAMES), door = lot.pick(SHUTTERS)
-    // a very wide plot holds a terrace of homes under one roof
-    const units = lot.wide >= 15 ? Math.round(lot.wide / 7.5) : 1, w = units > 1 ? Math.min(lot.wide, units * 9) : Math.min(lot.wide, 12.5), d = Math.min(lot.deep, 10.5), x0 = -w / 2, x1 = w / 2
+    const w = Math.min(lot.wide, 12.5), d = Math.min(lot.deep, 10.5), x0 = -w / 2, x1 = w / 2
     lot.take(x0 - .6, -d - .6, x1 + .6, .3)
     const gaps = lot.gaps(x0, x1, d), drive = gaps[1] > gaps[0] ? 1 : -1, room = Math.max(...gaps), back = lot.behind(0, d)
     lot.solid.push([x0, -d, x1, 0])
     // the garden goes where the sun is, if there is room
     const sides = [{ s: 2, ok: back > 4, sun: lot.sunny(0, -1) + .3 }, { s: 1, ok: gaps[1] > 4.5 && drive < 0, sun: lot.sunny(1, 0) }, { s: 3, ok: gaps[0] > 4.5 && drive > 0, sun: lot.sunny(-1, 0) }].filter(x => x.ok).sort((a, b) => b.sun - a.sun), garden = sides[0]?.s ?? -1
 
-    const win: Opening = { w: 1.2, h: 1.4, up: .85, fit: 'window:1.2:1.4' }, shut = c() * 100 < set('shutters'), bays = Math.max(1, Math.floor((w - .7) / set('bay') + .25)), per = Math.max(1, Math.round(bays / units))
+    const win: Opening = { w: 1.2, h: 1.4, up: .85, fit: 'window:1.2:1.4' }, shut = c() * 100 < set('shutters'), bays = Math.max(1, Math.floor((w - .7) / set('bay') + .25))
     const pitch = (w - .7) / bays, at = (k: number) => x0 + .35 + (k + .5) * pitch, entry: Opening = { w: 1.05, h: 2.15, up: 0, fit: 'door:1.05:2.15', tint: door }, gate: Opening = { w: 2.5, h: 2.2, up: 0, fit: 'gate:2.5:2.2', tint: frame }
     // Where the street lies well below the house, the garage goes under it, level with the street. The house is raised a little if that makes the garage fit.
-    const flip = units === 1 && lot.natural(x1, 0) < lot.natural(x0, 0) - .3, spots = Array.from({ length: units }, (_, k) => units > 1 ? [x0 + w * (k + .5) / units - 1.6, x0 + w * (k + .5) / units + 1.7] : flip ? [Math.max(at(bays - 1), x1 - 2.2), at(0)] : [Math.min(at(0), x0 + 2.2), at(bays - 1)])
-    const sill = (x: number, most: number) => { const s = lot.street(x); return s + clamp(lot.natural(x, 0) - s, -most, most) }, need = -2.5
-    const highest = Math.max(...spots.map(([g]) => sill(g, .3))), roomy = units > 1 ? w / units > 6.6 : w > 6.5
-    if (roomy && highest < -1.4 && highest > need) kit.oy += highest - need
-    const cellar = roomy && Math.max(...spots.map(([g]) => sill(g, .3))) <= need + .01
+    const flip = lot.natural(x1, 0) < lot.natural(x0, 0) - .3, [g, side] = flip ? [Math.max(at(bays - 1), x1 - 2.2), at(0)] : [Math.min(at(0), x0 + 2.2), at(bays - 1)]
+    const sill = (x: number, most: number) => { const s = lot.street(x); return s + clamp(lot.natural(x, 0) - s, -most, most) }, need = -2.5, deep = sill(g, .3), roomy = w > 6.5
+    if (roomy && deep < -1.4 && deep > need) kit.oy += deep - need
+    const cellar = roomy && sill(g, .3) <= need + .01
     // the entrance is on the ground floor if stairs can lead up to it, else below as well
-    const doors = spots.map(([, e], k) => { const x = cellar || units > 1 ? units > 1 && !cellar ? at(k * per) : e : at(bays >> 1), low = cellar && -lot.natural(x, .5) > 1.5; return { x, low, y: low ? Math.min(-2.45, lot.street(x) + clamp(lot.natural(x, .5) - lot.street(x), -1.6, 1.6)) : 0 } }), isDoor = (k: number) => doors.some(o => !o.low && Math.abs(o.x - at(k)) < pitch * .5)
+    const dx = cellar ? side : at(bays >> 1), low = cellar && -lot.natural(dx, .5) > 1.5, dy = low ? Math.min(-2.45, lot.street(dx) + clamp(lot.natural(dx, .5) - lot.street(dx), -1.6, 1.6)) : 0, isDoor = (k: number) => !low && Math.abs(dx - at(k)) < pitch * .5
     const holes: { x: number; y: number; o: Opening }[] = []
-    if (cellar) for (const [k, [g]] of spots.entries()) {
+    if (cellar) {
       const y = sill(g, .3); holes.push({ x: g, y, o: gate })
-      lot.drive(g - 1.5, g + 1.5, 0, y - .03); if (doors[k].low) holes.push({ x: doors[k].x, y: doors[k].y, o: entry })
+      lot.drive(g - 1.5, g + 1.5, 0, y - .03); if (low) holes.push({ x: dx, y: dy, o: entry })
     }
-    // the garage stands beside the house, level with the street
-    const beside = !cellar && room >= 3.5, ga = drive > 0 ? x1 + .02 : x0 - 3.22, gb = ga + 3.2, gy = sill((ga + gb) / 2, .3)
-    if (beside) { lot.level(ga - .1, -7.3, gb + .1, -1.4, gy - .03); lot.drive(ga, gb, -1.4, gy - .03); lot.solid.push([ga - .1, -7.3, gb + .1, -1.45]) }
-    // terraces are cut into ground that rises, and stand on a deck where it falls
-    const terraces = garden < 0 ? [] : Array.from({ length: units }, (_, k) => {
-      const [nx] = UP[garden], ex = garden === 2 ? 0 : garden === 1 ? x1 : x0, ez = garden === 2 ? -d : -d / 2, x = garden === 2 ? x0 + w * (k + .5) / units : ex, half = Math.min(2.3, w / units / 2 - .3)
-      const r = garden === 2 ? [x - half, -d - 3, x + half, -d] : [Math.min(ex, ex + nx * 3), ez - 2.3, Math.max(ex, ex + nx * 3), ez + 2.3], h = [lot.natural(r[0], r[1]), lot.natural(r[2], r[3]), lot.natural(r[0], r[3]), lot.natural(r[2], r[1])], cut = Math.max(...h) > .1
-      if (cut) lot.level(r[0], r[1], r[2], r[3], -.09)
-      return { r, x, half, ex, ez, low: Math.min(...h), cut }
-    })
-    const ways = doors.map(o => lot.path(o.x, 1.4, o.y))
+    const garage = !cellar && room >= 3.5 ? stall(lot, drive > 0 ? x1 + .02 : x0 - 3.22, finish, tint, frame) : undefined
+    const half = Math.min(2.3, w / 2 - .3), sit = garden < 0 ? undefined : seat(lot, garden === 2 ? [-half, -d - 3, half, -d] : garden === 1 ? [x1, -d / 2 - 2.3, x1 + 3, -d / 2 + 2.3] : [x0 - 3, -d / 2 - 2.3, x0, -d / 2 + 2.3], 0)
+    const way = lot.path(dx, 1.4, dy)
     lot.lay(GRASS, LAWN, -200, -300, 200, 100, .02)
     lot.base(x0, x1, -d, 0, BASE, holes)
     lot.sides(x0, x1, -d, 0).forEach(([a, b], s) => {
@@ -368,8 +468,8 @@ const house: Pattern = {
         if (s % 2 && gaps[s === 1 ? 1 : 0] < 1.2) { lot.wall(a, b, y * H, H, set('bay'), finish, tint); continue }
         const n = lot.wall(a, b, y * H, H, s ? 2.9 : set('bay'), finish, tint, (k, n) => {
           if (s === 0 && y === 0 && isDoor(k)) return entry
-          if (s === garden && y === 0) return units > 1 || k === (n >> 1) || n < 3 ? { w: 2, h: 2.2, up: .02, fit: 'french:2:2.2', tint: frame } : win
-          return s % 2 && (k + y) % 2 && units > 1 ? undefined : win
+          if (s === garden && y === 0) return k === (n >> 1) || n < 3 ? { w: 2, h: 2.2, up: .02, fit: 'french:2:2.2', tint: frame } : win
+          return win
         })
         if (shut && (s % 2 === 0) && set('bay') > 2.5) for (let k = 0; k < n; k++) {
           const l = Math.hypot(b[0] - a[0], b[1] - a[1]), t = (.35 + (k + .5) * (l - .7) / n) / l, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t
@@ -377,7 +477,7 @@ const house: Pattern = {
         }
       }
     })
-    const slope = Math.tan(set('pitch') * Math.PI / 180), ridge = units > 1 || w >= d - .5 ? 'x' : 'z', hip = units === 1 && c() * 100 < set('hip'), over = set('over')
+    const slope = Math.tan(set('pitch') * Math.PI / 180), ridge = w >= d - .5 ? 'x' : 'z', hip = c() * 100 < set('hip'), over = set('over')
     const roof = lot.gable(ridge, x0, x1, -d, 0, f * H, slope, over, TILES, tiles, finish, tint, hip, { w: 1.2, h: 1.2, up: .5, fit: 'window:1.2:1.2' })
     const s = roof.sunny(1) >= roof.sunny(-1) ? 1 : -1, panels = c() * 100 < set('solar'), rows = Math.floor((roof.slant - 1.1) / 1.75), inset = hip ? roof.slant * .55 : .7
     if (panels && rows > 0 && kit.far) roof.patch(s, roof.a0 + inset, roof.a1 - inset, .45 / roof.slant, (.45 + 1.75 * Math.min(2, rows)) / roof.slant)
@@ -386,45 +486,14 @@ const house: Pattern = {
       const n = Math.max(1, Math.floor(roof.length / 4.2))
       for (let k = 0; k < n; k++) { const a = roof.a0 + roof.length * (k + .5) / n; if (roof.slant > 5 && slope > .7) roof.on('dormer:1.7', -s, a, .2, tiles, true, -.1); else roof.on('skylight', -s, a, .5) }
     }
-    for (let k = 0; k < units; k++) roof.on('chimney', -s, roof.a0 + roof.length * (k + .82) / units, hip ? .7 : .86, undefined, true)
+    roof.on('chimney', -s, roof.a0 + roof.length * .82, hip ? .7 : .86, undefined, true)
 
-    doors.forEach((o, k) => {
-      if (ways[k]) kit.put('canopy:1.7', o.x, o.y + 2.35, 0)
-      const x = o.x + (cellar && !flip && units === 1 ? -1.2 : 1.2); kit.put('bin', x, lot.ground(x, .5), .5, 0, rgb(0x3d5a45))
-    })
-    for (const [g] of cellar ? spots : []) { lot.lay(PAVING, SLABS, g - 1.5, 0, g + 1.5, 30, .05); lot.take(g - 1.5, 0, g + 1.5, lot.front(g)); if (c() < .8) lot.car(g, 2.4, Math.PI / 2) }
-    if (beside) {
-      const a = ga, b = gb, y = gy
-      lot.lay(PAVING, SLABS, a, -1.5, b, 30, .05); lot.take(a, -7.4, b, lot.front(a))
-      kit.storey([a, -1.4], [b, -1.4], y, 2.6, 3, finish, tint, () => ({ w: 2.5, h: 2.15, up: 0, fit: 'gate:2.5:2.15', tint: frame }), .1)
-      kit.box(a, Math.min(y, lot.natural(a, -7), lot.natural(b, -7)) - .4, -7.2, b, y, -1.42, CONCRETE, BASE); kit.box(a, y, -7.2, b, y + 2.6, -1.42, finish, tint); kit.box(a - .15, y + 2.6, -7.35, b + .15, y + 2.78, -1.1, PLAIN, STONE, GRASS, LAWN)
-      if (c() < .75) lot.car((a + b) / 2, 1.4, Math.PI / 2)
-    }
-    if (garden > 0) {
-      const [nx, nz] = UP[garden]
-      for (const { r: [ax, az, bx, bz], x, half, ex, ez, low, cut } of terraces) {
-        if (cut) lot.lay(PAVING, SLABS, ax, az, bx, bz, .06); else {
-          // a deck: on the ground if it can, on posts if the slope falls away
-          const under = low < -.9 ? -.25 : low - .3
-          kit.box(ax, under, az, bx, -.03, bz, WOOD, rgb(0x9c7f60))
-          if (low < -.9) { kit.flat([[ax, under, az], [bx, under, az], [bx, under, bz], [ax, under, bz]], WOOD, rgb(0x6d5943)); for (const px of [ax + .15, bx - .15]) for (const pz of [az + .15, bz - .15]) kit.put(`post:${Math.max(.5, Math.ceil(.3 - lot.ground(px, pz)))}`, px, under, pz, 0, rgb(0x7d6549)) }
-        }
-        const x2 = (ax + bx) / 2 + nx * .3, z2 = (az + bz) / 2 + nz * .3, y = -.03
-        kit.put('table', x2, y, z2, c() * 3); if (c() < .7) kit.put('parasol', x2, y, z2, 0, lot.pick(SHUTTERS))
-        if (low < -.6 && !cut) {
-          const wide = +(garden === 2 ? 2 * half : 4.6).toFixed(1), mx = garden === 2 ? x : ex, mz = garden === 2 ? -d : ez, t = garden === 2 ? 0 : Math.PI / 2
-          kit.put(`rail:${wide}`, mx + nx * 2.95, -.03, mz + nz * 2.95, t, frame)
-          for (const e of [-1, 1]) kit.put('rail:3', mx + nx * 1.5 + e * nz * (wide / 2 - .05), -.03, mz + nz * 1.5 + e * nx * (wide / 2 - .05), t + Math.PI / 2, frame)
-        }
-        lot.take(ax, az, bx, bz)
-      }
-      if (back > 7) { const [lo, hi] = lot.reach(-d - back + 2.4), x = c() < .5 ? lo + 2.2 : hi - 2.2, z = -d - back + 2.2; if (lot.free(x - 1.4, z - 1.2, x + 1.4, z + 1.2, .4)) { kit.put('shed', x, lot.ground(x, z), z, 0, rgb(0x8a6a4c)); lot.take(x - 1.5, z - 1.3, x + 1.5, z + 1.3) } }
-    }
-    const open = (x: number, z: number) => lot.taken.some(t => x > t[0] - .2 && x < t[2] + .2 && z > t[1] && z < t[3] + 1.5), picket = c() < .4, leaves = lot.pick(GREENS)
-    if (picket) lot.along('picket', 1.5, 0, .3, rgb(0xefece2), open); else lot.along('hedge', 1, 0, .5, leaves, open)
-    for (const e of [1, 2, 3]) lot.along('hedge', 1, e, .4, leaves, open)
-    for (let x = x0 + .8; x < x1; x += 1.3) if (!lot.taken.slice(1).some(t => x > t[0] - .5 && x < t[2] + .5) && lot.ground(x, .8) > -2) kit.put(c() < .5 ? `flowers:${c() * 4 | 0}` : `bush:${c() * 3 | 0}`, x, lot.ground(x, .7), .7, 0, leaves, .8 + .3 * c())
-    lot.trees(set('green'), 6.5)
+    if (way) kit.put('canopy:1.7', dx, dy + 2.35, 0)
+    const bin = dx + (cellar && !flip ? -1.2 : 1.2); kit.put('bin', bin, lot.ground(bin, .5), .5, 0, rgb(0x3d5a45))
+    if (cellar) { lot.lay(PAVING, SLABS, g - 1.5, 0, g + 1.5, 30, .05); lot.take(g - 1.5, 0, g + 1.5, lot.front(g)); if (c() < .8) lot.car(g, 2.4, Math.PI / 2) }
+    garage?.(); sit?.(garden, frame)
+    if (garden > 0 && back > 7) { const [lo, hi] = lot.reach(-d - back + 2.4), x = c() < .5 ? lo + 2.2 : hi - 2.2, z = -d - back + 2.2; if (lot.free(x - 1.4, z - 1.2, x + 1.4, z + 1.2, .4)) { kit.put('shed', x, lot.ground(x, z), z, 0, rgb(0x8a6a4c)); lot.take(x - 1.5, z - 1.3, x + 1.5, z + 1.3) } }
+    greenery(lot, x0, x1, set('green'))
     lot.finish()
   },
 }
@@ -443,8 +512,14 @@ const flats: Pattern = {
     const { kit } = lot, c = () => lot.chance(), shops = lot.site.shop !== false, H = 3, S = shops ? set('shop') : H, f = Math.max(2, lot.site.floors), W = lot.wide, x0 = -W / 2, x1 = W / 2, d = Math.min(lot.deep, set('depth')), raised = lot.lift()
     const brick = c() * 100 < set('brick'), finish = brick ? BRICK : PLASTER, tint = brick ? lot.pick(hex(0x8f6052, 0xa58064, 0x7d5246)) : lot.pick(FLAT_WALLS), frame = lot.pick(FRAMES), brand = lot.pick(SHOPS), stone = brick ? rgb(0xcac2b2) : darker(tint, .72)
     const pitched = f <= set('pitched'), set0 = !pitched && f >= set('attic'), floors = f - +set0, gaps = lot.gaps(x0, x1, d), back = lot.behind(0, d), street = (lot.corners[0][1] + lot.corners[1][1]) / 2
-    // a deep plot gets a wing along the side that shades the yard least
-    const wing = lot.deep - d > 6 && W > 16, right = lot.sunny(1, 0) < lot.sunny(-1, 0), wx: [number, number] = right ? [x1 - 10, x1] : [x0, x0 + 10], wz = -lot.deep
+    // The yard behind is level, as far as a ramp from the street can reach its height. Where that would take high walls, or cars cannot get there, they park below the building.
+    const way = gaps[1] > gaps[0] ? 1 : -1, gap = Math.max(...gaps), lane = way > 0 ? x1 + .1 : x0 - 3.2, m = lane + 1.55, long = d + lot.front(m), yard = lot.street(m) + clamp(lot.natural(0, -d - 6) - lot.street(m), -RAMP * long, RAMP * long)
+    const wanted = back > 11 && W > 9, cars = gap > 3.2 && wanted && [x0, 0, x1].every(x => [-d - 1, -d - 6, -d - 11.4].every(z => !lot.holds(x, z, 0) || Math.abs(lot.natural(x, z) - yard) < 1.7))
+    // a deep plot gets a wing: along the side that shades the yard least, but never in the way of the cars, and only as far back as the ground does not bury it
+    const right = cars ? way < 0 : lot.sunny(1, 0) < lot.sunny(-1, 0), wx: [number, number] = right ? [x1 - 10, x1] : [x0, x0 + 10]
+    let wz = -lot.deep
+    while (wz < -d - 4 && [wx[0], wx[1]].some(x => [wz, (wz - d) / 2, -d - 1].some(z => lot.natural(x, z) > .7))) wz += 1
+    const wing = -d - wz > 6 && W > (cars ? 20 : 16), inner = wing ? right ? wx[0] : wx[1] : undefined
     lot.take(x0, -d, x1, .2); if (wing) lot.take(wx[0], wz, wx[1], -d)
 
     const window: Opening = { w: 1.3, h: 1.75, up: .7, fit: 'sash:1.3:1.75', tint: frame }, french: Opening = { w: 1.8, h: 2.3, up: .03, fit: 'french:1.8:2.3', tint: frame }
@@ -452,20 +527,23 @@ const flats: Pattern = {
     const shopBay = 3.7, n = Math.max(2, Math.floor((W - .7) / shopBay + .25)), door = entrance ? 0 : n - 1, bays = (W - .7) / n
     lot.solid.push([x0, -d, x1, 0]); if (wing) lot.solid.push([wx[0], wz, wx[1], -d])
     const [front, , , left] = lot.sides(x0, x1, -d, 0), glass = Math.min(3, Math.floor((bays - .5) * 5) / 5), tall = Math.round((S - 1) * 10) / 10, mid = Math.abs(lean) > .5 ? (entrance ? Math.min(1, n - 1) : Math.max(0, n - 2)) : n >> 1, shopDoor = (k: number) => shops && k !== door && (k === mid || n < 4 && k === (door ? 0 : n - 1) && Math.abs(lean) <= .5)
-    // the yard behind is level, as far as a ramp from the street can reach its height
-    const way = gaps[1] > gaps[0] ? 1 : -1, gap = Math.max(...gaps), cars = gap > 3.2 && back > 11, lane = way > 0 ? x1 + .1 : x0 - 3.2, m = lane + 1.55, long = d + lot.front(m), yard = lot.street(m) + clamp(lot.natural(0, -d - 6) - lot.street(m), -RAMP * long, RAMP * long)
-    if (cars) { lot.level(-200, -d - 11.5, 200, -d + 1, yard); lot.drive(lane, lane + 3.1, -d, yard) }
+    const y0 = inner !== undefined && !right ? inner : -200, y1 = inner !== undefined && right ? inner : 200
+    if (cars) { lot.level(y0, -d - 11.5, y1, -d + 1, yard); lot.drive(lane, lane + 3.1, -d, yard) }
     // the pavement is filled up to the doors
     if (raised) lot.pads.unshift({ x0: -200, x1: 200, z0: -.5, z1: 100, h: (x, z) => lot.street(x) + (-.04 - lot.street(x)) * clamp(1 - z / lot.front(x), 0, 1) })
     const at = (k: number) => x0 + .35 + (k + .5) * bays
+    // its gate stands where the street comes closest to the ground floor, or to the cellar
+    const fall = (k: number) => lot.street(at(k)) - (lot.street(at(k)) < -1.9 ? -2.7 : 0), gates = wanted && !cars && bays > 3.2 ? Array.from({ length: n }, (_, k) => k).filter(k => k !== door && !shopDoor(k) && Math.abs(fall(k)) < .24 * lot.front(at(k)) && (lot.street(at(k)) > -1.9 || lot.natural(at(k), 0) < 0)).sort((a, b) => Math.abs(fall(a)) - Math.abs(fall(b)) || Math.abs(b - door) - Math.abs(a - door)) : [], under = gates[0] ?? -1, below = under >= 0 && lot.street(at(under)) < -1.9, gate: Opening = { w: 2.8, h: 2.3, up: 0, fit: 'gate:2.8:2.3', tint: frame }
+    if (under >= 0) lot.drive(at(under) - 1.6, at(under) + 1.6, 0, below ? -2.73 : -.03)
     for (let k = 0; k < n; k++) if (k === door || shopDoor(k)) lot.path(at(k), k === door ? 1.8 : 2.2, 0)
     lot.lay(GRASS, LAWN, -200, -300, 200, -3, .02); if (shops) lot.lay(PAVING, SLABS, -200, -3, 200, 100, .03); else lot.lay(GRASS, LAWN, -200, -3, 200, 100, .02)
-    lot.base(x0, x1, -d, 0, BASE)
-    lot.wall(...front, 0, S, shopBay, shops ? CONCRETE : finish, shops ? stone : tint, k => k === door ? { w: 1.5, h: 2.4, up: 0, fit: 'door:1.5:2.4', tint: frame } : shopDoor(k) ? { w: 1.9, h: tall + .2, up: .02, fit: `shopdoor:1.9:${+(tall + .2).toFixed(1)}` } : !shops ? window : { w: glass, h: tall - .15, up: .37, fit: `shop:${glass}:${+(tall - .15).toFixed(2)}` })
+    if (under >= 0) { lot.lay(ASPHALT, TAR, at(under) - 1.6, 0, at(under) + 1.6, 100, .05); lot.take(at(under) - 1.6, 0, at(under) + 1.6, street + 1) }
+    lot.base(x0, x1, -d, 0, BASE, below ? [{ x: at(under), y: -2.7, o: gate }] : [])
+    lot.wall(...front, 0, S, shopBay, shops ? CONCRETE : finish, shops ? stone : tint, k => k === under && !below ? gate : k === door ? { w: 1.5, h: 2.4, up: 0, fit: 'door:1.5:2.4', tint: frame } : shopDoor(k) ? { w: 1.9, h: tall + .2, up: .02, fit: `shopdoor:1.9:${+(tall + .2).toFixed(1)}` } : !shops ? window : { w: glass, h: tall - .15, up: .37, fit: `shop:${glass}:${+(tall - .15).toFixed(2)}` })
     for (let k = 0; k < n; k++) {
       const x = x0 + .35 + (k + .5) * bays
       if (k === door) { kit.put('canopy:1.9', x, 2.65, 0, 0); continue }
-      if (shops) kit.put(`awning:${glass}`, x, tall + .32, .05, 0, brand)
+      if (shops && (k !== under || below)) kit.put(`awning:${glass}`, x, tall + .32, .05, 0, brand)
     }
     if (shops) kit.put(`sign:${Math.max(3, Math.min(8, Math.round(W * .4)))}`, (entrance ? 1 : -1) * bays * .5, S - .62, .02, 0, brand)
     kit.box(x0 - .02, S - .04, -.1, x1 + .02, S + .16, .22, PLAIN, STONE)
@@ -476,7 +554,9 @@ const flats: Pattern = {
         for (let y = from; y < to; y++) {
           if (s === skip) continue
           if (blind[s]) { lot.wall(a, b, y0 + (y - from) * H, H, set('bay'), finish, tint); continue }
-          const open = (k: number) => s === bright && set('balcony') > 0 && ((k + phase) % every === 0 || set('balcony') > 85) && Math.hypot(b[0] - a[0], b[1] - a[1]) > 5, n = lot.wall(a, b, y0 + (y - from) * H, H, set('bay'), finish, tint, k => open(k) ? french : window)
+          // nothing sticks out where the hillside is as high as the floor
+          const dry = (k: number) => { const t = (k + .5) / Math.max(1, Math.floor((Math.hypot(b[0] - a[0], b[1] - a[1]) - .7) / set('bay') + .25)), [nx, nz] = UP[s]; return Math.max(...[.2, 1.5].map(e => lot.ground(a[0] + (b[0] - a[0]) * t + nx * e, a[1] + (b[1] - a[1]) * t + nz * e))) < y0 + (y - from) * H - .25 }
+          const open = (k: number) => s === bright && set('balcony') > 0 && ((k + phase) % every === 0 || set('balcony') > 85) && Math.hypot(b[0] - a[0], b[1] - a[1]) > 5 && dry(k), n = lot.wall(a, b, y0 + (y - from) * H, H, set('bay'), finish, tint, k => open(k) ? french : window)
           const l = Math.hypot(b[0] - a[0], b[1] - a[1]), wide = Math.min(3, Math.floor((l - .7) / Math.max(1, n) * 5) / 5 - .2)
           for (let k = 0; k < n; k++) if (open(k)) { const t = (.35 + (k + .5) * (l - .7) / n) / l, [nx, nz] = UP[s]; kit.put(wide > 1.7 && unit(lot.site.seed, k, 5, 1) * 100 < set('balcony') + 20 ? `balcony:${wide}:1.4` : 'rail:1.8', a[0] + (b[0] - a[0]) * t + nx * .03, y0 + (y - from) * H + .02, a[1] + (b[1] - a[1]) * t + nz * .03, Math.atan2(nx, nz), frame) }
         }
@@ -492,7 +572,7 @@ const flats: Pattern = {
       const h = Math.max(1, floors - 1), y = S + (h - 1) * H, walls = lot.sides(wx[0], wx[1], wz, -d)
       lot.base(wx[0], wx[1], wz, -d, BASE)
       walls.forEach(([a, b], s) => { if (s) lot.wall(a, b, 0, S, 3.4, shops ? CONCRETE : finish, shops ? stone : tint, near(gaps[+right]) && s === (right ? 1 : 3) ? undefined : k => k % 2 ? { w: 1.2, h: 1.4, up: 1.2, fit: 'window:1.2:1.4' } : undefined) })
-      storeys(walls, 1, h, S, [true, right && near(gaps[1]), near(lot.behind((wx[0] + wx[1]) / 2, lot.deep)), !right && near(gaps[0])], right ? 3 : 1, 0)
+      storeys(walls, 1, h, S, [true, right && near(gaps[1]), near(lot.behind((wx[0] + wx[1]) / 2, -wz)), !right && near(gaps[0])], right ? 3 : 1, 0)
       lot.flatRoof(wx[0], wx[1], wz, -d + .01, y, roofing, cover, finish, tint)
     }
     if (set0) {
@@ -522,14 +602,14 @@ const flats: Pattern = {
 
     // in front: a wide pavement with trees and tables; behind: parking if cars can get there, else a garden
     const trees = Math.max(1, Math.round(W / 9))
-    for (let k = 0; k < trees; k++) { const x = x0 + W * (k + .5) / trees; if (street > 3.5) { lot.tree(x, street - .9, 6.5); kit.box(x - .6, lot.ground(x, street - .9) - .1, street - 1.5, x + .6, lot.ground(x, street - .9) + .07, street - .3, PLAIN, rgb(0x5c4a38)) } }
+    for (let k = 0; k < trees; k++) { const x = x0 + W * (k + .5) / trees; if (street > 3.5 && (under < 0 || Math.abs(x - at(under)) > 2.4)) { lot.tree(x, street - .9, 6.5); kit.box(x - .6, lot.ground(x, street - .9) - .1, street - 1.5, x + .6, lot.ground(x, street - .9) + .07, street - .3, PLAIN, rgb(0x5c4a38)) } }
     const cafe = (entrance ? 1 : -1) * W * .22
     if (shops) for (let k = 0; k < Math.min(3, W / 7 | 0); k++) { const x = cafe + (k - 1) * 2.4, z = 2.3; if (Math.abs(x) < W / 2 - 1 && lot.free(x - .9, z - .9, x + .9, z + .9, 0)) { kit.put('table', x, lot.ground(x, z) + .03, z, k); kit.put('parasol', x, lot.ground(x, z) + .03, z, 0, brand) } }
     for (let k = 0; k < 4; k++) { const x = -cafe - Math.sign(cafe) * (.6 + k * .6); if (Math.abs(x) < W / 2 && lot.free(x - .2, .4, x + .2, 2.2, 0)) kit.put('bike', x, lot.ground(x, 1.3) + .03, 1.3, .15, lot.pick(CARS)) }
     kit.put('lamp', x0 + W * .97, lot.ground(x0 + W * .97, street - .4), street - .4)
     if (cars) {
-      lot.lay(ASPHALT, TAR, lane, -d - 6, lane + 3.1, 100, .05); lot.lay(ASPHALT, TAR, -200, -d - 11.5, 200, -d - .5, .05)
-      lot.take(lane, -d - 6, lane + 3.1, street); const [lo, hi] = lot.reach(-d - 9); lot.parking(lo + .6, hi, -d - 6.4, .7); lot.take(-200, -d - 6.4, 200, -d)
+      lot.lay(ASPHALT, TAR, lane, -d - 6, lane + 3.1, 100, .05); lot.lay(ASPHALT, TAR, y0, -d - 11.5, y1, -d - .5, .05)
+      lot.take(lane, -d - 6, lane + 3.1, street); const [lo, hi] = lot.reach(-d - 9); lot.parking(Math.max(lo, y0) + .6, Math.min(hi, y1), -d - 6.4, .7); lot.take(y0, -d - 6.4, y1, -d)
     } else if (back > 5) {
       for (let k = 0; k < Math.min(5, W / 3 | 0); k++) { const x = (right ? x0 : x1 - 7) + .6 + k * .75; if (lot.free(x - .3, -d - .9, x + .3, -d - .05, 0)) kit.put('bin', x, lot.ground(x, -d - .5), -d - .5, 0, [rgb(0x3d5a45), rgb(0x2f4a6b), rgb(0x6b5a2f)][k % 3]) }
       const x = right ? x0 + 3 : x1 - 3, z = -d - Math.min(4.5, back - 1.5)

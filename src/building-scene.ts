@@ -47,7 +47,8 @@ const surface = (far: boolean) => {
   m.colorNode = mix(tint.xyz.mul(shade), g.room, glass)
   m.emissiveNode = g.lit.mul(glass)
   m.roughnessNode = mix(mix(float(.92), float(.5), is(kind, METAL).max(is(kind, SEAM))), float(.12), glass)
-  if (!far) { m.opacityNode = hole.oneMinus(); m.alphaTest = .5 }
+  // holes let the sun through to the panes behind them, whose shadow then falls into the house
+  if (!far) m.maskNode = hole.lessThan(.5); else m.shadowSide = THREE.DoubleSide
   return m
 }
 
@@ -61,6 +62,7 @@ const fitting = () => {
   m.emissiveNode = g.lit.mul(pane).add(g.lit.mul(.8).add(show.mul(.55)).mul(shop))
   m.roughnessNode = mix(mix(mix(float(.85), float(.4), is(part, STEEL)), float(.28), is(part, PAINT)), float(.08), pane.max(shop))
   m.metalnessNode = is(part, STEEL).mul(.35)
+  m.shadowSide = THREE.DoubleSide
   return m
 }
 let mats: { near: THREE.Material; far: THREE.Material; fit: THREE.Material } | undefined

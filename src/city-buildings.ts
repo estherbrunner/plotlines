@@ -43,7 +43,7 @@ class Cuts {
     const n = this.side(), s = this.size(), K = Math.round(WORLD / s), data = new Uint8Array(n * n), tex = new THREE.DataTexture(data, n, n, THREE.RedFormat, THREE.UnsignedByteType)
     tex.minFilter = tex.magFilter = THREE.LinearFilter
     const mat = new THREE.MeshStandardNodeMaterial({ map: this.land.texture, roughness: .96, side: THREE.DoubleSide }), at = positionWorld.xz.sub(vec2(k % K * s - WORLD / 2, (k / K | 0) * s - WORLD / 2)).div(FINE).add(1.5).div(n)
-    mat.maskNode = texture(tex, at).r.mul(this.on).mul(step(cameraPosition.distance(positionWorld), float(CUT))).lessThan(.515)
+    mat.maskNode = texture(tex, at).r.mul(this.on).mul(step(cameraPosition.distance(positionWorld), float(CUT))).lessThan(.492)
     for (const m of this.land.ground.children[k].children as THREE.Mesh[]) m.material = mat
     this.chunks.set(k, c = { data, tex, mat, plots: new Set() })
     return c

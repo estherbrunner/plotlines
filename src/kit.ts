@@ -132,7 +132,7 @@ const PIECES: Record<string, (...n: number[]) => Shape> = {
     s.quad([-x, 0, .0], [-x + .2, 0, 0], [-x + .2, h, 0], [-x, h, 0], FRAME).quad([x - .2, 0, 0], [x, 0, 0], [x, h, 0], [x - .2, h, 0], FRAME).quad([-x + .2, 0, 0], [x - .2, 0, 0], [x - .2, .18, 0], [-x + .2, .18, 0], FRAME).quad([-x + .2, 1.33, 0], [x - .2, 1.33, 0], [x - .2, h, 0], [-x + .2, h, 0], FRAME)
     s.tri([-x, h, 0], [x, h, 0], [0, top, 0], FRAME).quad([-x, 0, d], [-x, 0, 0], [-x, h, 0], [-x, h, d], FRAME).quad([x, 0, 0], [x, 0, d], [x, h, d], [x, h, 0], FRAME)
     const e = .22, y = h - e * .85
-    for (const k of [-1, 1]) { const a: V3 = [k * (x + e), y, .25], b: V3 = [0, top, .25], c: V3 = [0, top, d], g: V3 = [k * (x + e), y, d], u = (p: V3): V3 => [p[0], p[1] + .13, p[2]]; if (k > 0) s.quad(u(a), u(g), u(c), u(b), WHITE, TINTED).quad(a, u(a), u(b), b, WHITE, TINTED).quad(g, u(g), u(a), a, WHITE, TINTED); else s.quad(u(b), u(c), u(g), u(a), WHITE, TINTED).quad(b, u(b), u(a), a, WHITE, TINTED).quad(a, u(a), u(g), g, WHITE, TINTED) }
+    for (const k of [-1, 1]) { const a: V3 = [k * (x + e), y, .25], b: V3 = [0, top, .25], c: V3 = [0, top, d], g: V3 = [k * (x + e), y, d], u = (p: V3): V3 => [p[0], p[1] + .13, p[2]]; if (k > 0) s.quad(u(a), u(g), u(c), u(b), WHITE, TINTED).quad(a, u(a), u(b), b, WHITE, TINTED).quad(g, u(g), u(a), a, WHITE, TINTED).quad(b, c, g, a, FRAME); else s.quad(u(b), u(c), u(g), u(a), WHITE, TINTED).quad(b, u(b), u(a), a, WHITE, TINTED).quad(a, u(a), u(g), g, WHITE, TINTED).quad(a, g, c, b, FRAME) }
     return s
   },
   /** lies on a slope: z points up the slope, y out of it */

@@ -46,13 +46,15 @@ export class LandScene {
   low = 30
   /** runs before each picture */
   before?: () => void
+  /** keeps the camera out of what stands on the land; returns how far away the nearest of it is */
+  avoid?: (eye: THREE.Vector3) => number
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGPURenderer({ canvas, antialias: true })
     this.renderer.setPixelRatio(Math.min(2, devicePixelRatio))
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap
-    this.sun.shadow.mapSize.set(4096, 4096); this.sun.shadow.bias = -.0004
+    this.sun.shadow.mapSize.set(4096, 4096)
     this.camera = new THREE.PerspectiveCamera(40, 1, 10, 200000)
     this.camera.position.set(0, 4500, 7000)
     this.controls = new MapControls(this.camera, canvas)
@@ -172,8 +174,9 @@ export class LandScene {
     const c = this.camera.position, t = this.controls.target
     const floor = Math.max(this.heightAt(c.x, c.z), 0) + this.low
     if (c.y < floor) c.y = floor
+    const clear = this.avoid?.(c) ?? Infinity
     // the near plane follows the height above ground, or the depth buffer runs out of precision far away
-    const near = clamp((c.y - floor + this.low) / 8, this.low / 8, 400)
+    const near = Math.min(clamp((c.y - floor + this.low) / 8, this.low / 8, 400), Math.max(.7, clear / 1.5))
     if (Math.abs(near - this.camera.near) > this.camera.near * .1) { this.camera.near = near; this.camera.updateProjectionMatrix() }
     t.y += (Math.max(0, this.heightAt(t.x, t.z)) - t.y) * .15
     this.trees(); this.before?.(); this.shade()
@@ -192,7 +195,7 @@ export class LandScene {
     // the first one early on, because the graphics card needs a moment to prepare
     if (!on && this.cast) return
     const half = 90 * 2 ** Math.ceil(Math.log2(Math.max(1, d * 1.3 / 90))), step = half / 8, c = sun.shadow.camera
-    if (c.right !== half) { Object.assign(c, { left: -half, right: half, top: half, bottom: -half, near: 1, far: 4000 }); c.updateProjectionMatrix(); sun.shadow.normalBias = half / 1500 }
+    if (c.right !== half) { Object.assign(c, { left: -half, right: half, top: half, bottom: -half, near: 1, far: 4000 }); c.updateProjectionMatrix(); sun.shadow.normalBias = half / 1500; sun.shadow.bias = -half / 750 / 4000 }
     // more of the land in view lies behind that point than in front of it
     const x = t.x + (t.x - camera.position.x) * .25, z = t.z + (t.z - camera.position.z) * .25
     const at = [x, t.y, z].map(v => Math.round(v / step) * step) as [number, number, number], now = performance.now(), same = sun.target.position.equals(this.spot.set(...at)) && sun.shadow.camera.userData.half === half

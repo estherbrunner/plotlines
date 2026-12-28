@@ -31,13 +31,21 @@ None open.
   - Shadows up to 900 m from the camera, details up to 200 m. You can zoom in much closer than before.
   - T90 is fixed with it: trees no longer stand inside buildings. A building site could also be drawn where its plot no longer was.
   - The page no longer keeps every mesh it ever drew: after 25 years it takes 218 MB instead of 347.
-  - Look at: houses on steep land, whether it stays smooth in a large city while time runs, and whether anything flickers or gapes between plots.
+  - Esther is impressed, and reported eight glitches, fixed on 2026-12-28:
+    - Row houses step down a slope, each with its own ground floor and roof.
+    - Dormers are closed from below, and shadows start where they should: they were 1.6 m off. Sunlit panes are lit through the openings.
+    - The camera stops at walls, slides along them and passes over roofs.
+    - Walls that hold back a yard no longer flicker. Stairs have no kerbs across them. No balconies in the hillside.
+    - Flats: the wing stands opposite the drive, and only as far back as the ground does not bury it. Where a yard would need walls of more than 1.7 m, cars park below the building, behind a gate at the street.
+  - Pictures: `inbox/T84-fixed-rows.png`, `T84-fixed-roofs.png`, `T84-fixed-garage.png`.
+  - Look at: the same things in a city of yours, and whether it stays smooth in a large city while time runs.
 
 ## Next
 
-1. T52: autosave.
-2. T11: the rest of the budget day.
-3. T71: larger and cleaner facilities sooner, and more to decide early.
+1. T91: enough land for public buildings.
+2. T52: autosave.
+3. T11: the rest of the budget day.
+4. T71: larger and cleaner facilities sooner, and more to decide early.
 
 ## Buildings and looks (graphics only)
 
@@ -48,10 +56,14 @@ None open.
 - [ ] T9 Visual clues in the city: decay, vacancy, wealth, jams, missing services. Start with two or three pictures to choose from. After T84, step 2, because the clues sit on the new walls and roofs.
 - [ ] T24 Several buildings on one plot. Changes the economy.
 
+## Public buildings (changes the economy, new baseline)
+
+- [ ] T91 Enough land for public buildings. In Esther's hilly city 1, year 113, a university stands on tiny plots (`inbox/2026-12-28-131758-…`). Large sites are only preferred: if land in the right place is dear or built up, a building shrinks to four, two or even one ordinary plot, whatever its size. The same city proposed a large primary school on 295 m² and a university hospital on 2,151 m². Set a least area for each size of facility, lower where it may be built higher, and look further out rather than going below it.
+
 ## Safe running cities
 
 - [ ] T52 Autosave of the running city in the browser, one city. A reload no longer ends it, and neither does a merge that leaves the saved state readable. If a merge does change it, say so and offer a new city instead of loading nonsense.
-- [ ] T3 Replay a report: bring a city to the reported month and camera. It has to run in the browser: replays there are exact, but Node rounds exp, sin and the like differently and ends up with another city. A browser update can do the same to old reports, so compare the fingerprint and say so. With T52, a report could carry the saved city instead.
+- [ ] T3 Replay a report: bring a city to the reported month and camera. It has to run in the browser: replays there are exact, but Node rounds exp, sin and the like differently and ends up with another city. A browser update can do the same to old reports, so compare the fingerprint and say so. With T52, a report could carry the saved city instead. A start: `inbox/tools/rec.mjs` replays a report in the browser's worker and keeps what it sent, `play.mjs` shows it again within seconds; all nine reports of 2026-12-28 came out exactly.
 
 ## Budget and ministers
 
