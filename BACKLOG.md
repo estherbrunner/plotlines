@@ -25,20 +25,26 @@ None open.
   - Still to look at: whether the figures in proposals fit the city; whether a project you save for gets its land in time ("The land is bought" in the list).
 - [ ] T89 Fewer, larger courts and prisons. A first court has room for ten years of growth. Later the city extends it up to four times before it builds another one, and that is never a small one. Left to itself, a city that saves in vain for five years still settles for a small one. Look at: how many courts a city has after 50 and 100 years, and whether the first one comes too late.
 
+- [ ] T84, step 2: realistic homes, flats and factories in the city. Pictures: `inbox/T84-city.png`, `T84-near.png`, `T84-use.png`.
+  - Homes up to two floors are houses with gardens, higher ones are blocks of flats, with a shop below where there is one. Workshops and factories up to two floors get halls and yards. Shops, offices, hotels and public buildings stay plain, in the colour of stone, until step 3.
+  - Use is a layer like the others under Analysis. "None", or a click on "Showing Use ×", brings the normal view back.
+  - Shadows up to 900 m from the camera, details up to 200 m. You can zoom in much closer than before.
+  - T90 is fixed with it: trees no longer stand inside buildings. A building site could also be drawn where its plot no longer was.
+  - The page no longer keeps every mesh it ever drew: after 25 years it takes 218 MB instead of 347.
+  - Look at: houses on steep land, whether it stays smooth in a large city while time runs, and whether anything flickers or gapes between plots.
+
 ## Next
 
-1. T84, step 2: realistic homes, flats and factories in the city.
-2. T52: autosave.
-3. T11: the rest of the budget day.
-4. T71: larger and cleaner facilities sooner, and more to decide early.
+1. T52: autosave.
+2. T11: the rest of the budget day.
+3. T71: larger and cleaner facilities sooner, and more to decide early.
 
 ## Buildings and looks (graphics only)
 
 - [ ] T84 Realistic buildings in the city. Step 1 is done: a pattern book (`buildings.html`) with a home, flats above a shop and a factory that adapt to plot, slope, street, sun and floors.
-  - Step 2: homes, flats and factories in the city, with details only near the camera. Decided by Esther: Use becomes a layer like the others. While it is active, buildings are coloured by use; without a layer, the normal view shows them with walls, windows and roofs.
+  - Step 2 is ready to test, see above.
   - Step 3: patterns for offices, shops, hotels, research, schools, hospitals, plants and the other public buildings. Until then they stay plain.
-- [ ] T4 `npm run shots`: pictures of fixed scenes (lands, seasons, near and far, map layers) in a headless browser, before and after side by side. Best together with T84, step 2.
-- [ ] T90 Trees stand inside public buildings (Esther, hilly city 1, year 83, report 2026-12-28-061101). A small bug: with T84, step 2, or sooner.
+- [ ] T4 `npm run shots`: pictures of fixed scenes (lands, seasons, near and far, map layers) in a headless browser, before and after side by side. The scripts that made the pictures for T84 are a start.
 - [ ] T9 Visual clues in the city: decay, vacancy, wealth, jams, missing services. Start with two or three pictures to choose from. After T84, step 2, because the clues sit on the new walls and roofs.
 - [ ] T24 Several buildings on one plot. Changes the economy.
 

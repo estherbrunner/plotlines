@@ -42,6 +42,8 @@ export class LandScene {
   ready: Promise<void>
   /** says of a tree by its number whether it stands (1), has withered (2) or is gone (0); unset: all stand */
   standing?: (t: number) => 0 | 1 | 2
+  /** how far above the ground the camera stays, in metres */
+  low = 30
   /** runs before each picture */
   before?: () => void
 
@@ -49,6 +51,8 @@ export class LandScene {
     this.renderer = new THREE.WebGPURenderer({ canvas, antialias: true })
     this.renderer.setPixelRatio(Math.min(2, devicePixelRatio))
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
+    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap
+    this.sun.shadow.mapSize.set(4096, 4096); this.sun.shadow.bias = -.0004
     this.camera = new THREE.PerspectiveCamera(40, 1, 10, 200000)
     this.camera.position.set(0, 4500, 7000)
     this.controls = new MapControls(this.camera, canvas)
@@ -152,13 +156,13 @@ export class LandScene {
     this.renderer.setSize(w, h, false); this.camera.aspect = w / Math.max(1, h); this.camera.updateProjectionMatrix()
   }
 
-  /** ground height at any point, between grid points by bilinear interpolation */
+  /** ground height at any point, on the two triangles drawn between four grid points */
   heightAt(x: number, z: number) {
     const l = this.land
     if (!l) return 0
     const n = l.n, fx = clamp((x + WORLD / 2) / l.cell, 0, n - 1.001), fz = clamp((z + WORLD / 2) / l.cell, 0, n - 1.001)
     const i = fx | 0, j = fz | 0, a = fx - i, b = fz - j, h = l.height, c = j * n + i
-    return h[c] * (1 - a) * (1 - b) + h[c + 1] * a * (1 - b) + h[c + n] * (1 - a) * b + h[c + n + 1] * a * b
+    return a + b < 1 ? h[c] + (h[c + 1] - h[c]) * a + (h[c + n] - h[c]) * b : h[c + n + 1] + (h[c + n] - h[c + n + 1]) * (1 - a) + (h[c + 1] - h[c + n + 1]) * (1 - b)
   }
 
   frame() {
@@ -166,14 +170,35 @@ export class LandScene {
     this.controls.update()
     this.dome.position.copy(this.camera.position)
     const c = this.camera.position, t = this.controls.target
-    const floor = Math.max(this.heightAt(c.x, c.z), 0) + 30
+    const floor = Math.max(this.heightAt(c.x, c.z), 0) + this.low
     if (c.y < floor) c.y = floor
     // the near plane follows the height above ground, or the depth buffer runs out of precision far away
-    const near = clamp((c.y - floor + 30) / 8, 4, 400)
+    const near = clamp((c.y - floor + this.low) / 8, this.low / 8, 400)
     if (Math.abs(near - this.camera.near) > this.camera.near * .1) { this.camera.near = near; this.camera.updateProjectionMatrix() }
     t.y += (Math.max(0, this.heightAt(t.x, t.z)) - t.y) * .15
-    this.trees(); this.before?.()
+    this.trees(); this.before?.(); this.shade()
     this.renderer.render(this.scene, this.camera)
+  }
+
+  /** where the sun stands, seen from the ground */
+  light = new THREE.Vector3(0, 1, 0); shaded = 0
+  /** set when something that casts a shadow has changed */
+  moved = true; private cast = 0; private spot = new THREE.Vector3()
+  /** Shadows fall around what the camera looks at, as far as `shaded` metres away from it. They are drawn again only when that point has moved on or something was built. */
+  shade() {
+    const { sun, controls: { target: t }, camera } = this, d = camera.position.distanceTo(t), on = d < this.shaded
+    if (!this.shaded) return
+    sun.castShadow = true; sun.shadow.autoUpdate = false; sun.shadow.intensity = on ? 1 : 0
+    // the first one early on, because the graphics card needs a moment to prepare
+    if (!on && this.cast) return
+    const half = 90 * 2 ** Math.ceil(Math.log2(Math.max(1, d * 1.3 / 90))), step = half / 8, c = sun.shadow.camera
+    if (c.right !== half) { Object.assign(c, { left: -half, right: half, top: half, bottom: -half, near: 1, far: 4000 }); c.updateProjectionMatrix(); sun.shadow.normalBias = half / 1500 }
+    // more of the land in view lies behind that point than in front of it
+    const x = t.x + (t.x - camera.position.x) * .25, z = t.z + (t.z - camera.position.z) * .25
+    const at = [x, t.y, z].map(v => Math.round(v / step) * step) as [number, number, number], now = performance.now(), same = sun.target.position.equals(this.spot.set(...at)) && sun.shadow.camera.userData.half === half
+    if (same && !(this.moved && now - this.cast > 250)) return
+    sun.shadow.needsUpdate = true; sun.shadow.camera.userData.half = half; this.moved = false; this.cast = now
+    sun.target.position.set(...at); sun.position.copy(sun.target.position).addScaledVector(this.light, 2000)
   }
 
   clear() {
@@ -237,7 +262,7 @@ export class LandScene {
       const g = new THREE.BufferGeometry()
       for (const [name, a] of Object.entries(attrs)) g.setAttribute(name, a)
       g.setIndex(idx); g.computeBoundingSphere()
-      lod.addLevel(new THREE.Mesh(g, mat), far)
+      const mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; lod.addLevel(mesh, far)
     }
     return lod
   }
@@ -340,7 +365,7 @@ export class LandScene {
     ;(rivers.material as THREE.MeshStandardMaterial).color.copy(floor.t[m] < -8 ? this.ice : this.riverBlue)
     this.treeMats[0].color.copy(srgb(CANOPY[0])).lerp(new THREE.Color(0xf2f5fa), snowy * .35)
     const s = sunAt(l.lat, m), d = new THREE.Vector3(Math.sin(s.bearing) * Math.cos(s.height), Math.sin(s.height), -Math.cos(s.bearing) * Math.cos(s.height))
-    this.sun.position.copy(d.multiplyScalar(20000)); this.sun.target.position.set(0, 0, 0)
+    this.light.copy(d); this.sun.position.copy(d).multiplyScalar(20000); this.sun.target.position.set(0, 0, 0)
     const low = 1 - Math.min(1, s.height / .7)
     this.sun.color.setRGB(1, 1 - .12 * low, 1 - .3 * low); this.sun.intensity = 2.6 + 1.2 * Math.min(1, s.height / .6)
     const dry = l.climate === 'Hot desert' || l.climate === 'Semi-arid steppe'
@@ -372,6 +397,7 @@ export class LandScene {
   }
 
   block(l: LandData, k: number) {
+    this.moved = true
     const g = new THREE.Group(), state = this.standing ?? (() => 1), { data, kind, start } = l.trees, m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0)
     const counts = [0, 0, 0, 0]
     for (let t = start[k]; t < start[k + 1]; t++) if (state(t)) counts[kind[t]]++
@@ -387,7 +413,7 @@ export class LandScene {
       const v = .82 + .3 * ((t * 40503 >>> 0) % 1000) / 1000
       meshes[sp]!.setMatrixAt(fill[sp], m); meshes[sp]!.setColorAt(fill[sp]++, now === 2 ? col.setRGB(v * 3, v * 1.5, v * 1.1) : col.setRGB(v, v * (.96 + .08 * turn), v * .95))
     }
-    for (const mesh of meshes) if (mesh) { mesh.computeBoundingSphere(); g.add(mesh) }
+    for (const mesh of meshes) if (mesh) { mesh.computeBoundingSphere(); mesh.castShadow = mesh.receiveShadow = true; g.add(mesh) }
     return g
   }
 

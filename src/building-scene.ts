@@ -75,8 +75,12 @@ const attributes = (name: string) => {
 }
 const bytes = (g: THREE.BufferGeometry) => Object.values(g.attributes).reduce((s, a) => s + (a as THREE.BufferAttribute).array.byteLength, g.index?.array.byteLength ?? 0)
 
+/** Frees what the renderer keeps for a mesh. As the materials live on, it would otherwise keep every mesh it ever drew. */
+export const forget = (o: THREE.Mesh, shape = true) => { if (shape) o.geometry.dispose(); if (o instanceof THREE.InstancedMesh) o.dispose(); else o.dispatchEvent({ type: 'dispose' } as never) }
+
 /** what is always drawn, and what only close by */
 export interface Load { triangles: number; bytes: number; calls: number }
+const FAR_LEAF = new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true })
 const FAR_TREE = new THREE.IcosahedronGeometry(.5, 0).scale(.62, .62, .62).translate(0, .62, 0)
 
 /** Joins the surfaces of several buildings, packed into 32 bytes a corner. Quads share their corners. */
@@ -117,7 +121,7 @@ export class Block {
     this.middle.copy(g.boundingSphere!.center); this.radius = g.boundingSphere!.radius
     this.far.add(new THREE.Mesh(g, materials().far))
     const trees = kits.flatMap(k => [...k.pieces.values()]), n = trees.reduce((s, t) => s + t.hue.length / 4, 0)
-    for (const m of this.instances(FAR_TREE.clone(), trees, new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), true)) this.far.add(m)
+    for (const m of this.instances(FAR_TREE.clone(), trees, FAR_LEAF, true)) this.far.add(m)
     this.weight.far = { triangles: g.index!.count / 3 + n * 20, bytes: bytes(g) + n * 76, calls: this.far.children.length }
     for (const o of this.far.children) o.castShadow = o.receiveShadow = true
     this.group.add(this.far, this.near); this.near.visible = false
@@ -158,12 +162,12 @@ export class Block {
   }
   /** forgets the details until they are needed again */
   drop() {
-    for (const o of this.near.children as THREE.Mesh[]) { o.geometry.dispose(); if (o instanceof THREE.InstancedMesh) o.dispose() }
+    for (const o of this.near.children as THREE.Mesh[]) forget(o)
     this.near.clear(); this.weight.near = { triangles: 0, bytes: 0, calls: 0 }
   }
   dispose() {
     this.drop()
-    for (const o of this.far.children as THREE.Mesh[]) { o.geometry.dispose(); if (o instanceof THREE.InstancedMesh) { o.dispose(); (o.material as THREE.Material).dispose() } }
+    for (const o of this.far.children as THREE.Mesh[]) forget(o)
   }
 }
 /** memory taken by the shapes all pieces share */

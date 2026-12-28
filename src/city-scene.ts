@@ -7,13 +7,15 @@ import { unit } from './rng.ts'
 import { PARK, LANDMARK } from './services.ts'
 import { footprint } from './footprint.ts'
 import { HALF, LANE } from './streets.ts'
+import { forget } from './building-scene.ts'
+import { CityBuildings, LEVEL, LIFT, patternOf, type Built } from './city-buildings.ts'
 import type { FromLand, LandData, ToLand } from './land-worker.ts'
 import type { FromWorker, PublicInfo, SiteInfo, View } from './worker.ts'
 import type { Setup } from './terrain.ts'
 
 export type Mapping = Extract<FromWorker, { type: 'map' }>
 /** what the city looks like now; `colour` gives a building's colour in the map layer chosen, `tag` the text on a tile next to the city */
-export interface Look { map: Mapping; view: View; city?: PublicInfo; /** in the traffic layer: cars a day on a street, and the colour that says how much they are held up */ roads?: { bus: string; cars: (e: number) => number; jam: (e: number) => string }; colour: (p: number) => string; tag: (t: number) => string; tile: number; plot: number; /** the proposed site to point out */ spot?: SiteInfo }
+export interface Look { map: Mapping; view: View; city?: PublicInfo; /** in the traffic layer: cars a day on a street, and the colour that says how much they are held up */ roads?: { bus: string; cars: (e: number) => number; jam: (e: number) => string }; colour: (p: number) => string; tag: (t: number) => string; tile: number; plot: number; /** the proposed site to point out */ spot?: SiteInfo; /** a map layer colours the buildings, else they look as they are */ layer: boolean }
 
 const FLOOR = 3.1, DECK = 3.5
 /** height in metres of each kind of public building, and of each landmark */
@@ -22,11 +24,14 @@ const LETTERS = 'PF1HWEGD2KVU★↔BOJC'
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x
 
 /** everything drawn for one land tile */
-interface Part { group: THREE.Group; blocks?: THREE.InstancedMesh; plots: number[]; links: number[]; key: string; tint: string; ids: number[] }
+interface Part { group: THREE.Group; blocks: { mesh: THREE.InstancedMesh; ids: number[] }[]; plots: number[]; links: number[]; key: string; tint: string }
+/** realistic buildings are drawn together by cells: so many a side of a tile */
+const CELLS = 4
 
-/** The running city as plain blocks on the land. */
+/** The running city on its land: realistic buildings, or plain blocks where there is no pattern yet and in map layers. */
 export class CityScene {
   land: LandScene; worker?: Worker; data?: LandData; look?: Look
+  buildings: CityBuildings
   parts: Part[] = []; group = new THREE.Group(); tags = new THREE.Group(); frames = new THREE.Group()
   box = new THREE.BoxGeometry(1, 1, 1).translate(0, .5, 0)
   wall = new THREE.MeshStandardNodeMaterial({ roughness: .85, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -4 }); lot: THREE.MeshStandardNodeMaterial; road: THREE.MeshStandardNodeMaterial
@@ -39,8 +44,8 @@ export class CityScene {
   onprogress?: (text: string) => void
 
   constructor(canvas: HTMLCanvasElement) {
-    this.land = new LandScene(canvas)
-    this.land.sky.intensity = 1
+    this.land = new LandScene(canvas); this.buildings = new CityBuildings(this.land)
+    this.land.sky.intensity = 1; this.land.shaded = 900; this.land.controls.minDistance = 35; this.land.low = 6
     // the ground is coarser far away; lifting what lies on it with distance keeps it from sinking in
     const flat = (color?: number) => {
       const m = new THREE.MeshStandardNodeMaterial({ roughness: .95, vertexColors: !color, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
@@ -48,10 +53,10 @@ export class CityScene {
       return m
     }
     this.lot = flat(); this.road = flat(0x6d7079)
-    for (const m of [this.lot, this.road, this.wall, this.bridge]) m.positionNode = positionLocal.add(vec3(0, cameraPosition.distance(positionWorld).mul(.0016), 0))
+    for (const m of [this.lot, this.road, this.wall, this.bridge]) m.positionNode = positionLocal.add(vec3(0, cameraPosition.distance(positionWorld).sub(LEVEL).max(0).mul(LIFT), 0))
     this.jams.material.positionNode = positionLocal.add(vec3(0, cameraPosition.distance(positionWorld).mul(.0024), 0)); this.jams.frustumCulled = false
     this.land.scene.add(this.group, this.tags, this.frames, this.jams)
-    this.land.before = () => { let n = 0; for (const k of this.stale) { this.land.replant(k); this.stale.delete(k); if (++n > 1) break } }
+    this.land.before = () => { let n = 0; for (const k of this.stale) { this.land.replant(k); this.stale.delete(k); if (++n > 1) break } this.buildings.frame() }
     let from: [number, number] | undefined
     canvas.addEventListener('pointerdown', e => { from = [e.clientX, e.clientY] })
     canvas.addEventListener('pointerup', e => { if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 5) this.pick(e.clientX, e.clientY); from = undefined })
@@ -70,6 +75,7 @@ export class CityScene {
       else if (data.type === 'land') void this.land.ready.then(() => {
         if (w !== this.worker) return
         this.data = data.land; this.ground = data.land.colour.slice()
+        this.buildings.clear(); this.buildings.sun = [0, data.land.lat < 0 ? -1 : 1]
         this.land.standing = undefined; this.land.show(data.land, data.month, true); this.land.lines.visible = false
         const y = this.land.heightAt(0, 0)
         this.land.controls.target.set(0, y, 0); this.land.camera.position.set(-500, y + 1100, 1650)
@@ -82,12 +88,12 @@ export class CityScene {
 
   clear() {
     for (const p of this.parts) this.empty(p)
-    this.parts = []; this.look = undefined; this.stale.clear()
+    this.buildings.clear(); this.parts = []; this.look = undefined; this.stale.clear()
     this.group.clear(); this.tags.clear(); for (const f of this.frames.children) (f as THREE.Line).geometry.dispose(); this.frames.clear()
   }
   empty(p: Part) {
-    for (const o of p.group.children as THREE.Mesh[]) if (o.geometry !== this.box) o.geometry.dispose(); else (o as THREE.InstancedMesh).dispose()
-    p.group.clear(); p.blocks = undefined
+    p.group.traverse(x => { const o = x as THREE.Mesh; if (o.geometry) forget(o, o.geometry !== this.box) })
+    p.group.clear(); p.blocks = []
   }
 
   /** trees by cells of 40 m, and those that stood on each plot; how often each plot had grown when we last looked */
@@ -106,8 +112,9 @@ export class CityScene {
       for (let i = m.pathAt[k]; i < m.pathTo[k]; i++) for (const [a, b] of [[-14, -14], [14, -14], [-14, 14], [14, 14]]) cells.add(`${(m.path[i * 2] + a) / 40 | 0},${(m.path[i * 2 + 1] + b) / 40 | 0}`)
       for (const c of cells) for (const t of this.loose.get(c) ?? []) if (this.inWay[t] < 0 && off(m, k * 2, data[t * 4] + s, data[t * 4 + 2] + s) < HALF[m.major[k * 2]] + 3) this.inWay[t] = k * 2
     }
+    const free: number[] = []
     for (const p of m.fresh?.plots ?? []) {
-      for (const t of this.planted.get(p) ?? []) if (this.onPlot[t] === p) this.onPlot[t] = -1
+      for (const t of this.planted.get(p) ?? []) if (this.onPlot[t] === p) { this.onPlot[t] = -1; free.push(t) }
       this.planted.delete(p); sort(this.lotTile, 'plots', p, m.poly[p * 8] || m.poly[p * 8 + 1] ? m.ptile[p] : -1)
     }
     m.fresh?.streets.clear(); m.fresh?.plots.clear()
@@ -116,8 +123,10 @@ export class CityScene {
       this.grew[p] = m.grown[p]
       if (!m.poly[p * 8] && !m.poly[p * 8 + 1]) continue
       const at = (c: number) => [0, 2, 4, 6].map(k => m.poly[p * 8 + k + c] / 40 | 0), xs = at(0), ys = at(1)
-      for (let i = Math.min(...xs); i <= Math.max(...xs); i++) for (let j = Math.min(...ys); j <= Math.max(...ys); j++) for (const t of this.loose.get(`${i},${j}`) ?? []) if (this.onPlot[t] < 0 && inside(m.poly, p, data[t * 4] + s, data[t * 4 + 2] + s)) this.stand(t, p)
+      for (let i = Math.min(...xs); i <= Math.max(...xs); i++) for (let j = Math.min(...ys); j <= Math.max(...ys); j++) for (const t of this.loose.get(`${i},${j}`) ?? []) if (this.onPlot[t] !== p && inside(m.poly, p, data[t * 4] + s, data[t * 4 + 2] + s)) this.stand(t, p)
     }
+    // a plot that took the number of another has moved away from its trees: they may stand on one that has not changed
+    for (const t of free) if (this.onPlot[t] < 0) { const x = data[t * 4] + s, y = data[t * 4 + 2] + s; for (let p = 0; p < m.plots; p++) if (Math.abs(m.poly[p * 8] - x) < 250 && Math.abs(m.poly[p * 8 + 1] - y) < 250 && inside(m.poly, p, x, y)) { this.stand(t, p); break } }
   }
   stand(t: number, p: number) { this.onPlot[t] = p; const l = this.planted.get(p); if (l) l.push(t); else this.planted.set(p, [t]) }
   /** things that stay as long as the city does: which plots and streets belong to which tile, and where each tree stands */
@@ -125,7 +134,7 @@ export class CityScene {
     const { data: l } = this, T = m.tiles
     if (!l) return
     this.shift = m.size / 2
-    this.parts = Array.from({ length: T * T }, () => { const group = new THREE.Group(); this.group.add(group); return { group, plots: [], links: [], key: '', tint: '', ids: [] } })
+    this.parts = Array.from({ length: T * T }, () => { const group = new THREE.Group(); this.group.add(group); return { group, blocks: [], plots: [], links: [], key: '', tint: '' } })
     this.lotTile = new Int32Array(m.pnode.length).fill(-1); this.wayTile = new Int32Array(m.pathAt.length).fill(-1); this.planted.clear(); m.fresh?.streets.clear(); m.fresh?.plots.clear()
     for (let p = 0; p < m.plots; p++) if (m.poly[p * 8] || m.poly[p * 8 + 1]) { this.lotTile[p] = m.ptile[p]; this.parts[m.ptile[p]].plots.push(p) }
     for (let e = 0; e < m.links; e += 2) { this.wayTile[e >> 1] = m.ltile[e]; this.parts[m.ltile[e]].links.push(e) }
@@ -135,11 +144,9 @@ export class CityScene {
     // what lies in each cell of 40 m
     const C = 40, W = Math.ceil(m.size / C) + 1, near: number[][] = Array.from({ length: W * W }, () => []), ways: number[][] = Array.from({ length: W * W }, () => []), cell = (x: number, y: number) => clamp(y / C | 0, 0, W - 1) * W + clamp(x / C | 0, 0, W - 1)
     for (let p = 0; p < m.plots; p++) {
-      // merged plots reach across several cells
-      const steps = 2 + Math.ceil(Math.hypot(m.poly[p * 8 + 2] - m.poly[p * 8], m.poly[p * 8 + 3] - m.poly[p * 8 + 1]) / 30), cells = new Set<number>(), q = m.poly, o = p * 8
       if (m.into && m.into[p] >= 0 || !m.poly[p * 8] && !m.poly[p * 8 + 1]) continue
-      for (let i = 0; i <= steps; i++) for (let j = 0; j <= 2; j++) { const a = i / steps, b = j / 2, at = (c: number) => (q[o + c] * (1 - a) + q[o + 2 + c] * a) * (1 - b) + (q[o + 6 + c] * (1 - a) + q[o + 4 + c] * a) * b; cells.add(cell(at(0), at(1))) }
-      for (const c of cells) near[c].push(p)
+      const span = (c: number) => { const v = [0, 2, 4, 6].map(k => m.poly[p * 8 + k + c]); return [Math.min(...v), Math.max(...v)].map(x => clamp(x / C | 0, 0, W - 1)) }, [x0, x1] = span(0), [y0, y1] = span(1)
+      for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) near[j * W + i].push(p)
     }
     for (let k = 0; k < m.links / 2; k++) if (m.over[k * 2] !== 2) for (let i = m.pathAt[k]; i < m.pathTo[k]; i++) for (const [a, b] of [[-14, -14], [14, -14], [-14, 14], [14, 14]]) { const c = ways[cell(m.path[i * 2] + a, m.path[i * 2 + 1] + b)]; if (c[c.length - 1] !== k * 2 && !c.includes(k * 2)) c.push(k * 2) }
     for (let t = 0; t < n; t++) {
@@ -159,7 +166,8 @@ export class CityScene {
     const fresh = this.look?.map !== look.map
     this.look = look
     if (!this.data) return
-    if (fresh || !this.parts.length) { for (const p of this.parts) this.empty(p); this.group.clear(); this.found(look.map) }
+    if (fresh || !this.parts.length) { for (const p of this.parts) this.empty(p); this.group.clear(); this.buildings.clear(); this.found(look.map) }
+    this.buildings.show(!look.layer)
     const { map: m, view: v, city } = look
     this.original = m.woods
     const role = new Map<number, { h: number; park: boolean; ready: boolean }>()
@@ -167,28 +175,33 @@ export class CityScene {
     this.shown = v.built; this.takeIn(m); this.level(m)
     for (let t = 0; t < this.parts.length; t++) {
       const part = this.parts[t]
-      const plots = part.plots.map(p => { const r = role.get(p); return r ? `${r.h | 0}${r.park ? 'k' : ''}${r.ready ? '' : 'b'}` : v.busy[p] ? 'b' : v.use[p] < 0 ? '' : `${v.floors[p]}/${v.foot[p].toFixed(1)}/${m.grown?.[p] ?? 0}` }), key = plots.join() + '|' + part.links.map(e => this.shown[e] ? this.shown[e] === 2 ? 'w' : 1 + v.lanes[e] : 0).join('')
+      const plots = part.plots.map(p => { const r = role.get(p); return (r || v.busy[p] ? `${m.grown?.[p] ?? 0}:` : '') + (r ? `${r.h | 0}${r.park ? 'k' : ''}${r.ready ? '' : 'b'}` : v.busy[p] ? 'b' : v.use[p] < 0 ? '' : `${v.floors[p]}/${v.foot[p].toFixed(1)}/${m.grown?.[p] ?? 0}/${this.pattern(v, p)}`) }), key = plots.join() + '|' + part.links.map(e => this.shown[e] ? this.shown[e] === 2 ? 'w' : 1 + v.lanes[e] : 0).join('')
       if (key !== part.key) { this.empty(part); this.raise(part, look, role); part.key = key; part.tint = '' }
-      const tint = part.ids.map(p => look.colour(p)).join()
-      if (part.blocks && tint !== part.tint) { part.ids.forEach((p, i) => part.blocks!.setColorAt(i, this.hue(look.colour(p)))); part.blocks.instanceColor!.needsUpdate = true; part.tint = tint }
+      const tint = part.blocks.map(b => b.ids.map(p => look.colour(p)).join()).join('|')
+      if (tint !== part.tint) { for (const { mesh, ids } of part.blocks) { ids.forEach((p, i) => mesh.setColorAt(i, this.hue(look.colour(p)))); mesh.instanceColor!.needsUpdate = true } part.tint = tint }
     }
     this.fell(look, role); this.label(look); this.drive(look); this.stops(look)
     if (performance.now() - this.painted > 4000) { this.painted = performance.now(); this.wither(look) }
   }
 
+  /** short name of the pattern for a building, empty where a plain block has to do */
+  pattern(v: View, p: number) { const x = patternOf(v.cls[p], v.use[p], v.floors[p]); return x ? x.id + (x.shop ? '+' : '') : '' }
   hue(css: string) { let c = this.colours.get(css); if (!c) this.colours.set(css, c = new THREE.Color(css)); return c }
 
   raise(part: Part, { map: m, view: v }: Look, role: Map<number, { h: number; park: boolean; ready: boolean }>) {
     const s = this.shift, at = (x: number, y: number) => this.land.heightAt(x - s, y - s)
-    const pos: number[] = [], col: number[] = [], idx: number[] = [], walls: { p: number; m: THREE.Matrix4 }[] = []
+    type Pile = { pos: number[]; col: number[]; idx: number[]; walls: { p: number; m: THREE.Matrix4 }[]; plots: Built[] }
+    const pile = (): Pile => ({ pos: [], col: [], idx: [], walls: [], plots: [] }), rest = pile(), cells = Array.from({ length: CELLS * CELLS }, pile), t = this.parts.indexOf(part), wide = m.size / m.tiles / CELLS
     for (const p of part.plots) {
       const r = role.get(p), busy = v.busy[p] || r && !r.ready
       if (!r && !busy && v.use[p] < 0) continue
       const c = [0, 1, 2, 3].map(k => [m.poly[p * 8 + k * 2], m.poly[p * 8 + k * 2 + 1]]), lerp = (a: number, b: number) => [0, 1].map(k => (c[0][k] * (1 - a) + c[1][k] * a) * (1 - b) + (c[3][k] * (1 - a) + c[2][k] * a) * b)
+      const kind = r || busy ? undefined : patternOf(v.cls[p], v.use[p], v.floors[p]), cell = (k: number) => ((c[0][k] + c[2][k]) / 2 / wide | 0) % CELLS, to = kind ? cells[cell(1) * CELLS + cell(0)] : rest, { pos, col, idx, walls } = to
+      if (kind) to.plots.push({ ...kind, poly: c.flatMap(([x, y]) => [x - s, y - s]), share: v.foot[p], floors: v.floors[p], seed: p })
       // the lot, laid onto the ground
-      const base = pos.length / 3, wide = Math.hypot(c[1][0] - c[0][0], c[1][1] - c[0][1]), deep = Math.hypot(c[3][0] - c[0][0], c[3][1] - c[0][1]), room = wide * deep, large = room > 6000, tone = r?.park || r && large && !busy ? [.13, .3, .07] : busy ? [.35, .26, .16] : v.use[p] >= 4 || r ? [.33, .33, .32] : [.2, .29, .11]
+      const base = pos.length / 3, long = Math.hypot(c[1][0] - c[0][0], c[1][1] - c[0][1]), deep = Math.hypot(c[3][0] - c[0][0], c[3][1] - c[0][1]), room = long * deep, large = room > 6000, tone = r?.park || r && large && !busy ? [.13, .3, .07] : busy ? [.35, .26, .16] : v.use[p] >= 4 || r ? [.33, .33, .32] : [.2, .29, .11]
       // fine enough to follow the ground
-      const N = Math.max(3, Math.ceil(wide / 12)), D = Math.max(3, Math.ceil(deep / 14))
+      const N = Math.max(3, Math.ceil(long / 12)), D = Math.max(3, Math.ceil(deep / 14))
       for (let b = 0; b <= D; b++) for (let a = 0; a <= N; a++) { const [x, y] = lerp(a / N, b / D); pos.push(x - s, at(x, y) + .15, y - s); col.push(...tone) }
       for (let b = 0; b < D; b++) for (let a = 0; a < N; a++) { const o = base + b * (N + 1) + a; idx.push(o, o + N + 1, o + 1, o + 1, o + N + 1, o + N + 2) }
       if (r?.park && !busy) continue
@@ -198,22 +211,28 @@ export class CityScene {
       const top = Math.max(...hs) + (busy ? 1.5 : r ? r.h : v.floors[p] * FLOOR + .6), flip = u[0] * w[1] - u[1] * w[0] < 0 ? -1 : 1
       walls.push({ p, m: new THREE.Matrix4().set(u[0] * 2 * flip, 0, w[0] * 2, cx - s, 0, top - low, 0, low, u[1] * 2 * flip, 0, w[1] * 2, cy - s, 0, 0, 0, 1) })
     }
-    const mesh = (pos: number[], idx: number[], mat: THREE.Material, col?: number[]) => {
+    const mesh = (pos: number[], idx: number[], mat: THREE.Material, col?: number[], to = part.group) => {
       const g = new THREE.BufferGeometry()
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); if (col) g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
       g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere()
-      part.group.add(new THREE.Mesh(g, mat))
+      const o = new THREE.Mesh(g, mat); o.receiveShadow = true; o.castShadow = mat === this.bridge; to.add(o)
     }
-    if (idx.length) mesh(pos, idx, this.lot, col)
+    const stand = ({ pos, col, idx, walls }: Pile, to: THREE.Group) => {
+      if (idx.length) mesh(pos, idx, this.lot, col, to)
+      if (!walls.length) return
+      const b = new THREE.InstancedMesh(this.box, this.wall, walls.length)
+      walls.forEach((w, i) => b.setMatrixAt(i, w.m)); b.computeBoundingSphere(); b.castShadow = b.receiveShadow = true; to.add(b); part.blocks.push({ mesh: b, ids: walls.map(w => w.p) })
+    }
+    stand(rest, part.group)
+    cells.forEach((c, k) => {
+      const at = t * CELLS * CELLS + k
+      if (!c.plots.length && !this.buildings.cells.has(at)) return
+      const plain = new THREE.Group(); stand(c, plain); part.group.add(plain); this.buildings.put(at, c.plots, plain)
+    })
     const way: number[] = [], ways: number[] = [], deck: number[] = [], decks: number[] = []
     for (const e of part.links) if (this.shown[e]) if (m.over[e] === 2) this.portals(m, e, deck, decks); else this.street(m, e, HALF[m.major[e]] + LANE * v.lanes[e], way, ways, deck, decks)
     if (ways.length) mesh(way, ways, this.road)
     if (decks.length) mesh(deck, decks, this.bridge)
-    part.ids = walls.map(w => w.p)
-    if (walls.length) {
-      const b = part.blocks = new THREE.InstancedMesh(this.box, this.wall, walls.length)
-      walls.forEach((w, i) => b.setMatrixAt(i, w.m)); b.computeBoundingSphere(); part.group.add(b)
-    }
     this.grove(part, m, role)
   }
   bridge = new THREE.MeshStandardNodeMaterial({ color: 0xa39c90, roughness: .9, side: THREE.DoubleSide })
@@ -257,7 +276,10 @@ export class CityScene {
   level(m: Mapping) {
     const fresh: number[][][] = []
     for (let e = 0; e < m.links; e += 2) if (this.shown[e] === 1 && !m.over[e] && !this.levelled[e]) { this.levelled[e] = 1; fresh.push(this.course(m, e)) }
-    if (fresh.length) this.shape(fresh, 17)
+    if (!fresh.length) return
+    // what stands beside a new street stands on new ground
+    const l = this.data!, w = m.size / m.tiles, at = (v: number) => clamp((v * l.cell - WORLD / 2 + this.shift) / w | 0, 0, m.tiles - 1)
+    for (const c of this.shape(fresh, 17)) this.parts[at(c / l.n | 0) * m.tiles + at(c % l.n)].key = ''
   }
   /** most: how far the banks may reach where the road lies deep in the ground or high above it */
   shape(lines: number[][][], core: number, most = 16) {
@@ -416,7 +438,7 @@ export class CityScene {
     }
     if (!spots.length) return
     const g = new THREE.InstancedMesh(this.crown.clone(), this.leaf, spots.length)
-    spots.forEach((s, i) => g.setMatrixAt(i, s)); g.computeBoundingSphere(); part.group.add(g)
+    spots.forEach((s, i) => g.setMatrixAt(i, s)); g.computeBoundingSphere(); g.castShadow = g.receiveShadow = true; part.group.add(g)
   }
 
   /** trees go where something is built and wither where the air is bad */
@@ -564,11 +586,11 @@ export class CityScene {
   offered = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: .75 }); chosen = new THREE.LineBasicMaterial({ color: 0xffd84d })
 
   pick(cx: number, cy: number) {
-    const g = this.land.pick(cx, cy), blocks = this.parts.flatMap(p => p.blocks ? [p.blocks] : [])
+    const g = this.land.pick(cx, cy), blocks = this.parts.flatMap(p => p.blocks)
     if (!this.look || !this.data) return
     // the ray still points where the ground was hit
-    const hit = this.land.ray.intersectObjects(blocks, false)[0], eye = this.land.camera.position
-    if (hit && (!g || hit.distance < g.distanceTo(eye))) { const part = this.parts.find(p => p.blocks === hit.object)!; this.onpick?.(hit.point.x + this.shift, hit.point.z + this.shift, part.ids[hit.instanceId!]) }
+    const hit = this.land.ray.intersectObjects(blocks.map(b => b.mesh), false)[0], eye = this.land.camera.position
+    if (hit && (!g || hit.distance < g.distanceTo(eye))) this.onpick?.(hit.point.x + this.shift, hit.point.z + this.shift, blocks.find(b => b.mesh === hit.object)!.ids[hit.instanceId!])
     else if (g) this.onpick?.(g.x + this.shift, g.z + this.shift, -1)
   }
 }

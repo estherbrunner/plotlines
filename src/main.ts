@@ -20,7 +20,7 @@ const post = (w: Worker, m: ToWorker) => w.postMessage(m)
 type Mapping = Extract<FromWorker, { type: 'map' }>
 interface City { w: Worker; rows: Stats[]; busy: boolean; ms: number }
 let mine: City | undefined, twin: City | undefined
-let map: Mapping | undefined, view: View | undefined, city: PublicInfo | undefined, shown: SiteInfo | undefined, playing = true, picked = -1, tile = -1, layer = 'use', run = 0
+let map: Mapping | undefined, view: View | undefined, city: PublicInfo | undefined, shown: SiteInfo | undefined, playing = true, picked = -1, tile = -1, layer = '', run = 0
 let paths: Path2D[] = [], marks: { month: number; text: string; /** decided by you, so it gets a line in the charts */ mine?: boolean }[] = []
 /** who lived here at the start */
 let founded: PublicInfo['culture'] | undefined
@@ -214,7 +214,7 @@ const extend = ({ links, plots, grid, streets: ways, lots, nodes }: News) => {
     m.path.set(line, at * 2); m.pathAt[k] = at; m.pathTo[k] = at + line.length / 2; streets[k] = middle(k); m.fresh!.streets.add(k)
   }
   for (const { p, quad, tile, node, link, woods } of lots) {
-    m.poly.set(quad, p * 8); m.ptile[p] = tile; m.pnode[p] = node; m.plink[p] = link; m.woods[p] = woods; m.grown![p]++; paths[p] = border(p); m.fresh!.plots.add(p)
+    m.poly.set(quad, p * 8); m.ptile[p] = tile; m.pnode[p] = node; m.plink[p] = link; m.woods[p] = woods; m.into![p] = -1; m.grown![p]++; paths[p] = border(p); m.fresh!.plots.add(p)
   }
 }
 /** takes over what the simulation sends, with the plots merged since the last time */
@@ -263,7 +263,7 @@ const LINE = '#7a3ff2', JAMS = ['#2f8fd0', '#e0a100', '#e8590c', '#b3001b']
 const jam = (e: number) => { const x = Math.max(view!.slow[e], view!.slow[e + 1]); return JAMS[x < 1.2 ? 0 : x < 1.6 ? 1 : x < 2.5 ? 2 : 3] }
 const about = () => {
   const x = mine?.rows.at(-1), swatch = (k: number, text: string) => `<i style="background:${JAMS[k]}"></i> ${text}`
-  return layer !== 'traffic' ? legend[layer] : `The wider the line, the more cars. ${swatch(0, 'flowing')} ${swatch(1, 'slow')} ${swatch(2, 'jams: over 1.6 times as long as on an empty street')} ${swatch(3, 'over 2.5 times')}.${x ? ` ${Math.round(x.carShare * 100)}% of workers drive, ${x.busShare ? `${Math.round(x.busShare * 100)}% take the bus, ` : ''}${Math.round(x.carOwners * 100)}% of households have a car, and the way to work takes ${x.commute.toFixed(1)} minutes on average.` : ''}${city?.lines.length ? ` <i style="background:${LINE}"></i> bus lines, dots are stops: ${city.lines.map(l => l.ready ? `every ${Math.round(l.every)} min, ${num(l.riders)} commuters` : 'opens soon').join('; ')}.` : ''}`
+  return layer !== 'traffic' ? legend[layer || 'use'] : `The wider the line, the more cars. ${swatch(0, 'flowing')} ${swatch(1, 'slow')} ${swatch(2, 'jams: over 1.6 times as long as on an empty street')} ${swatch(3, 'over 2.5 times')}.${x ? ` ${Math.round(x.carShare * 100)}% of workers drive, ${x.busShare ? `${Math.round(x.busShare * 100)}% take the bus, ` : ''}${Math.round(x.carOwners * 100)}% of households have a car, and the way to work takes ${x.commute.toFixed(1)} minutes on average.` : ''}${city?.lines.length ? ` <i style="background:${LINE}"></i> bus lines, dots are stops: ${city.lines.map(l => l.ready ? `every ${Math.round(l.every)} min, ${num(l.riders)} commuters` : 'opens soon').join('; ')}.` : ''}`
 }
 const legend: Record<string, string> = {
   zones: 'Strong is the centre, medium the inner ring, pale the outskirts. The rings grow with the city. Set the rules for each under Taxes and rules; whoever is there already may stay.',
@@ -273,8 +273,8 @@ const legend: Record<string, string> = {
   use: 'Darker means taller. <i class="home"></i> homes <i class="firm"></i> workshops, factories and builders <i class="shop"></i> with a shop, restaurant or hotel <i class="office"></i> mostly offices <i class="lab"></i> research <i class="civic"></i> public <i class="park"></i> park <i class="site"></i> building site. Dashed: land kept for public buildings, red once a minister has asked for it, filled once the city has bought it',
   rent: 'Rent per m²: pale is 5, strong is 35 or more a month', land: 'Land value per m²: pale is 20, strong is 1,500 or more', services: 'Quality of public services: strong is full quality, pale is out of reach. Letters mark facilities.', around: '<i class="good"></i> trees, parks, schools, hospitals, culture and views outweigh <i class="bad"></i> traffic noise, sirens and fumes. Both are equally strong at the same depth of colour', empty: 'Share of homes or premises standing empty: strong is all',
 }
-/** a building's colour in the layer chosen */
-const painter = (dark: boolean, ground: string, empty: string, civic: string) => {
+/** a building's colour in the layer chosen; without one, the map shows the use and the 3D view what has no pattern yet in plain stone */
+const painter = (dark: boolean, ground: string, empty: string, civic: string, stone?: string) => {
   const homes = shades(dark ? '#6b5a1d' : '#ffe58a', dark ? '#ffd23f' : '#d99100'), firms = shades(dark ? '#5c2340' : '#f5a3bf', dark ? '#ff5c93' : '#b3124f'), shops = shades(dark ? '#1f4a5e' : '#8fd6ea', dark ? '#4cc9f0' : '#00708f')
   const desks = shades(dark ? '#4a3524' : '#dcc3aa', dark ? '#d39a62' : '#7a4a21')
   const leafy = shades(empty, dark ? '#3b5a3a' : '#a9c795')
@@ -291,6 +291,7 @@ const painter = (dark: boolean, ground: string, empty: string, civic: string) =>
     const u = view.use[p]
     if (green.has(p)) c = dark ? '#2f7d46' : '#8fcf7a'
     else if (owned.has(p)) c = civic
+    else if (stone && !layer) c = view.busy[p] ? '#b3aa9b' : stone
     else if (view.busy[p]) c = dark ? '#3fae6a' : '#4cc38a'
     else if (layer === 'traffic') c = u < 0 ? c : dark ? '#3a3e4a' : '#d3d0c8'
     else if (layer === 'zones') c = strong[[20, 11, 3][view.zone[p]]]
@@ -301,7 +302,7 @@ const painter = (dark: boolean, ground: string, empty: string, civic: string) =>
     else if (layer === 'crime') c = bad[step((view.crime[map!.pnode[p]] - .5) / 4.5)]
     else if (layer === 'taste') { const x = view.taste[+$<HTMLSelectElement>('taste').value * plots + p]; if (x >= 0) c = strong[step((x - .2) / .6)] }
     else if (u >= 0) {
-      if (layer === 'use') c = (u === 10 ? shops : u === 11 ? strong : u === 12 ? desks : u < 4 ? homes : firms)[step((view.floors[p] - 1) / 7)]
+      if (layer === 'use' || !layer) c = (u === 10 ? shops : u === 11 ? strong : u === 12 ? desks : u < 4 ? homes : firms)[step((view.floors[p] - 1) / 7)]
       else c = strong[step(layer === 'rent' ? (view.rent[p] - 5) / 30 : view.empty[p])]
     }
     return c
@@ -315,7 +316,7 @@ const draw = () => {
   dirty = false
   facts(); if (board === 'years') chart()
   if (!map) return
-  if (!flat()) { if (view && !board) scene?.update({ map, view, city: city && { ...city, proposals: city.proposals.map(q => { const c = plan.get(q.id)?.choice; return shown && q.sites.includes(shown) ? { ...q, pick: q.sites.indexOf(shown) } : typeof c === 'number' ? { ...q, pick: c } : q }) }, spot: shown, roads: layer === 'traffic' ? { cars, jam, bus: LINE } : undefined, colour: painter(false, '#ffffff', '#ece9e1', '#f4f5f8'), tag: t => tag(t).join('\n'), tile, plot: picked }); return }
+  if (!flat()) { if (view && !board) scene?.update({ map, view, city: city && { ...city, proposals: city.proposals.map(q => { const c = plan.get(q.id)?.choice; return shown && q.sites.includes(shown) ? { ...q, pick: q.sites.indexOf(shown) } : typeof c === 'number' ? { ...q, pick: c } : q }) }, spot: shown, roads: layer === 'traffic' ? { cars, jam, bus: LINE } : undefined, layer: !!layer, colour: painter(false, '#ffffff', '#ece9e1', '#f4f5f8', '#d9d2c4'), tag: t => tag(t).join('\n'), tile, plot: picked }); return }
   $('legend').innerHTML = about()
   const w = canvas.clientWidth, h = canvas.clientHeight, d = devicePixelRatio
   if (!w || !h) return
@@ -461,12 +462,12 @@ const arrange = () => {
   if ($('flat').parentElement !== $(inside ? 'slot' : 'stage')) { if (inside) $('slot').append($('flat')); else $('stage').prepend($('flat')) }
   if ($('pick').parentElement !== $(inside ? 'facts' : 'side')) { if (inside) $('facts').prepend($('pick')); else $('side').append($('pick')) }
   $('flat').hidden = !flat(); $('view').hidden = !solid; $('help').hidden = !solid || !!board || !$('day').hidden
-  $('chip').hidden = layer === 'use' || !!board; $('chip').textContent = `Showing ${LAYER[layer] ?? ''} ×`
+  $('chip').hidden = !layer || !!board; $('chip').textContent = `Showing ${LAYER[layer] ?? ''} ×`
   scene?.run(solid && !board); dirty = true
 }
 const LAYER: Record<string, string> = Object.fromEntries([...$('layers').querySelectorAll('input')].map(i => [i.value, i.labels![0].innerText.trim() || i.labels![0].textContent!.trim()]))
-const setLayer = (l: string) => { layer = l; $<HTMLInputElement>(`l-${l}`).checked = true; arrange() }
-$('chip').onclick = () => setLayer('use')
+const setLayer = (l: string) => { layer = l; $<HTMLInputElement>(`l-${l || 'none'}`).checked = true; arrange() }
+$('chip').onclick = () => setLayer('')
 const open = (t: Tab | '') => {
   const before = board
   board = t
