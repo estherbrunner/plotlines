@@ -21,7 +21,8 @@ None open.
   - Without claims: a minister's proposal no longer keeps others from building on its site. The city buys the land for what it saves up for as soon as it can, and only bought land is kept free. A large site is set aside for an open proposal for half a year at most, unless it is urgent.
   - Proposals left for the next budget are worked out anew before it, with today's figures, prices and sites. Before, they kept the figures of the day they were made.
   - A bug of T85: for a large public building the city sometimes widened the wrong street, and the way to a new hospital jammed until its city lost a quarter of its people. Now it widens the way drivers take.
-  - Look at, in a new hilly city 1: whether both banks fill up; whether the figures in proposals fit the city; whether a project you save for gets its land in time ("The land is bought" in the list).
+  - Confirmed by Esther: hilly city 1 now grows as expected. It is still slow at first, which is fine.
+  - Still to look at: whether the figures in proposals fit the city; whether a project you save for gets its land in time ("The land is bought" in the list).
 - [ ] T89 Fewer, larger courts and prisons. A first court has room for ten years of growth. Later the city extends it up to four times before it builds another one, and that is never a small one. Left to itself, a city that saves in vain for five years still settles for a small one. Look at: how many courts a city has after 50 and 100 years, and whether the first one comes too late.
 
 ## Next
