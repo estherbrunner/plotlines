@@ -1,3 +1,4 @@
+import { Solid } from './solid.ts'
 import * as THREE from 'three/webgpu'
 import { abs, attribute, cameraPosition, float, floor, fract, fwidth, mix, mx_noise_float, normalWorld, positionWorld, sin, smoothstep, step, uniform, uv, varying, vec3 } from 'three/tsl'
 import { ASPHALT, BRICK, CONCRETE, DISPLAY, GLASS, GRASS, GRAVEL, LEAF, METAL, PAINT, PANE, PAVING, PLAIN, SEAM, STEEL, TILES, TINTED, WOOD, piece, type Kit } from './kit.ts'
@@ -116,7 +117,7 @@ const pack = (kits: Kit[]) => {
 export class Block {
   group = new THREE.Group(); near = new THREE.Group(); far = new THREE.Group(); middle = new THREE.Vector3(); radius = 0
   weight = { near: { triangles: 0, bytes: 0, calls: 0 } as Load, far: { triangles: 0, bytes: 0, calls: 0 } as Load }
-  private make: (far: boolean) => Kit[]
+  private make: (far: boolean) => Kit[]; private hull?: Solid
 
   /** `make` runs again when the details are needed, so that they take no memory until then */
   constructor(make: (far: boolean) => Kit[]) {
@@ -164,6 +165,8 @@ export class Block {
     this.near.visible = close; this.far.visible = !close
     return build
   }
+  /** where the camera cannot go; made when it first comes near */
+  solid(ground: (x: number, z: number) => number) { const g = (this.far.children[0] as THREE.Mesh).geometry; return this.hull ??= new Solid(g.attributes.position.array, g.index!.array, ground) }
   /** forgets the details until they are needed again */
   drop() {
     for (const o of this.near.children as THREE.Mesh[]) forget(o)

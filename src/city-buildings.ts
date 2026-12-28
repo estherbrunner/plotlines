@@ -133,6 +133,12 @@ export class CityBuildings {
       b.group.position.y = Math.max(0, d - LEVEL) * LIFT
     }
   }
+  /** how high the buildings around a point reach, for each group of them */
+  solids(eye: THREE.Vector3, far: number) {
+    const out: ((x: number, z: number) => number)[] = []
+    for (const { block: b } of this.cells.values()) if (b?.group.visible && Math.hypot(eye.x - b.middle.x, eye.z - b.middle.z) < b.radius + far) { const s = b.solid((x, z) => this.land.heightAt(x, z)); out.push((x, z) => s.at(x, z)) }
+    return out
+  }
   clear() {
     for (const c of this.cells.values()) { c.block?.dispose(); c.next?.block.dispose() }
     this.group.clear(); this.cells.clear(); this.waiting.clear(); this.cuts.clear()

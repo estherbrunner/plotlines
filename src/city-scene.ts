@@ -10,6 +10,7 @@ import { HALF, LANE } from './streets.ts'
 import { forget } from './building-scene.ts'
 import { CityBuildings, LEVEL, LIFT, patternOf, type Built } from './city-buildings.ts'
 import { civicOf } from './civic.ts'
+import { slide } from './solid.ts'
 import type { FromLand, LandData, ToLand } from './land-worker.ts'
 import type { FromWorker, PublicInfo, SiteInfo, View } from './worker.ts'
 import type { Setup } from './terrain.ts'
@@ -71,30 +72,25 @@ export class CityScene {
   private last = new THREE.Vector3()
   /** The camera stops at walls and slides along them, and over roofs if it comes from above. Returns the distance to the nearest building. */
   keepOut(eye: THREE.Vector3) {
-    const R = 2, { last } = this
-    let clear = 1e9
-    // a second time, because one house may push it into the next
-    for (let again = 0; again < 2; again++) {
-      let hit = false; clear = 1e9
-      for (const part of this.parts) for (const { mesh } of part.blocks) {
-        const ball = mesh.boundingSphere!
-        if (eye.distanceTo(ball.center) > ball.radius + 60) continue
-        const M = mesh.instanceMatrix.array, roof = mesh.parent!.visible ? 0 : 5
-        for (let i = 0; i < mesh.count; i++) {
-          const o = i * 16, x = M[o + 12], z = M[o + 14]
-          if (Math.abs(eye.x - x) + Math.abs(eye.z - z) > 260) continue
-          const a = Math.hypot(M[o], M[o + 2]) || 1, b = Math.hypot(M[o + 8], M[o + 10]) || 1, axes = [[M[o] / a, M[o + 2] / a, a / 2 + R], [M[o + 8] / b, M[o + 10] / b, b / 2 + R]], top = M[o + 13] + M[o + 5] + roof + R
-          const out = (p: THREE.Vector3) => [...axes.map(([u, v, h]) => Math.abs((p.x - x) * u + (p.z - z) * v) - h), p.y - top], now = out(eye), far = Math.hypot(...now.map(d => Math.max(0, d)))
-          clear = Math.min(clear, far + R)
-          if (far > 0) continue
-          // back through the side it came from, else the nearest one
-          const was = out(last), most = Math.max(...was), k = most >= -.01 ? was.indexOf(most) : now.indexOf(Math.max(...now))
-          hit = true; clear = R
-          if (k === 2) eye.y = top
-          else { const [u, v, h] = axes[k], at = (eye.x - x) * u + (eye.z - z) * v, by = (Math.sign(at) || 1) * h - at; eye.x += u * by; eye.z += v * by }
-        }
+    const { last } = this, tops = this.buildings.solids(eye, 130)
+    // plain blocks, where they are drawn instead
+    for (const part of this.parts) for (const { mesh } of part.blocks) {
+      const ball = mesh.boundingSphere!
+      if (!mesh.parent!.visible || eye.distanceTo(ball.center) > ball.radius + 130) continue
+      const M = mesh.instanceMatrix.array
+      for (let i = 0; i < mesh.count; i++) {
+        const o = i * 16, x = M[o + 12], z = M[o + 14], a = Math.hypot(M[o], M[o + 2]) || 1, b = Math.hypot(M[o + 8], M[o + 10]) || 1, top = M[o + 13] + M[o + 5]
+        if (Math.hypot(eye.x - x, eye.z - z) > 130 + a + b) continue
+        tops.push((X, Z) => Math.abs((X - x) * M[o] + (Z - z) * M[o + 2]) < a * a / 2 && Math.abs((X - x) * M[o + 8] + (Z - z) * M[o + 10]) < b * b / 2 ? top : -1e9)
       }
-      if (!hit) break
+    }
+    let clear = 1e9
+    if (tops.length) {
+      const top = (x: number, z: number) => { let h = -1e9; for (const t of tops) h = Math.max(h, t(x, z)); return h }
+      eye.fromArray(slide(last.toArray(), eye.toArray(), top))
+      clear = 40
+      for (let i = -40; i <= 40; i += 2) for (let j = -40; j <= 40; j += 2) { const far = Math.hypot(i, j); if (far < clear) clear = Math.min(clear, Math.hypot(far, Math.max(0, eye.y - top(eye.x + i, eye.z + j)))) }
+      clear = Math.max(1, clear - 1.5)
     }
     last.copy(eye)
     return clear
