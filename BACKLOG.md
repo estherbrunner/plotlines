@@ -8,20 +8,11 @@ None open.
 
 ## Ready to test
 
-- [ ] T84, step 2, last case: a long block of flats along a slope now consists of up to four sections, each one floor or more above the next, with its own entrance. The top flat of the higher section has a terrace on the roof of the lower one. The other glitches are confirmed fixed (Esther, 2026-12-28).
-
 - [ ] T91 Enough land for public buildings. Before, any of them could shrink to one ordinary plot when no large site was near.
   - Each now gets at least a quarter of the land it would really take in the centre, 35% further out and half on the outskirts; plants always half. A university hospital has at least 1.25 to 2.5 hectares. Prisons, courts and landmarks follow the same rule.
   - Where there is no room, ministers look further out or propose another size. Only an essential service that finds no site at all still squeezes in. Parks may be smaller.
   - All ten cities pass 100 years. They have fewer, larger schools, and spread within the usual range.
   - Look at, in a new city: whether hospitals, universities and schools look large enough; whether they still stand near those who need them.
-
-- [ ] T84, step 3a: realistic offices, research, shops and hotels. Pictures: `inbox/T84-3a-*.png`.
-  - Offices have bands of windows, a stone grid, walls of glass or brick, with shops at the street where there are any. Laboratories have large vents on the roof. Workshops on three floors and more stand in brick buildings with large windows.
-  - Shops on one or two floors are corner shops or supermarkets, some with parking for customers. Hotels have balconies, flags and tables on the roof, small ones a pitched roof.
-  - Buildings now have windows at the back even where the plot ends right behind them (Esther's report).
-  - On slopes, long offices and hotels step down like flats. Public buildings stay plain until 3b and 3c.
-  - Look at: whether you recognise what a building is for; whether the mix in the centre is convincing; whether it stays smooth from above in a large city (32 to 34 pictures a second instead of 38 at 125 years).
 
 - [ ] T94 Steep streets and terraces, the three cases Esther reported. Pictures: `inbox/T94-*.png`.
   - Homes high above their street stand about a floor lower and up to 3.6 m further back. The garage and entrance are in front, with a terrace on top. The back of the ground floor lies in the hillside; where it lies deep, the garden is reached from upstairs. Homes in a row there are wide enough for a garage each.
@@ -36,16 +27,16 @@ None open.
 3. T52: autosave.
 4. T11: the rest of the budget day.
 5. T71: larger and cleaner facilities sooner, and more to decide early.
-6. T93: homes above shops, with T95: no huge gardens behind offices.
+6. T93: homes above shops, with T95: no huge gardens behind offices, and T97: hotels in buildings of their own.
 
 T92 (trees) fits in whenever a small graphics task does.
 
 ## Buildings and looks (graphics only)
 
 - [ ] T84 Realistic buildings in the city. Step 1 is done: a pattern book (`buildings.html`) with a home, flats above a shop and a factory that adapt to plot, slope, street, sun and floors.
-  - Step 2 is done but for the last case, see above.
+  - Step 2 is done, confirmed by Esther on 2026-12-28.
   - Step 3: patterns for the rest, in parts that can be tested one by one. Until then they stay plain.
-    - 3a is ready to test, see above.
+    - 3a, offices, research, shops and hotels, is done: Esther recognises offices and shops, and stepped blocks convince (2026-12-28). Hotels are drawn but hardly ever appear, see T97.
     - 3b: schools, universities, hospitals, police, fire stations, courts and prisons.
     - 3c: plants for power, water, waste and sewage, bus depots, parks and landmarks.
 - [ ] T96 Lorries must get through beside a factory (`inbox/2026-12-28-162304-…`, city 1, year 87). When the docks are at the back, the strip of asphalt along the hall can be far too narrow. Leave at least 4.5 m on that side by moving the hall over or making it narrower; where that is impossible, put the docks at the street.
@@ -106,6 +97,7 @@ The street pattern stays as it is (Esther, 2026-12-28). Widening works: of 348 j
 - [ ] T43 Buses beyond the way to work: shopping, school and visits. Today only commuters ride. Esther's test of T33: at 173,000 people 8 to 13% ride to work, but a city left to itself took about 150 years to build its first lines. More kinds of trips should make them worthwhile earlier.
 - [ ] T93 Homes above shops. Esther finds none, not even in the centre along busy streets (`inbox/2026-12-28-145255-…`), and there are none: a developer builds either homes or business premises. After 25 years a test city has 725 buildings with homes only, 277 with work only and none with both. Let a developer put business premises on the ground floor of flats where they earn more than homes there, as on a busy street. Then shops, restaurants, childcare and small offices can move in. The drawing already knows flats above a shop. Changes the economy; does part of T83, step 2.
 - [ ] T95 Offices, research and shops need no huge garden (`inbox/2026-12-28-161925-…`, city 1, year 74). When a developer has merged plots through to the other street and the building needs only the front, they split the land and sell the part facing the other street, where someone else can build. Changes the economy; fits with T93, because both change what developers do with a plot.
+- [ ] T97 Hotels one can find. Esther saw none in a city with 1,800 hotel nights a month. A hotel in the simulation has at most 12 employees and 360 m², and rents one unit among workshops, shops and offices. The city draws a hotel only where at least a third of the firms in a building are hotels. In three test cities after 30 years, 3 of 20 buildings with hotels would show one. Let a hotel take a whole building, or build one, and grow with its guests. Changes the economy; fits with T93 and T95.
 - [ ] T83, step 2: fewer homes along main streets, where 50 to 60% of residents live and noise spoils the surroundings. Shops and offices bid more for plots there, the streets stay. Low priority.
 - [ ] T86 Main streets of a city that run side by side for some hundred metres, less than 40 m apart, as in cities 9 and 11 at the usual settings. Overland roads no longer do (T85). Low priority.
 
