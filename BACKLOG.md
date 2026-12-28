@@ -10,14 +10,19 @@ None open.
 
 - [ ] T84, step 2, last case: a long block of flats along a slope now consists of up to four sections, each one floor or more above the next, with its own entrance. The top flat of the higher section has a terrace on the roof of the lower one. The other glitches are confirmed fixed (Esther, 2026-12-28).
 
+- [ ] T91 Enough land for public buildings. Before, any of them could shrink to one ordinary plot when no large site was near.
+  - Each now gets at least a quarter of the land it would really take in the centre, 35% further out and half on the outskirts; plants always half. A university hospital has at least 1.25 to 2.5 hectares. Prisons, courts and landmarks follow the same rule.
+  - Where there is no room, ministers look further out or propose another size. Only an essential service that finds no site at all still squeezes in. Parks may be smaller.
+  - All ten cities pass 100 years. They have fewer, larger schools, and spread within the usual range.
+  - Look at, in a new city: whether hospitals, universities and schools look large enough; whether they still stand near those who need them.
+
 ## Next
 
-1. T91: enough land for public buildings.
-2. T84, step 3: realistic offices, shops, hotels and public buildings.
-3. T52: autosave.
-4. T11: the rest of the budget day.
-5. T71: larger and cleaner facilities sooner, and more to decide early.
-6. T93: homes above shops.
+1. T84, step 3: realistic offices, shops, hotels and public buildings.
+2. T52: autosave.
+3. T11: the rest of the budget day.
+4. T71: larger and cleaner facilities sooner, and more to decide early.
+5. T93: homes above shops.
 
 T92 (trees) fits in whenever a small graphics task does.
 
@@ -33,10 +38,6 @@ T92 (trees) fits in whenever a small graphics task does.
 - [ ] T4 `npm run shots`: pictures of fixed scenes (lands, seasons, near and far, map layers) in a headless browser, before and after side by side. The scripts that made the pictures for T84 are a start.
 - [ ] T9 Visual clues in the city: decay, vacancy, wealth, jams, missing services. Start with two or three pictures to choose from. After T84, step 2, because the clues sit on the new walls and roofs.
 - [ ] T24 Several buildings on one plot. Changes the economy.
-
-## Public buildings (changes the economy, new baseline)
-
-- [ ] T91 Enough land for public buildings. In Esther's hilly city 1, year 113, a university stands on tiny plots (`inbox/2026-12-28-131758-…`). Large sites are only preferred: if land in the right place is dear or built up, a building shrinks to four, two or even one ordinary plot, whatever its size. The same city proposed a large primary school on 295 m² and a university hospital on 2,151 m². Esther saw one being built on a tiny plot, with wide streets and a bus line leading to it. Set a least area for each size of facility, lower where it may be built higher, and look further out rather than going below it.
 
 ## Safe running cities
 
