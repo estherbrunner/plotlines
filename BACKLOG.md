@@ -12,15 +12,19 @@ None open.
   - A hall with a yard behind leaves at least 4.5 m of asphalt on one side. If there was less, it moves over, or gets up to 30% narrower. No trees or parked cars stand in that way.
   - Where not even that is enough, there are no docks behind, and lorries use a gate at the street.
   - Look at: factories on narrow plots.
+- [ ] T84, step 3b: public buildings look like what they are. Pictures: `inbox/T84-3b-*.png`; all of them in `buildings.html`.
+  - Schools with gym, playground and ball courts, universities with halls and lawns, hospitals with a helipad and an entrance for ambulances, police and fire stations, courts with columns, prisons with walls and watchtowers.
+  - Where a building has several plots, each gets a part of it: a wing, a gym, a library, a car park, a sports ground or a park. All parts share one style.
+  - The floors follow from the size of the building and its land, so a large hospital on little land becomes a tower.
+  - Look at: whether you recognise each kind without its sign, and small plots in the old town.
 
 ## Next
 
-1. T84, step 3b: realistic schools, hospitals and other public buildings.
-2. T52: autosave.
-3. T11: the rest of the budget day.
-4. T71: larger and cleaner facilities sooner, and more to decide early.
-5. T93: homes above shops, with T95: no huge gardens behind offices, and T97: hotels in buildings of their own.
-6. T100: no awkward gaps between plots, with T95 or right after it.
+1. T52: autosave.
+2. T11: the rest of the budget day.
+3. T71: larger and cleaner facilities sooner, and more to decide early.
+4. T93: homes above shops, with T95: no huge gardens behind offices, and T97: hotels in buildings of their own.
+5. T100: no awkward gaps between plots, with T95 or right after it.
 
 T92 (trees) fits in whenever a small graphics task does.
 
@@ -30,7 +34,7 @@ T92 (trees) fits in whenever a small graphics task does.
   - Step 2 is done, confirmed by Esther on 2026-12-28.
   - Step 3: patterns for the rest, in parts that can be tested one by one. Until then they stay plain.
     - 3a, offices, research, shops and hotels, is done: Esther recognises offices and shops, and stepped blocks convince (2026-12-28). Hotels are drawn but hardly ever appear, see T97.
-    - 3b: schools, universities, hospitals, police, fire stations, courts and prisons.
+    - 3b, schools, universities, hospitals, police, fire stations, courts and prisons, is ready to test.
     - 3c: plants for power, water, waste and sewage, bus depots, parks and landmarks.
 - [ ] T92 Trees of one kind. In the woods and on open land they are smooth balls and cones up to 25 m high, in gardens leafy ones of about 6 m (`inbox/2026-12-28-144407-…`). Esther prefers the garden trees, but wants to keep the trees that are typical of each climate zone. Draw the wild ones with leaves in the same way, one shape per typical tree (broad crowns, firs, cypresses, palms), at sizes that go with the houses, and let gardens use some of them. Watch the speed: there are many more of them, so from afar they stay simple, in the same colours and outlines. Some also stand in the street (`inbox/2026-12-28-145255-…`).
 - [ ] T4 `npm run shots`: pictures of fixed scenes (lands, seasons, near and far, map layers) in a headless browser, before and after side by side. The scripts that made the pictures for T84 are a start.

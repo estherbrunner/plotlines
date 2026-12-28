@@ -24,7 +24,8 @@ const CLOSE = 220
 const settings = Object.fromEntries(Object.keys(PATTERNS).map(id => [id, defaults(id as PatternId)])) as Record<PatternId, Record<string, number>>
 let blocks: Block[] = [], rows = new Map<PatternId, Block[]>(), book = true
 
-interface Case { label: string; wide: number; deep: number; share: number; floors: number; /** rise per metre towards the back and to the right */ back?: number; right?: number; /** how far the back is shifted sideways */ skew?: number; shop?: boolean; trade?: 'lab' | 'works' }
+interface Case { label: string; wide: number; deep: number; share: number; floors: number; /** rise per metre towards the back and to the right */ back?: number; right?: number; /** how far the back is shifted sideways */ skew?: number; shop?: boolean; trade?: Site['trade']; /** which part of a public building */ part?: number; of?: number }
+const PUBLIC = new Set<PatternId>(['school', 'university', 'hospital', 'police', 'fire', 'court', 'prison'])
 const CASES: Record<PatternId, Case[]> = {
   house: [
     { label: 'Ordinary plot', wide: 23, deep: 32, share: .17, floors: 2 }, { label: 'Narrow', wide: 10, deep: 32, share: .27, floors: 2 }, { label: 'Wide: a terrace', wide: 36, deep: 30, share: .32, floors: 2 },
@@ -50,6 +51,21 @@ const CASES: Record<PatternId, Case[]> = {
   factory: [
     { label: 'Ordinary plot', wide: 72, deep: 82, share: .36, floors: 1 }, { label: 'Small', wide: 34, deep: 46, share: .4, floors: 1 }, { label: 'Deep', wide: 48, deep: 96, share: .45, floors: 1 }, { label: 'Two floors, sloping', wide: 60, deep: 70, share: .4, floors: 2, right: .06 }, { label: 'Slanting', wide: 62, deep: 74, share: .4, floors: 1, skew: 20 }, { label: 'Yard behind, little room beside', wide: 38, deep: 80, share: .55, floors: 1 }, { label: 'No way past', wide: 15, deep: 60, share: .6, floors: 1 },
   ],
+  school: [
+    { label: 'Primary school', wide: 71, deep: 71, share: .75, floors: 2, trade: 'primary' }, { label: 'Primary school, small plot', wide: 24, deep: 36, share: .75, floors: 4, trade: 'primary' }, { label: 'Gym on a plot of its own', wide: 34, deep: 40, share: .75, floors: 2, trade: 'primary', part: 1, of: 4 }, { label: 'Playground', wide: 26, deep: 38, share: .75, floors: 2, trade: 'primary', part: 2, of: 4 },
+    { label: 'Secondary school', wide: 127, deep: 89, share: .75, floors: 3, trade: 'secondary' }, { label: 'Sports ground', wide: 52, deep: 60, share: .75, floors: 3, trade: 'secondary', part: 3, of: 5 }, { label: 'Secondary school on a slope', wide: 70, deep: 60, share: .75, floors: 4, trade: 'secondary', right: .1 },
+    { label: 'Vocational school', wide: 55, deep: 55, share: .75, floors: 4, trade: 'vocational' }, { label: 'Workshops', wide: 44, deep: 46, share: .75, floors: 4, trade: 'vocational', part: 1, of: 3 },
+  ],
+  university: [
+    { label: 'University', wide: 90, deep: 42, share: .75, floors: 5 }, { label: 'Campus', wide: 150, deep: 100, share: .75, floors: 4 }, { label: 'Library', wide: 40, deep: 44, share: .75, floors: 5, part: 1, of: 5 }, { label: 'Institute', wide: 30, deep: 42, share: .75, floors: 5, part: 2, of: 5 }, { label: 'Park', wide: 40, deep: 44, share: .75, floors: 5, part: 3, of: 5 },
+  ],
+  hospital: [
+    { label: 'Clinic', wide: 73, deep: 51, share: .75, floors: 5 }, { label: 'University hospital', wide: 207, deep: 145, share: .75, floors: 8 }, { label: 'Clinic on a slope', wide: 80, deep: 60, share: .75, floors: 5, right: .09 }, { label: 'Another wing', wide: 34, deep: 46, share: .75, floors: 7, part: 1, of: 6 }, { label: 'Car park', wide: 36, deep: 46, share: .75, floors: 7, part: 5, of: 6 },
+  ],
+  police: [ { label: 'Police', wide: 60, deep: 42, share: .75, floors: 2 }, { label: 'Police post', wide: 24, deep: 18, share: .75, floors: 4 }, { label: 'Yard', wide: 20, deep: 36, share: .75, floors: 3, part: 1, of: 2 } ],
+  fire: [ { label: 'Fire station', wide: 60, deep: 42, share: .75, floors: 2 }, { label: 'Fire station, small plot', wide: 22, deep: 32, share: .75, floors: 3 }, { label: 'Yard', wide: 16, deep: 42, share: .75, floors: 2, part: 1, of: 2 }, { label: 'Fire station on a slope', wide: 44, deep: 42, share: .75, floors: 2, right: .07 } ],
+  court: [ { label: 'Court', wide: 48, deep: 42, share: .75, floors: 3 }, { label: 'Court, small plot', wide: 22, deep: 30, share: .75, floors: 5 }, { label: 'Court on a slope', wide: 44, deep: 40, share: .75, floors: 4, back: .12 } ],
+  prison: [ { label: 'Prison', wide: 93, deep: 65, share: .75, floors: 3 }, { label: 'Large prison', wide: 150, deep: 95, share: .75, floors: 4 }, { label: 'Long plot', wide: 111, deep: 42, share: .75, floors: 4 } ],
 }
 const noon = (): [number, number] => { const a = value('sun') * Math.PI / 180; return [Math.sin(a), Math.cos(a)] }
 
@@ -67,11 +83,11 @@ const tray = (site: Site) => {
 
 const showRow = (id: PatternId) => {
   for (const b of rows.get(id) ?? []) { scene.remove(b.group); b.dispose() }
-  const list = CASES[id], gap = 9, width = list.reduce((s, c) => s + c.wide + gap, -gap), front = { hotel: 320, store: 255, office: 175, house: 75, flats: 10, factory: -95 }[id]
+  const list = CASES[id], gap = 9, width = list.reduce((s, c) => s + c.wide + gap, -gap), front = { hotel: 320, store: 255, office: 175, house: 75, flats: 10, factory: -95, school: -225, university: -345, hospital: -475, police: -650, fire: -720, court: -790, prison: -860 }[id]
   let x = -width / 2
   const made = list.map((c, i) => {
     const x0 = x, s = c.skew ?? 0, low = Math.min(0, c.deep * (c.back ?? 0)) - c.wide / 2 * Math.abs(c.right ?? 0) - Math.abs(s * (c.right ?? 0)), site: Site = {
-      poly: [x0, front, x0 + c.wide, front, x0 + c.wide + s, front - c.deep, x0 + s, front - c.deep], share: c.share, floors: c.floors, seed: value('seed') * 100 + i, sun: noon(), shop: c.shop, trade: c.trade,
+      poly: [x0, front, x0 + c.wide, front, x0 + c.wide + s, front - c.deep, x0 + s, front - c.deep], share: c.share, floors: c.floors, seed: value('seed') * 100 + i, sun: noon(), shop: c.shop, trade: c.trade, civic: PUBLIC.has(id) ? { part: c.part ?? 0, of: c.of ?? 1, size: 1, seed: value('seed') * 100 + i } : undefined,
       height: (X, Z) => -low + (front - Math.min(Z, front)) * (c.back ?? 0) + (X - x0 - c.wide / 2) * (c.right ?? 0),
     }
     x += c.wide + gap + s

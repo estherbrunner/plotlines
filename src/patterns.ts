@@ -1,20 +1,21 @@
 /** The rules by which each type of building adapts to its plot, slope, street, sun and number of floors. */
 import { FRONT, footprint, type Footprint } from './footprint.ts'
 import { unit } from './rng.ts'
+import { court, fire, hospital, police, prison, school, university, type Civic, type CivicId } from './civic.ts'
 import { ASPHALT, BRICK, CONCRETE, GLASS, GRASS, GRAVEL, Kit, METAL, PAVING, PLAIN, PLASTER, SEAM, TILES, WOOD, rgb, type Opening, type Rgb, type V3 } from './kit.ts'
 
 /** a plot as the simulation knows it: corners x, z (two at the street, then the two at the back), share under the building, floors */
-export interface Site { poly: ArrayLike<number>; share: number; floors: number; seed: number; height: (x: number, z: number) => number; /** where the sun stands at noon, as a unit vector on the map */ sun: readonly [number, number]; /** a shop at the street; flats have one unless it says no */ shop?: boolean; /** what offices are used for, if not for offices */ trade?: 'lab' | 'works'; /** the plot lies in a hole cut out of the land */ rim?: boolean
+export interface Site { poly: ArrayLike<number>; share: number; floors: number; seed: number; height: (x: number, z: number) => number; /** where the sun stands at noon, as a unit vector on the map */ sun: readonly [number, number]; /** a shop at the street; flats have one unless it says no */ shop?: boolean; /** what offices are used for, if not for offices */ trade?: 'lab' | 'works' | 'primary' | 'secondary' | 'vocational'; /** which part of a public building this is */ civic?: Civic; /** the plot lies in a hole cut out of the land */ rim?: boolean
   /** one of the sections of a long building: its body, the height of its ground floor, and the sections next to it */ body?: Footprint; floor?: number; joints?: Joint[] }
 /** where a section meets the next one: the edge of its plot, left (-1) or right as seen from the street, and how many floors higher the other one stands */
 interface Joint { edge: number; side: number; rise: number }
 export interface Param { key: string; label: string; min: number; max: number; step: number; value: number; unit?: string }
 export interface Pattern { name: string; /** height of a storey, by which sections along a slope differ */ step?: number; params: Param[]; build: (lot: Lot, set: (key: string) => number) => void }
 
-const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x
+export const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x
 const hex = (...c: number[]) => c.map(rgb)
-const LAWN = rgb(0x6c7d4c), SLABS = rgb(0xb9b2a5), TAR = rgb(0x55575b), LINE = rgb(0xe6e6e0), BASE = rgb(0x9c978d), NAVY = rgb(0x1a2338), STONE = rgb(0xcfc9bd)
-const GREENS = hex(0x5a6b3c, 0x667542, 0x4c6038, 0x737b48), CARS = hex(0xb8bcc2, 0x23262b, 0xf0f0ee, 0x7e1f22, 0x274b78, 0x5b6167, 0x3c5a48), FRAMES = hex(0xf0eee8, 0x3a3d42, 0x5b4636)
+export const LAWN = rgb(0x6c7d4c), SLABS = rgb(0xb9b2a5), TAR = rgb(0x55575b), LINE = rgb(0xe6e6e0), BASE = rgb(0x9c978d), NAVY = rgb(0x1a2338), STONE = rgb(0xcfc9bd)
+export const GREENS = hex(0x5a6b3c, 0x667542, 0x4c6038, 0x737b48), CARS = hex(0xb8bcc2, 0x23262b, 0xf0f0ee, 0x7e1f22, 0x274b78, 0x5b6167, 0x3c5a48), FRAMES = hex(0xf0eee8, 0x3a3d42, 0x5b4636)
 const UP = [[0, 1], [1, 0], [0, -1], [-1, 0]] as const
 
 /** ground made level, or evenly sloping, for something that needs it */
@@ -321,9 +322,9 @@ export class Lot {
     this.kit.put('car', x, (g(1.3, 0) + g(-1.3, 0)) / 2 + .06, z, turn, this.pick(CARS), 1, -Math.atan(across), Math.atan(along))
   }
 }
-const darker = (c: Rgb, k: number): Rgb => [c[0] * k, c[1] * k, c[2] * k]
+export const darker = (c: Rgb, k: number): Rgb => [c[0] * k, c[1] * k, c[2] * k]
 
-const HOUSE_WALLS = hex(0xf1ebdd, 0xe9d9b8, 0xe2c9a6, 0xdfe0dc, 0xcdd5cf, 0xe6b89c, 0xf4f2ec), ROOFS = hex(0x8a5444, 0x7a4a3c, 0x5b5552, 0x6d5347, 0x4b4d50, 0x94644e), SHUTTERS = hex(0x4d6b57, 0x7a3b32, 0x46627a, 0x6b5a48, 0x37423f)
+export const HOUSE_WALLS = hex(0xf1ebdd, 0xe9d9b8, 0xe2c9a6, 0xdfe0dc, 0xcdd5cf, 0xe6b89c, 0xf4f2ec), ROOFS = hex(0x8a5444, 0x7a4a3c, 0x5b5552, 0x6d5347, 0x4b4d50, 0x94644e), SHUTTERS = hex(0x4d6b57, 0x7a3b32, 0x46627a, 0x6b5a48, 0x37423f)
 
 /** Homes side by side. Along a slope each has its own ground floor, so that all are entered from the street with a few steps at most; homes at the same height share a roof. */
 const terrace = (lot: Lot, set: (key: string) => number) => {
@@ -538,7 +539,7 @@ const house: Pattern = {
   },
 }
 
-const FLAT_WALLS = hex(0xefe6d2, 0xe3cfa8, 0xd9b79a, 0xd6d8d2, 0xc3cdd0, 0xe8e4da, 0xcf9f84), SHOPS = hex(0x8c2f2a, 0x1f5a4c, 0x274b78, 0xb5762a, 0x5a3558, 0x33393f)
+export const FLAT_WALLS = hex(0xefe6d2, 0xe3cfa8, 0xd9b79a, 0xd6d8d2, 0xc3cdd0, 0xe8e4da, 0xcf9f84), SHOPS = hex(0x8c2f2a, 0x1f5a4c, 0x274b78, 0xb5762a, 0x5a3558, 0x33393f)
 
 /** width of a bay on the ground floor of a block, as a rule */
 const SHOP_BAY = 3.7
@@ -730,11 +731,11 @@ const flats: Pattern = {
 }
 
 /** what the walls of a block for work or guests are like: bands of windows, a stone grid, glass, the brick of old workshops, or rooms side by side */
-interface Skin { style: 'bands' | 'grid' | 'glass' | 'loft' | 'rooms'; kind: number; tint: Rgb; frame: Rgb; /** colour of walls of glass */ pane?: Rgb; /** side (0 to 3) with balconies */ sunny?: number }
+export interface Skin { style: 'bands' | 'grid' | 'glass' | 'loft' | 'rooms'; kind: number; tint: Rgb; frame: Rgb; /** colour of walls of glass */ pane?: Rgb; /** side (0 to 3) with balconies */ sunny?: number }
 /** width of openings along a wall of this length, one every `pitch` metres with `gap` between them, in steps of 20 cm */
 const span = (l: number, pitch: number, gap: number, most: number) => +clamp(Math.floor(((l - .7) / Math.max(1, Math.floor((l - .7) / pitch + .25)) - gap) * 5) / 5, .8, most).toFixed(1)
 /** storeys `from` to `to` of a body, the first at height y */
-const facade = (lot: Lot, [x0, x1, z0, z1]: [number, number, number, number], from: number, to: number, y: number, H: number, blind: boolean[], skin: Skin, skip = -1, /** a wing behind: from where to where, and the storey that looks onto its roof */ wing?: [number, number, number], /** the storey at the end that looks onto a lower roof */ cover = -99) => {
+export const facade = (lot: Lot, [x0, x1, z0, z1]: [number, number, number, number], from: number, to: number, y: number, H: number, blind: boolean[], skin: Skin, skip = -1, /** a wing behind: from where to where, and the storey that looks onto its roof */ wing?: [number, number, number], /** the storey at the end that looks onto a lower roof */ cover = -99) => {
   const { kit } = lot, { style, kind, tint, frame } = skin, top = y + (to - from) * H
   if (to <= from) return
   lot.sides(x0, x1, z0, z1).forEach(([a, b], s) => {
@@ -760,7 +761,7 @@ const facade = (lot: Lot, [x0, x1, z0, z1]: [number, number, number, number], fr
   if (style === 'grid' && !kit.far) for (let k = from + 1; k < to; k++) { const Y = y + (k - from) * H; kit.box(x0 - .05, Y - .2, z0 - .05, x1 + .05, Y, z1 + .05, PLAIN, STONE) }
 }
 /** What stands on a large flat roof: the lift and the air conditioning behind a screen, panels that face the sun, and vents of laboratories. */
-const plant = (lot: Lot, a: number, b: number, z0: number, z1: number, top: number, panels: boolean, lab = false) => {
+export const plant = (lot: Lot, a: number, b: number, z0: number, z1: number, top: number, panels: boolean, lab = false) => {
   const { kit } = lot, w = b - a, d = z1 - z0, m = (a + b) / 2, zm = (z0 + z1) / 2, W = Math.min(w * .45, lab ? 14 : 9), D = Math.min(d * .45, 6), turn = Math.atan2(lot.sunny(1, 0), lot.sunny(0, 1))
   if (w < 5 || d < 5) return
   if (w < 16 && w * d < 200) { kit.put('cooler', m, top, zm); for (const e of [-1, 1]) kit.put('vent', m + e * w * .3, top, z0 + 1.2) } else {
@@ -774,8 +775,8 @@ const plant = (lot: Lot, a: number, b: number, z0: number, z1: number, top: numb
   for (let x = a + 1.2; x < b - 1; x += 1.6) for (let z = from + .3; z < z1 - 1; z += 2.2) if (Math.abs(x - m) > W / 2 + 1 || Math.abs(z - zm) > D / 2 + 1.1) kit.put('solar', x, top + .35, z, turn, undefined, 1, .35)
 }
 
-const CLADDING = hex(0xc9ced1, 0xb7c0c4, 0xd7d6cf, 0x8f9aa1, 0xc6cdc4), ACCENTS = hex(0x1f5f8b, 0xc0452e, 0x2f7d5b, 0xd08a1e, 0x4a4f57), STONES = hex(0xd8d2c4, 0xc9bfa9, 0xbcb9b2, 0xe2ddd2), OLD_BRICK = hex(0x8f6254, 0x7d5246, 0xa07a62)
-const PANES = hex(0x4d6470, 0x4a6b66, 0x5a6a80, 0x6b6f6a), DARK_FRAME = rgb(0x33373b)
+export const CLADDING = hex(0xc9ced1, 0xb7c0c4, 0xd7d6cf, 0x8f9aa1, 0xc6cdc4), ACCENTS = hex(0x1f5f8b, 0xc0452e, 0x2f7d5b, 0xd08a1e, 0x4a4f57), STONES = hex(0xd8d2c4, 0xc9bfa9, 0xbcb9b2, 0xe2ddd2), OLD_BRICK = hex(0x8f6254, 0x7d5246, 0xa07a62)
+export const PANES = hex(0x4d6470, 0x4a6b66, 0x5a6a80, 0x6b6f6a), DARK_FRAME = rgb(0x33373b)
 
 /** Ground floor of a block for work or guests: shop windows or a lobby at the street, plain windows elsewhere. */
 const street0 = (lot: Lot, plan: ReturnType<typeof arrange>, d: number, S: number, shops: boolean, kind: number, tint: Rgb, frame: Rgb, brand: Rgb) => {
@@ -1032,7 +1033,7 @@ const factory: Pattern = {
   },
 }
 
-export const PATTERNS = { house, flats, office, store, hotel, factory } satisfies Record<string, Pattern> as Record<'house' | 'flats' | 'office' | 'store' | 'hotel' | 'factory', Pattern>
+export const PATTERNS = { house, flats, office, store, hotel, factory, school, university, hospital, police, fire, court, prison } satisfies Record<string, Pattern> as Record<'house' | 'flats' | 'office' | 'store' | 'hotel' | 'factory' | CivicId, Pattern>
 export type PatternId = keyof typeof PATTERNS
 export const defaults = (id: PatternId): Record<string, number> => Object.fromEntries(PATTERNS[id].params.map(p => [p.key, p.value]))
 

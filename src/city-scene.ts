@@ -9,6 +9,7 @@ import { footprint } from './footprint.ts'
 import { HALF, LANE } from './streets.ts'
 import { forget } from './building-scene.ts'
 import { CityBuildings, LEVEL, LIFT, patternOf, type Built } from './city-buildings.ts'
+import { civicOf } from './civic.ts'
 import type { FromLand, LandData, ToLand } from './land-worker.ts'
 import type { FromWorker, PublicInfo, SiteInfo, View } from './worker.ts'
 import type { Setup } from './terrain.ts'
@@ -27,6 +28,10 @@ const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x
 interface Part { group: THREE.Group; blocks: { mesh: THREE.InstancedMesh; ids: number[] }[]; plots: number[]; links: number[]; key: string; tint: string }
 /** realistic buildings are drawn together by cells: so many a side of a tile */
 const CELLS = 4
+/** what a public building needs to be drawn: height of a plain block, whether it is a park and stands, and its pattern */
+interface Role { h: number; park: boolean; ready: boolean; civic?: NonNullable<ReturnType<typeof civicOf>>[number] }
+/** m² of a plot */
+const quad = (q: ArrayLike<number>, p: number) => Math.abs([0, 1, 2, 3].reduce((a, k) => { const i = p * 8 + k * 2, j = p * 8 + (k + 1) % 4 * 2; return a + q[i] * q[j + 1] - q[j] * q[i + 1] }, 0)) / 2
 
 /** The running city on its land: realistic buildings, or plain blocks where there is no pattern yet and in map layers. */
 export class CityScene {
@@ -203,12 +208,12 @@ export class CityScene {
     this.buildings.show(!look.layer)
     const { map: m, view: v, city } = look
     this.original = m.woods
-    const role = new Map<number, { h: number; park: boolean; ready: boolean }>()
-    for (const f of city?.facilities ?? []) for (const p of f.plots) role.set(p, { h: f.mark >= 0 ? PRIDE[f.mark] : TALL[f.kind] * (.7 + .3 * Math.min(3, f.size)), park: f.kind === PARK, ready: f.ready })
+    const role = new Map<number, Role>()
+    for (const f of city?.facilities ?? []) { const civic = f.mark < 0 ? civicOf(f.kind, f.size, f.plots.map(p => quad(m.poly, p)), f.plots[0]) : undefined; f.plots.forEach((p, k) => role.set(p, { civic: civic?.[k], h: f.mark >= 0 ? PRIDE[f.mark] : TALL[f.kind] * (.7 + .3 * Math.min(3, f.size)), park: f.kind === PARK, ready: f.ready })) }
     this.shown = v.built; this.takeIn(m); this.level(m)
     for (let t = 0; t < this.parts.length; t++) {
       const part = this.parts[t]
-      const plots = part.plots.map(p => { const r = role.get(p); return (r || v.busy[p] ? `${m.grown?.[p] ?? 0}:` : '') + (r ? `${r.h | 0}${r.park ? 'k' : ''}${r.ready ? '' : 'b'}` : v.busy[p] ? 'b' : v.use[p] < 0 ? '' : `${v.floors[p]}/${v.foot[p].toFixed(1)}/${m.grown?.[p] ?? 0}/${this.pattern(v, p)}`) }), key = plots.join() + '|' + part.links.map(e => this.shown[e] ? this.shown[e] === 2 ? 'w' : 1 + v.lanes[e] : 0).join('')
+      const plots = part.plots.map(p => { const r = role.get(p); return (r || v.busy[p] ? `${m.grown?.[p] ?? 0}:` : '') + (r ? `${r.h | 0}${r.park ? 'k' : ''}${r.ready ? '' : 'b'}${r.civic ? `${r.civic.floors}/${r.civic.civic.part}/${r.civic.civic.of}` : ''}` : v.busy[p] ? 'b' : v.use[p] < 0 ? '' : `${v.floors[p]}/${v.foot[p].toFixed(1)}/${m.grown?.[p] ?? 0}/${this.pattern(v, p)}`) }), key = plots.join() + '|' + part.links.map(e => this.shown[e] ? this.shown[e] === 2 ? 'w' : 1 + v.lanes[e] : 0).join('')
       if (key !== part.key) { this.empty(part); this.raise(part, look, role); part.key = key; part.tint = '' }
       const tint = part.blocks.map(b => b.ids.map(p => look.colour(p)).join()).join('|')
       if (tint !== part.tint) { for (const { mesh, ids } of part.blocks) { ids.forEach((p, i) => mesh.setColorAt(i, this.hue(look.colour(p)))); mesh.instanceColor!.needsUpdate = true } part.tint = tint }
@@ -221,7 +226,7 @@ export class CityScene {
   pattern(v: View, p: number) { const x = patternOf(v.cls[p], v.use[p], v.floors[p]); return x ? x.id + (x.shop ? '+' : '') + (x.trade ?? '') : '' }
   hue(css: string) { let c = this.colours.get(css); if (!c) this.colours.set(css, c = new THREE.Color(css)); return c }
 
-  raise(part: Part, { map: m, view: v }: Look, role: Map<number, { h: number; park: boolean; ready: boolean }>) {
+  raise(part: Part, { map: m, view: v }: Look, role: Map<number, Role>) {
     const s = this.shift, at = (x: number, y: number) => this.land.heightAt(x - s, y - s)
     type Pile = { pos: number[]; col: number[]; idx: number[]; walls: { p: number; m: THREE.Matrix4 }[]; plots: Built[] }
     const pile = (): Pile => ({ pos: [], col: [], idx: [], walls: [], plots: [] }), rest = pile(), cells = Array.from({ length: CELLS * CELLS }, pile), t = this.parts.indexOf(part), wide = m.size / m.tiles / CELLS
@@ -229,8 +234,8 @@ export class CityScene {
       const r = role.get(p), busy = v.busy[p] || r && !r.ready
       if (!r && !busy && v.use[p] < 0) continue
       const c = [0, 1, 2, 3].map(k => [m.poly[p * 8 + k * 2], m.poly[p * 8 + k * 2 + 1]]), lerp = (a: number, b: number) => [0, 1].map(k => (c[0][k] * (1 - a) + c[1][k] * a) * (1 - b) + (c[3][k] * (1 - a) + c[2][k] * a) * b)
-      const kind = r || busy ? undefined : patternOf(v.cls[p], v.use[p], v.floors[p]), cell = (k: number) => ((c[0][k] + c[2][k]) / 2 / wide | 0) % CELLS, to = kind ? cells[cell(1) * CELLS + cell(0)] : rest, { pos, col, idx, walls } = to
-      if (kind) to.plots.push({ ...kind, poly: c.flatMap(([x, y]) => [x - s, y - s]), share: v.foot[p], floors: v.floors[p], seed: p })
+      const civic = busy ? undefined : r?.civic, kind = civic ?? (r || busy ? undefined : patternOf(v.cls[p], v.use[p], v.floors[p])), cell = (k: number) => ((c[0][k] + c[2][k]) / 2 / wide | 0) % CELLS, to = kind ? cells[cell(1) * CELLS + cell(0)] : rest, { pos, col, idx, walls } = to
+      if (kind) to.plots.push({ floors: v.floors[p], share: civic ? .75 : v.foot[p], ...kind, poly: c.flatMap(([x, y]) => [x - s, y - s]), seed: p })
       // the lot, laid onto the ground
       const base = pos.length / 3, long = Math.hypot(c[1][0] - c[0][0], c[1][1] - c[0][1]), deep = Math.hypot(c[3][0] - c[0][0], c[3][1] - c[0][1]), room = long * deep, large = room > 6000, tone = r?.park || r && large && !busy ? [.13, .3, .07] : busy ? [.35, .26, .16] : v.use[p] >= 4 || r ? [.33, .33, .32] : [.2, .29, .11]
       // fine enough to follow the ground
