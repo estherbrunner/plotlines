@@ -20,6 +20,9 @@ None open.
   - Flats, offices and hotels that look onto the roof of their wing have a terrace there, and no balconies collide in the corner.
   - Look at: homes and flats on steep streets, and wings from behind.
 
+- [ ] T98 Buildings flicker between coarse and detailed while the view moves (Esther, 2026-12-28). Blocks near the limit of 200 m switched back and forth, and a block where something was built showed its coarse version for a moment. Details now stay up to 260 m, and the old block stays until the new one is complete.
+  - Look at: panning and zooming close to the ground while time runs.
+
 ## Next
 
 1. T96: room for lorries beside factories (small).

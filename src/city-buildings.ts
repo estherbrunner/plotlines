@@ -18,8 +18,8 @@ export const patternOf = (cls: number, use: number, floors: number): { id: Patte
   return use >= 4 && use < 12 ? floors < 3 || cls > 6 ? { id: 'factory' } : { id: 'office', trade: 'works' } : undefined
 }
 
-/** details are shown within this distance in metres, and the ground is cut within the other */
-const CLOSE = 200, CUT = 5000
+/** details appear within this distance in metres and stay up to the next, so that small moves do not switch them on and off; the ground is cut within the last */
+const CLOSE = 200, LEAVE = 260, CUT = 5000
 /** what lies on the ground is lifted by this share of its distance beyond so many metres, as the ground is coarser there */
 export const LIFT = .0016, LEVEL = 150
 /** metres per point of the outline of the cuts, and how far they reach on either side of an edge */
@@ -27,7 +27,7 @@ const FINE = 2, REACH = 4
 const SETTINGS = Object.fromEntries(Object.keys(PATTERNS).map(id => [id, defaults(id as PatternId)])) as Record<PatternId, Record<string, number>>
 
 /** some plots next to each other, drawn together */
-interface Cell { plain: THREE.Group; key: string; plots: Built[]; block?: Block; /** what the block shows */ made: Built[] }
+interface Cell { plain: THREE.Group; key: string; plots: Built[]; block?: Block; /** what the block shows */ made: Built[]; /** its successor, still without details */ next?: { block: Block; key: string } }
 
 /** Cuts the ground away under plots that bring their own, which is finer, with level yards and ramps. */
 class Cuts {
@@ -98,9 +98,12 @@ export class CityBuildings {
     this.dress(c)
   }
   private make(c: Cell) {
-    this.waiting.delete(c)
     const plots = c.plots, old = c.block
-    c.block = plots.length ? new Block(far => plots.flatMap(({ id, ...site }) => raise(id, { ...site, sun: this.sun, height: (x, z) => this.land.heightAt(x, z), rim: true }, SETTINGS[id], far))) : undefined
+    if (c.next && c.next.key !== c.key) { c.next.block.dispose(); c.next = undefined }
+    const ready = c.next?.block, block = ready ?? (plots.length ? new Block(far => plots.flatMap(({ id, ...site }) => raise(id, { ...site, sun: this.sun, height: (x, z) => this.land.heightAt(x, z), rim: true }, SETTINGS[id], far))) : undefined)
+    // seen close by, the old one stays until the new one has its details too, which are made for the next picture
+    if (block && old?.near.visible) { if (!ready) { c.next = { block, key: c.key }; return } block.show(true) }
+    this.waiting.delete(c); c.next = undefined; c.block = block
     if (c.block) this.group.add(c.block.group)
     if (old) { this.group.remove(old.group); old.dispose() }
     this.cuts.change(c.made, plots); c.made = plots
@@ -125,13 +128,13 @@ export class CityBuildings {
     let built = performance.now() - start > 6
     for (const { block: b } of this.cells.values()) if (b) {
       const d = eye.distanceTo(b.middle), out = Math.max(0, d - b.radius), had = b.near.children.length > 0
-      if (out < CLOSE && (had || !built)) { if (b.show(true)) built = this.land.moved = true } else b.show(false)
+      if (out < (b.near.visible ? LEAVE : CLOSE) && (had || !built)) { if (b.show(true)) built = this.land.moved = true } else b.show(false)
       if (had && out > CLOSE * 2) b.drop()
       b.group.position.y = Math.max(0, d - LEVEL) * LIFT
     }
   }
   clear() {
-    for (const c of this.cells.values()) c.block?.dispose()
+    for (const c of this.cells.values()) { c.block?.dispose(); c.next?.block.dispose() }
     this.group.clear(); this.cells.clear(); this.waiting.clear(); this.cuts.clear()
   }
 }
