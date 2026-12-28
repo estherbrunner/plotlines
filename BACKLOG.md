@@ -23,14 +23,19 @@ None open.
   - On slopes, long offices and hotels step down like flats. Public buildings stay plain until 3b and 3c.
   - Look at: whether you recognise what a building is for; whether the mix in the centre is convincing; whether it stays smooth from above in a large city (32 to 34 pictures a second instead of 38 at 125 years).
 
+- [ ] T94 Steep streets and terraces, the three cases Esther reported. Pictures: `inbox/T94-*.png`.
+  - Homes high above their street stand about a floor lower and up to 3.6 m further back. The garage and entrance are in front, with a terrace on top. The back of the ground floor lies in the hillside; where it lies deep, the garden is reached from upstairs. Homes in a row there are wide enough for a garage each.
+  - Flats in sections: the strip of grass beside the way into the garage is level now, with one or two parking spaces.
+  - Flats, offices and hotels that look onto the roof of their wing have a terrace there, and no balconies collide in the corner.
+  - Look at: homes and flats on steep streets, and wings from behind.
+
 ## Next
 
-1. T94: small houses and garages on steep streets, terraces on wings.
-2. T84, step 3b: realistic schools, hospitals and other public buildings.
-3. T52: autosave.
-4. T11: the rest of the budget day.
-5. T71: larger and cleaner facilities sooner, and more to decide early.
-6. T93: homes above shops.
+1. T84, step 3b: realistic schools, hospitals and other public buildings.
+2. T52: autosave.
+3. T11: the rest of the budget day.
+4. T71: larger and cleaner facilities sooner, and more to decide early.
+5. T93: homes above shops, with T95: no huge gardens behind offices.
 
 T92 (trees) fits in whenever a small graphics task does.
 
@@ -42,10 +47,6 @@ T92 (trees) fits in whenever a small graphics task does.
     - 3a is ready to test, see above.
     - 3b: schools, universities, hospitals, police, fire stations, courts and prisons.
     - 3c: plants for power, water, waste and sewage, bus depots, parks and landmarks.
-- [ ] T94 Steep streets and terraces, three cases Esther reported.
-  - Small houses stand on a cellar two floors high (`inbox/2026-12-28-154254-…`). Lower them by a floor, so that the garage lies right below the ground floor and the back of that floor in the hillside. Set the house back a bit and put a terrace on top of the garage.
-  - Flats: between the way into the garage and a lower part lies a strip of grass between two retaining walls (`inbox/2026-12-28-154722-…`). Level it and use it for one or two parking spaces.
-  - Flats that look onto the roof of the wing get a terrace there instead of balconies (`inbox/2026-12-28-155857-…`), as the top flats of stepped blocks already have.
 - [ ] T92 Trees of one kind. In the woods and on open land they are smooth balls and cones up to 25 m high, in gardens leafy ones of about 6 m (`inbox/2026-12-28-144407-…`). Esther prefers the garden trees, but wants to keep the trees that are typical of each climate zone. Draw the wild ones with leaves in the same way, one shape per typical tree (broad crowns, firs, cypresses, palms), at sizes that go with the houses, and let gardens use some of them. Watch the speed: there are many more of them, so from afar they stay simple, in the same colours and outlines. Some also stand in the street (`inbox/2026-12-28-145255-…`).
 - [ ] T4 `npm run shots`: pictures of fixed scenes (lands, seasons, near and far, map layers) in a headless browser, before and after side by side. The scripts that made the pictures for T84 are a start.
 - [ ] T9 Visual clues in the city: decay, vacancy, wealth, jams, missing services. Start with two or three pictures to choose from. After T84, step 2, because the clues sit on the new walls and roofs.
@@ -102,6 +103,7 @@ The street pattern stays as it is (Esther, 2026-12-28). Widening works: of 348 j
 - [ ] T87 The transport minister looks ahead: widen streets before new homes, offices and industry fill them, not only for public buildings (T85), and propose a missing stretch of a main street where through traffic jams the centre (the former T17). Private buildings one by one hardly ever overload a street; many together do. Count through traffic apart from traffic that starts or ends in a place, and show the player where it comes from and goes to (the former T19).
 - [ ] T43 Buses beyond the way to work: shopping, school and visits. Today only commuters ride. Esther's test of T33: at 173,000 people 8 to 13% ride to work, but a city left to itself took about 150 years to build its first lines. More kinds of trips should make them worthwhile earlier.
 - [ ] T93 Homes above shops. Esther finds none, not even in the centre along busy streets (`inbox/2026-12-28-145255-…`), and there are none: a developer builds either homes or business premises. After 25 years a test city has 725 buildings with homes only, 277 with work only and none with both. Let a developer put business premises on the ground floor of flats where they earn more than homes there, as on a busy street. Then shops, restaurants, childcare and small offices can move in. The drawing already knows flats above a shop. Changes the economy; does part of T83, step 2.
+- [ ] T95 Offices, research and shops need no huge garden (`inbox/2026-12-28-161925-…`, city 1, year 74). When a developer has merged plots through to the other street and the building needs only the front, they split the land and sell the part facing the other street, where someone else can build. Changes the economy; fits with T93, because both change what developers do with a plot.
 - [ ] T83, step 2: fewer homes along main streets, where 50 to 60% of residents live and noise spoils the surroundings. Shops and offices bid more for plots there, the streets stay. Low priority.
 - [ ] T86 Main streets of a city that run side by side for some hundred metres, less than 40 m apart, as in cities 9 and 11 at the usual settings. Overland roads no longer do (T85). Low priority.
 
