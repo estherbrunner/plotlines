@@ -13,6 +13,8 @@ export const HALF = [5, 8]
 /** between the edge of a street and the plots along it */
 export const VERGE = 1.5
 /** how often the city can widen a street, and by how many metres to each side */
+/** metres within which a road to a neighbour joins one that is there already */
+const MERGES = 42
 export const WIDENINGS = 3, LANE = 1.5
 /** usual distance between two junctions */
 const STEP = 104
@@ -326,7 +328,9 @@ export const plan = (seed: number, size: number, ground: Ground): Network => {
       const outer = line.slice(0, i + 1), inner: [number, number][] = []
       let goal = centre
       for (; i < line.length; i++) {
-        const [a, b] = line[i], near = [...around(a, b, cells)].map(s => ({ s, ...nearest(s, a, b) })).filter(q => q.d < 14 && !streets[q.s].span).sort((p, q) => p.d - q.d)[0]
+        const [a, b] = line[i], beside = (a: number, b: number) => [...around(a, b, cells)].map(s => ({ s, ...nearest(s, a, b) })).filter(q => q.d < MERGES && !streets[q.s].span).sort((p, q) => p.d - q.d)[0]
+        // two roads side by side are one: it joins a little further on, at a shallow angle, and not in the water
+        const met = beside(a, b), ahead = met && line[Math.min(line.length - 1, i + 5)], near = met && (met.d >= 14 && !line.slice(i, i + 6).some(p => wet(...p)) && beside(ahead![0], ahead![1]) || (met.d < 14 ? met : undefined))
         if (near && inner.length > 8) {
           const o = streets[near.s], q = [o.a, o.b].find(k => Math.hypot(x[k] - near.x, y[k] - near.y) < 30)
           goal = q ?? split(near.s, near.k, near.x, near.y)

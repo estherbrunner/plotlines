@@ -166,6 +166,8 @@ export const MINUTE = 17
 /** Owning a car costs CAR a month; each minute a commuter drives one way costs FUEL a month, and a minute saved is worth MINUTE. PARK: minutes to get to the car and to park. JOY: what a car is worth in well-being beyond the way to work, and more of it with children. */
 const FUEL = 4, PARK = 5, JOY = .05, KIDS_JOY = .02
 const IMPORT = .55, SHOP_K = 13000, EXPORT_K = 12876, BUILD_K = 20700, MATERIAL = .45
+/** seconds of a rush hour in which a street can take cars without a queue; share of the rent investors write off where none of the additional cars would get through: firms lose staff and customers, homes only comfort */
+const RUSH = 4500, STUCK = [.25, .6]
 const OPEX = 3.2, BUILD_COST = 2300, RISK = .03, HEAD_AREA = 18, EQUIP = 400
 /** monthly cost of running a firm at all, by sector; without it tiny firms would always win */
 /** months of pay lost with every dismissal and every new hire */
@@ -185,6 +187,8 @@ const ELSE_FUMES = .2
 /** share of customers, guests and research lost where the air is worst */
 const SPOIL = .35
 const ELSE_RENT = 18, ELSE_MIN = 22, ELSE_TAX = .19
+/** how much more a tile is worth to the city for every further side on which it owns the land already; months it saves at most for a better tile before it takes one it can pay for */
+const ROUNDS = .25, PATIENT = 48
 /** share of its income a city that pays its bills gains from more land, however much it spends on its services */
 const MARGIN = .08
 /** months without migration, so the first homes and jobs get filled */
@@ -585,7 +589,7 @@ export class Sim {
   /** What an average tile leaves the city each year after paying for its services. A city that spends all it has on better services still gains by growing. */
   tileYield() { return Math.max(this.cityNet - this.services.provision, this.cityCash >= 0 && !this.bank.late ? MARGIN * this.cityIncome : 0) * 12 / this.openTiles }
   /** what the city puts aside for the next tile, so parks and landmarks do not eat up every surplus first; after a purchase they have two years */
-  saving = 0; bought = -99
+  saving = 0; bought = -99; /** since when the city has wanted land, else 0 */ aimed = 0
   /** what is built in a month, in money, averaged over about two years: private buildings, new streets and land */ building = 0; private begun = 0
   /** months until Planning has prepared the next purchase of land: with half its staff, two years after the last */
   get landIn() { return Math.max(0, this.bought + Math.round(60 * (1 - this.services.skill[PLANNING])) - this.month) }
@@ -596,13 +600,16 @@ export class Sim {
     const at = this.frontier(), prices = this.tilePrices(at), years = this.tileYears(at, prices), best = Math.min(...years)
     // a full city needs land more than a larger hospital, but not more than a power plant that fails
     const fund = this.services.pressing.until > this.month || this.services.goal && this.month - this.bought < 36 ? 0 : this.fund, pays = (t: number) => this.cityCash + fund - prices[t] > .4 * this.cityIncome
-    // the tile that pays for itself soonest is often the dearest: rather one almost as good that it can pay for than to save for years while prices rise
+    // Land between what it owns already is dearer, but keeps ways short: rather save for it for a while than grow in long arms where land is cheap. Not for ever, though: prices rise too.
+    const have = this.cityCash + fund - .4 * this.cityIncome, wait = (k: number) => Math.max(0, prices[k] - have) / Math.max(1, P.save * this.cityIncome) / 12
+    const score = (k: number) => years[k] / (1 + ROUNDS * (this.neighbours(k).filter(q => this.open[q]).length - 1)) + wait(k) * 2, late = this.aimed > 0 && this.month - this.aimed > PATIENT
     let t = years.indexOf(best)
-    if (!pays(t)) years.forEach((y, k) => { if (y < best * NEARLY && pays(k) && (!pays(t) || y < years[t])) t = k })
-    // it waits until most of its land is built on, but less so with money lying idle
-    const idle = this.cityCash / Math.max(1, this.cityIncome) - 2, wanted = years[t] < P.expand && this.filled > .75 - clamp(.05 * idle, 0, .1)
+    years.forEach((y, k) => { if (y < P.expand && (late ? pays(k) && (!pays(t) || score(k) < score(t)) : wait(k) < PATIENT / 12 && (wait(t) >= PATIENT / 12 || score(k) < score(t)))) t = k })
+    // it waits until most of its land is built on, but less so with money lying idle, or where the tile soon pays for itself: some land is never built on
+    const idle = this.cityCash / Math.max(1, this.cityIncome) - 2, wanted = years[t] < P.expand && this.filled > .75 - clamp(.05 * idle, 0, .1) - .2 * clamp(1 - years[t] / 25, 0, 1)
     this.saving = wanted && this.month - this.bought > 24 ? prices[t] : 0
-    if (wanted && pays(t) && this.buyTile(t, fund)) this.saving = 0
+    if (!wanted) this.aimed = 0; else if (!this.aimed) this.aimed = this.month
+    if (wanted && pays(t) && this.buyTile(t, fund)) this.saving = this.aimed = 0
   }
 
   offices: number[] = []
@@ -2158,7 +2165,22 @@ export class Sim {
     }
   }
   /** the building that earns most on `A` m² at plot p: use, number and size of units, floors, share of the ground covered */
+  /** cars a day that the streets can take from a plot to the next main street: the narrowest place counts, and at a dead end there is only one way out. A project may be as large as they allow, however busy they are today. */
+  wayFor(p: number) {
+    const { map: m, traffic: t } = this, own = m.plink[p] & ~1
+    if (own < 0) return Infinity
+    const out = (n: number, came: number, hops: number): number => {
+      let best = 0
+      for (let j = m.inStart[n]; j < m.inStart[n + 1]; j++) { const e = m.inLink[j] & ~1; if (e === came || !t.built[e]) continue; const r = RUSH / t.headway[e]; if (r > best) best = Math.max(best, m.major[e] || !hops ? r : Math.min(r, out(m.from[e] === n ? m.to[e] : m.from[e], e, hops - 1))) }
+      return best
+    }
+    const here = RUSH / t.headway[own]
+    return Math.min(here, out(m.from[own], own, 2)) + Math.min(here, out(m.to[own], own, 2))
+  }
+  /** cars that go to work from homes, or to work at firms, on so many m² */
+  carsOf(cls: number, net: number) { return net / (cls < RES ? 60 : cls >= HALL ? FACTORY.area : HEAD_AREA) * (this.last?.carShare ?? .35) }
   design(p: number, A: number, slope: number, occ: number[], yieldNeed: number): Plan {
+    const spare = this.wayFor(p)
     const { policy: P } = this, n = this.map.pnode[p], dig = slope * GROUNDWORK * this.buildPrice, out: Plan = { value: -1e12, cls: 0, units: 0, floors: 0, cover: 0, cost: 0 }, high = this.maxFloors(n), halls = this.o.merge && this.allows(n, 2)
     for (let c = 0; c < CLASSES; c++) {
       const hall = c >= HALL
@@ -2173,7 +2195,8 @@ export class Sim {
           if (units < 1 || units > UNITS) continue
           const net = units * area, k = net / share * BUILD_COST * (hall ? HALL_COST : 1) * (1 + .035 * (f - 1) ** 1.3) * this.buildPrice + A * cov * dig * LEVEL[hall ? 2 : c < RES ? 0 : 1] * clamp(Math.sqrt(A * cov) / LOT, .5, 4)
           const bonus = 1 + (c < RES ? .25 * (.55 - cov) + (units < 3 ? .06 : 0) : 0)
-          const v = 12 * (base * bonus - OPEX) * net / yieldNeed - k
+          const cars = this.carsOf(c, net), stuck = cars > spare ? STUCK[+(c >= RES)] * (1 - spare / cars) : 0
+          const v = 12 * (base * bonus * (1 - stuck) - OPEX) * net / yieldNeed - k
           if (v > out.value) { out.value = v; out.cls = c; out.units = units; out.floors = f; out.cover = cov; out.cost = k }
         }
       }

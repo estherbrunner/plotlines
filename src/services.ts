@@ -131,6 +131,8 @@ const settles = (s: Site) => s.what === 'new' || s.what === 'replace' || s.what 
 const SPACE = .25
 /** metres within which people count as living around a place */
 const AMONG = 400
+/** employees a small street brings to a facility without a jam, besides everybody else on it */
+const BEARS = 350
 /** looks for a site with as many plots as wanted, and with half as many wherever there is none */
 const largest = <T>(plots: number, find: (plots: number) => T | null | undefined) => {
   for (let n = plots; n > 0; n >>= 1) { const x = find(n); if (x) return x }
@@ -779,6 +781,24 @@ export class Services {
     const usual = sum / Math.max(1, count)
     return n => usual ? clamp(1 - around(n) / (.5 * usual), 0, 1) : 0
   }
+  /** The streets that have to be wider before a facility opens, as far as the next main street, or its employees and visitors would block their own way: once for every lane each way. */
+  approach(kind: number, level: number, size: number, node: number): { links: number[]; price: number } {
+    const { map: m, traffic: t, publicPrice } = this.sim, e = spec(kind), staff = e.staff * CLASSES[level].staff * e.capacity * size / 1000, links: number[] = []
+    let price = 0, n = node, came = -1
+    for (let step = 0; step < 6; step++) {
+      const ways = [] as number[]
+      for (let j = m.inStart[n]; j < m.inStart[n + 1]; j++) { const e = m.inLink[j]; if (t.built[e] && (e & ~1) !== came) ways.push(e & ~1) }
+      if (!ways.length || step && ways.some(e => m.major[e])) break
+      // the way out: a main street if there is one, else the street that leads closest to the centre
+      const next = (e: number) => m.from[e] === n ? m.to[e] : m.from[e]
+      const way = ways.reduce((a, e) => m.major[e] !== m.major[a] ? m.major[e] > m.major[a] ? e : a : this.sim.centreDist[next(e)] < this.sim.centreDist[next(a)] ? e : a)
+      const share = step || ways.length < 2 ? 1 : .6
+      for (let lanes = t.lanes[way]; lanes < WIDENINGS && staff * share > BEARS * (m.major[way] ? 1.8 : 1) * 2 ** lanes; lanes++) { links.push(way); price += m.len[way] * (m.crossing[way] < 0 ? STREET_COST : BRIDGE_COST * .4) * (m.major[way] ? 1.4 : 1) * STREET_RISE ** lanes * publicPrice }
+      if (m.major[way]) break
+      n = next(way); came = way
+    }
+    return { links, price }
+  }
   roomy(r: Rng, most: number, town: number[]) {
     const { sim } = this, own = (k: number) => sim.open[k], out: number[] = []
     for (let c = 0; c < most * 5 && out.length < most && town.length; c++) { const n = town[r.int(town.length)]; if (!out.includes(n) && sim.map.open(n, own)) out.push(n) }
@@ -918,12 +938,13 @@ export class Services {
     let best: Site | undefined, top = -1e18
     for (let i = 0; i < 40 + wide.length && town.length; i++) {
       const node = i < 40 ? town[r.int(town.length)] : wide[i - 40]
+      const way = this.approach(kind, level, c.size, node)
       let near = 0
       for (let n = 0; n < m.nodes; n++) if (this.residents[n] && Math.hypot(m.nx[n] - m.nx[node], m.ny[n] - m.ny[node]) < e.radius) near += this.residents[n]
       for (const plots of i < 40 ? this.nodePlots[node].map(p => this.lot(p, count)) : this.sites(e.wide[level], node).map(p => [p])) {
         if (!plots) continue
-        const land = plots.reduce((s, q) => s + sim.worth(q) * 1.1, 0), price = cost + land + this.dig(plots), score = -price - plots.reduce((s, q) => s + sim.bUnits[q], 0) * 40000 + (kind === PRISON ? near * effect * 20000 : -sim.centreDist[node] * 1e7) + (i < 40 ? 0 : cost * ROOMY) - lonely(node) * cost
-        if (score > top) { top = score; best = { what: 'new', name: e.names[level], mark: -1, level, plots, node, size: c.size, land, price, gain: 0, harm: 0, near, effect, monthly: cost * UPKEEP + (e.staff * c.staff * sim.meanWageNow + e.running * c.running * sim.level) * e.capacity * c.size / 1000 } }
+        const land = plots.reduce((s, q) => s + sim.worth(q) * 1.1, 0), price = cost + land + this.dig(plots) + way.price, score = -price - plots.reduce((s, q) => s + sim.bUnits[q], 0) * 40000 + (kind === PRISON ? near * effect * 20000 : -sim.centreDist[node] * 1e7) + (i < 40 ? 0 : cost * ROOMY) - lonely(node) * cost
+        if (score > top) { top = score; best = { what: 'new', name: e.names[level], mark: -1, links: way.links, level, plots, node, size: c.size, land, price, gain: 0, harm: 0, near, effect, monthly: cost * UPKEEP + (e.staff * c.staff * sim.meanWageNow + e.running * c.running * sim.level) * e.capacity * c.size / 1000 } }
       }
     }
     return best
@@ -1116,15 +1137,16 @@ export class Services {
       const c = CLASSES[level], usual = this.room(k, c.size), effect = effectOf(k, level)
       // in money: one resident newly served is worth three times what a usual facility costs per head
       // more floors where many live near, as far as the zone allows
+      const known = new Map<string, { links: number[]; price: number }>(), way = (node: number, high: number) => { const key = `${node} ${high}`; let x = known.get(key); if (!x) known.set(key, x = founding ? { links: [], price: 0 } : this.approach(k, level, c.size * high, node)); return x }
       const tall = (x: typeof spots[0]) => !teaches(k) || founding ? 1 : clamp(Math.ceil(x.want / usual - .3), 1, Math.min(STOREYS, 1 + (sim.maxFloors(x.node) >> 2)))
       const value = (x: typeof spots[0]) => (x.worth * Math.min(1, usual * tall(x) / Math.max(1, x.gain)) + x.stir * effect / e.weight) * e.cost / e.capacity * 3
       let best = null as Site | null, top = -1e18
       const look = (x: typeof spots[0], plots: number[] | null, roomy = 0) => {
         if (!plots) return
-        const high = tall(x), cap = usual * high, land = founding ? 0 : plots.reduce((s, q) => s + sim.worth(q) * 1.1, 0), price = land + e.cost * c.cost * high * (founding ? 1 : sim.publicPrice) + (founding ? 0 : this.dig(plots))
+        const high = tall(x), cap = usual * high, land = founding ? 0 : plots.reduce((s, q) => s + sim.worth(q) * 1.1, 0), price = land + e.cost * c.cost * high * (founding ? 1 : sim.publicPrice) + (founding ? 0 : this.dig(plots)) + way(x.node, high).price
         // those who live or work there have to move
         const moved = plots.reduce((s, q) => s + sim.bUnits[q], 0), score = value(x) - price - moved * 40000 + (roomy - lonely(x.node)) * e.cost * c.cost * tall(x)
-        if (score > top) { top = score; best = { what: 'new', name: e.names[level] + (high > 1 ? `, ${high === 2 ? 'twice' : 'three times'} as high` : ''), want: teaches(k) ? x.want : undefined, mark: -1, level, plots, node: x.node, size: c.size * high, land, price, gain: Math.round(Math.min(x.gain, cap)), harm: Math.max(0, -x.stir * effect / e.weight / Math.max(1, x.gain)), near: x.near, effect, monthly: e.cost * c.cost * high * sim.publicPrice * UPKEEP + (e.staff * c.staff * sim.meanWageNow + e.running * c.running * sim.level) * this.expect * Math.max(x.gain, cap * .4) / 1000 } }
+        if (score > top) { top = score; best = { what: 'new', name: e.names[level] + (high > 1 ? `, ${high === 2 ? 'twice' : 'three times'} as high` : ''), want: teaches(k) ? x.want : undefined, mark: -1, links: way(x.node, high).links, level, plots, node: x.node, size: c.size * high, land, price, gain: Math.round(Math.min(x.gain, cap)), harm: Math.max(0, -x.stir * effect / e.weight / Math.max(1, x.gain)), near: x.near, effect, monthly: e.cost * c.cost * high * sim.publicPrice * UPKEEP + (e.staff * c.staff * sim.meanWageNow + e.running * c.running * sim.level) * this.expect * Math.max(x.gain, cap * .4) / 1000 } }
       }
       const good = spots.filter(x => this.permitted(x.node, k, level)).sort((a, b) => value(b) - value(a))
       // rather a little cramped in the right place than spacious in the wrong one
@@ -1154,6 +1176,8 @@ export class Services {
       f.ask = s.what === 'extend' ? f.ask : month + 36
       return
     }
+    // the streets that lead there are ready before it opens
+    if (!free && (s.what === 'new' || s.what === 'replace')) for (const e of s.links ?? []) if (sim.traffic.lanes[e] < WIDENINGS) { sim.traffic.lanes[e]++; sim.traffic.lanes[e ^ 1]++ }
     for (const p of s.plots) this.bought.delete(p)
     if (free) { for (const p of s.plots) if (sim.bCls[p] >= 0) sim.demolish(p) }
     else for (const p of s.plots) sim.buyPlot(p, s.land / s.plots.length)
@@ -1174,8 +1198,8 @@ export class Services {
     const { sim } = this, taken = () => s.plots.some(q => sim.bBusy[q] || sim.bPub[q] || !sim.ready[q])
     if (s.what === 'new' || s.what === 'replace') {
       if (taken() || s.mark < 0 && !this.permitted(s.node, k, s.level) || s.gone?.some(g => g.closes || !this.list.includes(g))) return
-      const land = s.plots.reduce((a, q) => a + sim.worth(q) * 1.1, 0)
-      return { ...s, land, price: (s.mark < 0 ? spec(k).cost * CLASSES[s.level].cost * s.size / CLASSES[s.level].size * sim.publicPrice : this.landmarkPrice(s.mark)) + land + this.dig(s.plots) }
+      const land = s.plots.reduce((a, q) => a + sim.worth(q) * 1.1, 0), way = s.mark < 0 ? this.approach(k, s.level, s.size, s.node) : { links: [], price: 0 }
+      return { ...s, land, links: way.links, price: way.price + (s.mark < 0 ? spec(k).cost * CLASSES[s.level].cost * s.size / CLASSES[s.level].size * sim.publicPrice : this.landmarkPrice(s.mark)) + land + this.dig(s.plots) }
     }
     if (s.what === 'depot') return taken() ? undefined : this.depotSite(s.bus!, s.plots)
     return s.what === 'line' ? this.lineSite(s.bus!) : s.of ? this.site(s.of, s.what) : s

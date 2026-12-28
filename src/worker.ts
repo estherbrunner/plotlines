@@ -132,7 +132,7 @@ const view = (s: Sim): View => {
   return v
 }
 
-const site = (s: Sim, x: Site, kind: number): SiteInfo => ({ what: x.what, name: x.name, links: x.links ?? [], bus: x.bus, gain: x.gain, opens: x.opens ?? 0, draw: x.mark < 0 ? 0 : LANDMARKS[x.mark].draw * x.size, plots: x.plots, area: x.plots.reduce((a, p) => a + s.map.area[p], 0), price: x.price, monthly: x.monthly, room: kind === PRISON || kind === COURT ? s.services.jailRoom(x.size, kind) : x.mark < 0 && KINDS[kind] ? s.services.room(kind, x.size) : 0, near: x.near, effect: x.effect, fund: 0 })
+const site = (s: Sim, x: Site, kind: number): SiteInfo => ({ what: x.what, name: x.name, links: [...new Set(x.links)], bus: x.bus, gain: x.gain, opens: x.opens ?? 0, draw: x.mark < 0 ? 0 : LANDMARKS[x.mark].draw * x.size, plots: x.plots, area: x.plots.reduce((a, p) => a + s.map.area[p], 0), price: x.price, monthly: x.monthly, room: kind === PRISON || kind === COURT ? s.services.jailRoom(x.size, kind) : x.mark < 0 && KINDS[kind] ? s.services.room(kind, x.size) : 0, near: x.near, effect: x.effect, fund: 0 })
 /** what a proposed site costs by now, and whether it can still be had */
 const now = (s: Sim, kind: number, x: Site) => { const t = s.services.today(kind, x); return t ? { price: t.price } : { gone: true } }
 /** the yearly value of the land that pays land tax */

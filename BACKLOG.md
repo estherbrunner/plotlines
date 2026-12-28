@@ -8,17 +8,13 @@ None open.
 
 ## Ready to test
 
-- [ ] T80, T81, T83 The land and its streets. Cowork's three branches, brought together with offices and courts.
-  - T80 Public buildings take plots of a believable size: up to 8 side by side, or a site of 0.45 to 5.8 hectares laid out inside a block when a minister asks. Three rules under Proposals and land, all on: large sites are only for public buildings; land is claimed as soon as a minister asks; empty claimed land is bought early if the purse allows. A claim lasts ten years, is listed and marked on the map and in 3D, and can be given up. Reserved land costs a quarter of the land around it, a guess like the ten years.
-  - T81 Halls have one floor and reach back into the open land behind their plot.
-  - T83 Only ring roads, arterial roads and main streets are planned. Small streets and plots emerge where land is needed. Tiles are 600 m wide instead of 540.
-  - Fixed while merging: woods on land without plots no longer counted for the surroundings; and a university was proposed only while every basic service was good, so a city that started slowly got neither a university nor a court for decades.
-  - Look at: whether the streets look like those of a real city; whether schools, hospitals, plants and halls look large enough; whether claims hold back too much building; whether a city should cross its river sooner, for it now finds enough land on its own bank at first.
-  - Also fixed: bridges to empty land were never proposed, because their worth was counted in plots, which now appear only with a street; land out of reach counted as free, so a full city bought none; a city left to itself saves for five years at most for a large university and buys the best tile it can pay for; when a larger facility replaces smaller ones, their staff move along (found by Cowork: a city of 82,000 was a year without a hospital).
-  - Measured against `main` (three lands, three runs, 40 years, before the staff fix): in the middle of each range, 11% fewer people on gentle land, 6% more on hilly land, 16% fewer on the coast; well-being lower on gentle and hilly land (.55 and .53 instead of .65 and .68), higher on the coast. `npm run verify` passes. That run of ten cities then failed in one: the city with a forced debt fell from 51,000 to 1,200 people.
-  - Fixed after that run and after four reports from city 1: repairs did nothing for what was far past its life, so a city in debt wasted its loans; no street ever started at the far end of a new bridge, and the land there still counted as a reserve; land never seemed to pay for itself once the budget only broke even; worn parks, schools and courts, and small new buildings, could hardly be paid from the savings; schools, hospitals and courts now stand among homes; no trees in rivers.
-  - Measured after these fixes (three lands, three runs, 40 years): well-being higher on gentle and hilly land (.58 to .66 and .55 to .61), more people on the coast, but more fumes there. All ten cities of up to 100 years pass, the one in debt has 49,000 people. One (gentle 6) loses 24% of its people for a while. After 40 years cities own no more tiles than before.
-  - Look at, in a new city: whether land across a new bridge fills up; whether proposals and worn facilities still wait although there are savings; whether the city buys land soon enough; whether schools and courts stand among homes.
+- [ ] T85 How a city uses its land and money. Follow-up of T80, T81 and T83, which Esther confirmed after several cities: the patterns that emerge are convincing for grown European cities and stay as they are.
+  - Merged already: streets at the far end of a new bridge; savings pay for worn parks, schools and courts and for small buildings; repairs work however long something was neglected; schools, hospitals and courts among homes; no trees in rivers.
+  - The city buys land sooner if it soon pays for itself. It prefers gaps between what it owns and saves for them for up to four years, instead of growing in long arms where land is cheap.
+  - A public building comes with the wider streets it needs, as far as the next main street: part of its price, named in the proposal and marked on the map. Before, a hospital with 1,350 staff in a side street blocked its own way in, and a city of 62,000 lost a quarter of its people.
+  - Private investors build only as large as the streets to the next main street allow. Rarely matters: 95% of large private buildings stand on main streets anyway.
+  - Overland roads that run side by side become one, and fork later.
+  - Look at, in a new city: whether it grows without gaps and arms; whether it buys land soon enough; whether streets around new hospitals and schools flow; whether roads fork where you expect it.
 
 ## Cluster: Traffic (changes the economy, new baseline)
 
@@ -44,7 +40,6 @@ Findings of 2026-12-24: too much industry still after T29; larger cities are pol
 - [ ] T84 Realistic buildings in the city. Step 1 is done: a pattern book (`buildings.html`) with a home, flats above a shop and a factory that adapt to plot, slope, street, sun and floors.
   - Step 2: homes, flats and factories in the city, with details only near the camera. Decided by Esther: Use becomes a layer like the others. While it is active, buildings are coloured by use; without a layer, the normal view shows them with walls, windows and roofs.
   - Step 3: patterns for offices, shops, hotels, research, schools, hospitals, plants and the other public buildings. Until then they stay plain.
-  - Needs T80, T81 and T83, because buildings adapt to their plots.
 
 ## Cluster: Verification
 
@@ -53,8 +48,10 @@ Findings of 2026-12-24: too much industry still after T29; larger cities are pol
 
 ## Cluster: Street network (changes the economy, new baseline)
 
-- [ ] T83, step 2: fewer homes along main streets. Since the street skeleton about 60% of residents live on a main street, before it was 27 to 37%, so noise is why fewer homes have good surroundings. Small blocks are bounded by main streets on all sides. Either the smaller main streets become ordinary ones, or shops and offices bid more for plots along them. First hear from Esther how it plays.
+- [ ] T83, step 2: fewer homes along main streets. Since the street skeleton about 60% of residents live on a main street, before it was 27 to 37%, so noise is why fewer homes have good surroundings. Small blocks are bounded by main streets on all sides. Either the smaller main streets become ordinary ones, or shops and offices bid more for plots along them. The street pattern itself stays (Esther), so shops and offices bidding more is the way to try first.
 - [ ] T80, step 3: streets of their own inside a site, private campuses and shopping centres, schools that grow upwards instead of outwards, new prices for new sizes, factories of 10,000 m².
+- [ ] T86 Main streets of a city that run side by side for some hundred metres, less than 40 m apart, as in cities 9 and 11 at the usual settings. Overland roads no longer do (T85).
+- [ ] T87 The transport minister looks ahead: widen streets before new homes, offices and industry fill them, not only for public buildings (T85). Private buildings one by one hardly ever overload a street; many together do.
 - [ ] T17 Through traffic: the plan now has main streets around the centre (T15), but the city builds them piece by piece like any other street. The transport minister should propose a missing stretch where traffic that only passes through jams the centre. Counts through traffic apart from traffic that starts or ends there. 82% of all traffic ran on the roads to the neighbouring cities, which meet in the centre; to be measured again with the ring.
 - [ ] T55 The transport minister removes streets nobody needs, and the land becomes free again. Report `2026-12-25-110519`: carless dead ends at the outskirts of a city of 444,000 people. Today that would save next to nothing: the street budget is a share of the income, and the need for it counts people and lanes. So upkeep has to depend on the length of the streets first. A street may go only if no plot, bus line or planned street needs it. T15 and T16 leave fewer such streets. Needs T5 for the upkeep.
 
