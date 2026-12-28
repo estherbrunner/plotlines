@@ -8,13 +8,6 @@ None open.
 
 ## Ready to test
 
-- [ ] T85 How a city uses its land and money. Follow-up of T80, T81 and T83, which Esther confirmed after several cities: the patterns that emerge are convincing for grown European cities and stay as they are.
-  - Merged already: streets at the far end of a new bridge; savings pay for worn parks, schools and courts and for small buildings; repairs work however long something was neglected; schools, hospitals and courts among homes; no trees in rivers.
-  - The city buys land sooner if it soon pays for itself. It prefers gaps between what it owns and saves for them for up to four years, instead of growing in long arms where land is cheap.
-  - A public building comes with the wider streets it needs, as far as the next main street: part of its price, named in the proposal and marked on the map. Before, a hospital with 1,350 staff in a side street blocked its own way in, and a city of 62,000 lost a quarter of its people.
-  - Private investors build only as large as the streets to the next main street allow. Rarely matters: 95% of large private buildings stand on main streets anyway.
-  - Overland roads that run side by side become one, and fork later.
-  - Look at, in a new city: whether it grows without gaps and arms; whether it buys land soon enough; whether streets around new hospitals and schools flow; whether roads fork where you expect it.
 - [ ] T88 Hilly city 1 grows again. Esther found the cause: with the new land there was no bridge near the centre, only one in the industrial area.
   - A town by a river starts with a bridge near its centre.
   - A bridge counts by how much shorter it makes the way to free land. Before, the far bank was worth nothing once any other bridge reached it, however long the detour.
