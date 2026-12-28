@@ -8,14 +8,6 @@ None open.
 
 ## Ready to test
 
-- [ ] T88 Hilly city 1 grows again. Esther found the cause: with the new land there was no bridge near the centre, only one in the industrial area.
-  - A town by a river starts with a bridge near its centre.
-  - A bridge counts by how much shorter it makes the way to free land. Before, the far bank was worth nothing once any other bridge reached it, however long the detour.
-  - Without claims: a minister's proposal no longer keeps others from building on its site. The city buys the land for what it saves up for as soon as it can, and only bought land is kept free. A large site is set aside for an open proposal for half a year at most, unless it is urgent.
-  - Proposals left for the next budget are worked out anew before it, with today's figures, prices and sites. Before, they kept the figures of the day they were made.
-  - A bug of T85: for a large public building the city sometimes widened the wrong street, and the way to a new hospital jammed until its city lost a quarter of its people. Now it widens the way drivers take.
-  - Confirmed by Esther: hilly city 1 now grows as expected. It is still slow at first, which is fine.
-  - Still to look at: whether the figures in proposals fit the city; whether a project you save for gets its land in time ("The land is bought" in the list).
 - [ ] T84, step 2: realistic homes, flats and factories in the city. Pictures: `inbox/T84-city.png`, `T84-near.png`, `T84-use.png`.
   - Homes up to two floors are houses with gardens, higher ones are blocks of flats, with a shop below where there is one. Workshops and factories up to two floors get halls and yards. Shops, offices, hotels and public buildings stay plain, in the colour of stone, until step 3.
   - Use is a layer like the others under Analysis. "None", or a click on "Showing Use ×", brings the normal view back.
@@ -50,7 +42,7 @@ None open.
 
 ## Public buildings (changes the economy, new baseline)
 
-- [ ] T91 Enough land for public buildings. In Esther's hilly city 1, year 113, a university stands on tiny plots (`inbox/2026-12-28-131758-…`). Large sites are only preferred: if land in the right place is dear or built up, a building shrinks to four, two or even one ordinary plot, whatever its size. The same city proposed a large primary school on 295 m² and a university hospital on 2,151 m². Set a least area for each size of facility, lower where it may be built higher, and look further out rather than going below it.
+- [ ] T91 Enough land for public buildings. In Esther's hilly city 1, year 113, a university stands on tiny plots (`inbox/2026-12-28-131758-…`). Large sites are only preferred: if land in the right place is dear or built up, a building shrinks to four, two or even one ordinary plot, whatever its size. The same city proposed a large primary school on 295 m² and a university hospital on 2,151 m². Esther saw one being built on a tiny plot, with wide streets and a bus line leading to it. Set a least area for each size of facility, lower where it may be built higher, and look further out rather than going below it.
 
 ## Safe running cities
 
