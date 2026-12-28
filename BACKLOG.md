@@ -23,6 +23,12 @@ None open.
 - [ ] T98 Buildings flicker between coarse and detailed while the view moves (Esther, 2026-12-28). Blocks near the limit of 200 m switched back and forth, and a block where something was built showed its coarse version for a moment. Details now stay up to 260 m, and the old block stays until the new one is complete.
   - Look at: panning and zooming close to the ground while time runs.
 
+- [ ] T99 Long wings step down (Esther, `inbox/2026-12-28-165439-…`). Pictures: `inbox/T99-*.png`.
+  - Wings of flats, offices and hotels longer than 20 m consist of stretches of about 14 m, each a floor or more lower than the one before, with a terrace on its roof. The end keeps two floors, or one behind low buildings.
+  - Where the ground falls to the back, the wing follows it down with whole floors instead of standing on a high foundation.
+  - Terraces on wings have doors down to their floor. Before, the low wall around the roof hid the lower half of them, and glass offices had none.
+  - Look at: deep plots on the outskirts, from behind.
+
 ## Next
 
 1. T96: room for lorries beside factories (small).

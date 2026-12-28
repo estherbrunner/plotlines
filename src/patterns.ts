@@ -285,11 +285,11 @@ export class Lot {
       on: (name: string, s: number, a: number, k: number, hue?: Rgb, upright = false, lift = 0) => { const [x, h, z] = p(a, ye + t + run * k * slope + lift, mid + s * run * (1 - k)); kit.put(name, x, h, z, turn + (s > 0 ? 0 : Math.PI), hue, 1, upright ? 0 : angle) },
     }
   }
-  flatRoof(x0: number, x1: number, z0: number, z1: number, y: number, kind: number, tint: Rgb, wall: number, plaster: Rgb, high = .7) {
-    const t = .28, { kit } = this
+  flatRoof(x0: number, x1: number, z0: number, z1: number, y: number, kind: number, tint: Rgb, wall: number, plaster: Rgb, high = .7, /** no parapet towards the street, where doors lead out of a higher part */ open = false) {
+    const t = .28, e = open ? z1 : z1 - t, { kit } = this
     if (kit.far) { y += high; high = 0; for (const [a, b] of this.sides(x0, x1, z0, z1)) kit.flat([[a[0], y - .7, a[1]], [b[0], y - .7, b[1]], [b[0], y, b[1]], [a[0], y, a[1]]], wall, plaster) }
     kit.flat([[x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0]], kind, tint)
-    if (!kit.far) for (const [a, b, c, d] of [[x0, x1, z1 - t, z1], [x0, x1, z0, z0 + t], [x0, x0 + t, z0 + t, z1 - t], [x1 - t, x1, z0 + t, z1 - t]]) kit.box(a, y, c, b, y + high, d, wall, plaster, PLAIN, STONE)
+    if (!kit.far) for (const [a, b, c, d] of [...open ? [] : [[x0, x1, z1 - t, z1]], [x0, x1, z0, z0 + t], [x0, x0 + t, z0 + t, e], [x1 - t, x1, z0 + t, e]]) kit.box(a, y, c, b, y + high, d, wall, plaster, PLAIN, STONE)
   }
 
   tree(x: number, z: number, h: number) { this.kit.put(`tree:${this.chance() * 3 | 0}`, x, this.ground(x, z), z, this.chance() * 6, this.pick(GREENS), h) }
@@ -614,6 +614,21 @@ const roofTerrace = (lot: Lot, a: number, b: number, z1: number, y: number, fram
   for (const x of [l, r]) for (const z of [1.1, 3.3]) kit.put('rail:2', x, y + .08, z0 + z, Math.PI / 2, frame, 1)
   for (const k of [.27, .73]) { const x = l + (r - l) * k; kit.put('table', x, y + .08, z0 + 1.9, k * 9); kit.put('parasol', x, y + .08, z0 + 1.9, 0, brand) }
 }
+/** A stretch of a wing, z0 the end away from the street: from which storey (below zero on ground that falls) up to which, and where the roof lies. `cover`: the storey that looks onto the roof of the next stretch; those below are hidden by it. */
+interface Stretch { z0: number; z1: number; low: number; top: number; foot: number; roof: number; cover: number; /** its roof has a terrace for the stretch before */ deck: boolean; last: boolean }
+/** A long wing steps down away from the street, a floor or more with each stretch, and follows the ground where it falls. S: height of the ground floor, H: of all others. */
+const stretches = (lot: Lot, { wx, wz, wing }: { wx: [number, number]; wz: number; wing: boolean }, d: number, floors: number, S: number, H: number): Stretch[] => {
+  if (!wing) return []
+  const long = -d - wz, n = long > 20 ? Math.max(2, Math.round(long / 14)) : 1, at = (k: number) => k > 0 ? S + (k - 1) * H : k * H, first = Math.max(1, floors - 1), list: Stretch[] = []
+  for (let k = 0; k < n; k++) {
+    const z1 = -d - long * k / n, z0 = -d - long * (k + 1) / n, highest = Math.max(...[z0, (z0 + z1) / 2, z1].flatMap(z => [wx[0] - .6, wx[1] + .6].map(x => lot.ground(x, z)))), low = Math.min(0, -Math.floor((.3 - highest) / H)), prev = list.at(-1)
+    const top = prev ? Math.min(prev.top, Math.max(prev.top - Math.max(1, prev.low - low), low + (first > 2 ? 2 : 1))) : first, deck = prev ? top < prev.top : floors > 1
+    if (prev && top === prev.top && low === prev.low) { prev.z0 = z0; continue }
+    if (prev) { prev.cover = top; prev.last = false }
+    list.push({ z0, z1, low, top, foot: at(low), roof: at(top), cover: -99, deck, last: true })
+  }
+  return list
+}
 const flats: Pattern = {
   name: 'Apartments with a shop', step: 3,
   params: [
@@ -641,17 +656,17 @@ const flats: Pattern = {
     /** the storey that looks onto the roof of the wing */
     const roofed = wing ? Math.max(1, floors - 1) : -1
     /** the storeys of a body above the shop; blind: walls right on the neighbour's plot */
-    const storeys = (walls: [[number, number], [number, number]][], from: number, to: number, y0: number, blind: boolean[], bright: number, skip = -1) => {
+    const storeys = (walls: [[number, number], [number, number]][], from: number, to: number, y0: number, blind: boolean[], bright: number, skip = -1, /** the storey at the end that looks onto a lower roof */ cover = -99) => {
       const main = walls[0][0][1] === 0
       walls.forEach(([a, b], s) => {
         for (let y = from; y < to; y++) {
-          if (s === skip) continue
+          if (s === skip || s === 2 && y < cover) continue
           if (blind[s]) { lot.wall(a, b, y0 + (y - from) * H, H, set('bay'), finish, tint); continue }
           // nothing sticks out where the hillside is as high as the floor
           const dry = (k: number) => { const t = (k + .5) / Math.max(1, Math.floor((Math.hypot(b[0] - a[0], b[1] - a[1]) - .7) / set('bay') + .25)), [nx, nz] = UP[s]; return Math.max(...[.2, 1.5].map(e => lot.ground(a[0] + (b[0] - a[0]) * t + nx * e, a[1] + (b[1] - a[1]) * t + nz * e))) < y0 + (y - from) * H - .25 }
           // no balconies where the wing begins, but doors onto its roof
           const N = Math.max(1, Math.floor((Math.hypot(b[0] - a[0], b[1] - a[1]) - .7) / set('bay') + .25)), where = (k: number, j: 0 | 1) => a[j] + (b[j] - a[j]) * (k + .5) / N, beside = (k: number, e: number) => main && s === 2 && wing && where(k, 0) > wx[0] - e && where(k, 0) < wx[1] + e
-          const clear = (k: number) => main ? !beside(k, y <= roofed ? 1.6 : 0) : where(k, 1) < -d - 2.3, out = (k: number) => y === roofed && beside(k, -1.2)
+          const clear = (k: number) => main ? !beside(k, y <= roofed ? 1.6 : 0) : where(k, 1) < -d - 2.3, out = (k: number) => y === roofed && beside(k, -1.2) || s === 2 && y === cover && !main
           const open = (k: number) => s === bright && set('balcony') > 0 && ((k + phase) % every === 0 || set('balcony') > 85) && Math.hypot(b[0] - a[0], b[1] - a[1]) > 5 && dry(k) && clear(k), n = lot.wall(a, b, y0 + (y - from) * H, H, set('bay'), finish, tint, k => open(k) || out(k) ? french : window)
           const l = Math.hypot(b[0] - a[0], b[1] - a[1]), wide = Math.min(3, Math.floor((l - .7) / Math.max(1, n) * 5) / 5 - .2)
           for (let k = 0; k < n; k++) if (open(k)) { const t = (.35 + (k + .5) * (l - .7) / n) / l, [nx, nz] = UP[s]; kit.put(wide > 1.7 && unit(lot.site.seed, k, 5, 1) * 100 < set('balcony') + 20 ? `balcony:${wide}:1.4` : 'rail:1.8', a[0] + (b[0] - a[0]) * t + nx * .03, y0 + (y - from) * H + .02, a[1] + (b[1] - a[1]) * t + nz * .03, Math.atan2(nx, nz), frame) }
@@ -663,14 +678,17 @@ const flats: Pattern = {
     lot.sides(x0, x1, -d, 0).forEach(([a, b], s) => { if (s) lot.wall(a, b, 0, S, 3.4, shops ? CONCRETE : finish, shops ? stone : tint, s === 2 ? k => k % 3 === 1 && Math.abs(lot.ground(0, -d - .5)) < .4 ? { w: 1.05, h: 2.15, up: 0, fit: 'door:1.05:2.15', tint: frame } : { w: 1.2, h: 1.4, up: 1.2, fit: 'window:1.2:1.4' } : undefined) })
     storeys(lot.sides(x0, x1, -d, 0), 1, floors, S, [false, near(gaps[1]), false, near(gaps[0])], sunny === 2 && back < 2 ? 0 : sunny)
     let top = S + (floors - 1) * H
-    const garden = c() < .5, roofing = garden ? GRASS : GRAVEL, cover = garden ? rgb(0x7f8f52) : rgb(0xa9a59b)
+    const garden = c() < .5, roofing = garden ? GRASS : GRAVEL, cover = garden ? rgb(0x7f8f52) : rgb(0xa9a59b), cover0 = cover
     if (wing) {
-      const h = Math.max(1, floors - 1), y = S + (h - 1) * H, walls = lot.sides(wx[0], wx[1], wz, -d)
-      lot.base(wx[0], wx[1], wz, -d, BASE)
-      walls.forEach(([a, b], s) => { if (s) lot.wall(a, b, 0, S, 3.4, shops ? CONCRETE : finish, shops ? stone : tint, near(gaps[+right]) && s === (right ? 1 : 3) ? undefined : k => k % 2 ? { w: 1.2, h: 1.4, up: 1.2, fit: 'window:1.2:1.4' } : undefined) })
-      storeys(walls, 1, h, S, [true, right && near(gaps[1]), near(lot.behind((wx[0] + wx[1]) / 2, -wz)), !right && near(gaps[0])], right ? 3 : 1, 0)
-      lot.flatRoof(wx[0], wx[1], wz, -d + .01, y, roofing, cover, finish, tint)
-      if (floors > 1) roofTerrace(lot, wx[0], wx[1], -d, y, frame, brand)
+      for (const { z0, z1, low, top: h, foot, roof, cover, deck, last } of stretches(lot, plan, d, floors, S, H)) {
+        const walls = lot.sides(wx[0], wx[1], z0, z1), blind = [true, right && near(gaps[1]), last && near(lot.behind((wx[0] + wx[1]) / 2, -wz)), !right && near(gaps[0])], bright = right ? 3 : 1
+        lot.base(wx[0], wx[1], z0, z1, BASE, [], foot)
+        storeys(walls, low, Math.min(0, h), foot, blind, bright, 0, cover)
+        if (h > 0) walls.forEach(([a, b], s) => { if (s && (s !== 2 || cover <= 0)) lot.wall(a, b, 0, S, 3.4, shops && !low ? CONCRETE : finish, shops && !low ? stone : tint, near(gaps[+right]) && s === (right ? 1 : 3) ? undefined : k => s === 2 && cover === 0 ? french : k % 2 ? { w: 1.2, h: 1.4, up: 1.2, fit: 'window:1.2:1.4' } : undefined) })
+        storeys(walls, 1, h, S, blind, bright, 0, cover)
+        lot.flatRoof(wx[0], wx[1], z0, z1 + .01, roof, roofing, cover0, finish, tint, .7, deck)
+        if (deck) roofTerrace(lot, wx[0], wx[1], z1, roof, frame, brand)
+      }
     }
     if (set0) {
       // the top floor steps back behind a terrace on the street and on the sunny side
@@ -716,7 +734,7 @@ interface Skin { style: 'bands' | 'grid' | 'glass' | 'loft' | 'rooms'; kind: num
 /** width of openings along a wall of this length, one every `pitch` metres with `gap` between them, in steps of 20 cm */
 const span = (l: number, pitch: number, gap: number, most: number) => +clamp(Math.floor(((l - .7) / Math.max(1, Math.floor((l - .7) / pitch + .25)) - gap) * 5) / 5, .8, most).toFixed(1)
 /** storeys `from` to `to` of a body, the first at height y */
-const facade = (lot: Lot, [x0, x1, z0, z1]: [number, number, number, number], from: number, to: number, y: number, H: number, blind: boolean[], skin: Skin, skip = -1, /** a wing behind: from where to where, and the storey that looks onto its roof */ wing?: [number, number, number]) => {
+const facade = (lot: Lot, [x0, x1, z0, z1]: [number, number, number, number], from: number, to: number, y: number, H: number, blind: boolean[], skin: Skin, skip = -1, /** a wing behind: from where to where, and the storey that looks onto its roof */ wing?: [number, number, number], /** the storey at the end that looks onto a lower roof */ cover = -99) => {
   const { kit } = lot, { style, kind, tint, frame } = skin, top = y + (to - from) * H
   if (to <= from) return
   lot.sides(x0, x1, z0, z1).forEach(([a, b], s) => {
@@ -726,11 +744,12 @@ const facade = (lot: Lot, [x0, x1, z0, z1]: [number, number, number, number], fr
     const pane: Opening = { w, h, up, fit: style === 'loft' || style === 'rooms' ? `sash:${w}:${h}` : `ribbon:${w}:${h}`, tint: frame }, door: Opening = { w, h: 2.3, up: .03, fit: `french:${w}:2.3`, tint: frame }, out = style === 'rooms' && s === skin.sunny && w >= 1.2
     for (let k = from; k < to; k++) {
       const Y = y + (k - from) * H
+      if (s === 2 && k < cover) continue
       if (blind[s]) { lot.wall(a, b, Y, H, 3, style === 'glass' ? CONCRETE : kind, style === 'glass' ? darker(tint, .8) : tint); continue }
-      if (style === 'glass') { lot.wall(a, b, Y, H, 3, GLASS, skin.pane ?? PANES[0]); continue }
       const free = (t: number) => Math.max(...[.2, 1.4].map(e => lot.ground(a[0] + (b[0] - a[0]) * t + nx * e, a[1] + (b[1] - a[1]) * t + nz * e))) < Y - .25
       const N = Math.max(1, Math.floor((l - .7) / pitch + .25)), beside = (i: number, e: number) => { const x = a[0] + (b[0] - a[0]) * (i + .5) / N; return !!wing && s === 2 && x > wing[0] - e && x < wing[1] + e }
-      const open = (i: number) => out && free((.35 + (i + .5) * (l - .7) / N) / l) && !(wing && beside(i, k <= wing[2] ? 1.6 : 0)) && !(skip === 0 && a[1] + (b[1] - a[1]) * (i + .5) / N > z1 - 2.3), n = lot.wall(a, b, Y, H, pitch, kind, tint, i => open(i) || wing && k === wing[2] && beside(i, -1.2) ? door : pane)
+      if (style === 'glass') { lot.wall(a, b, Y, H, 3, GLASS, skin.pane ?? PANES[0], s === 2 && (k === cover || wing && k === wing[2]) ? i => k === cover || beside(i, -1.2) ? { w: 1.8, h: 2.3, up: .13, fit: 'french:1.8:2.3', tint: frame } : undefined : undefined); continue }
+      const open = (i: number) => out && free((.35 + (i + .5) * (l - .7) / N) / l) && !(wing && beside(i, k <= wing[2] ? 1.6 : 0)) && !(skip === 0 && a[1] + (b[1] - a[1]) * (i + .5) / N > z1 - 2.3), n = lot.wall(a, b, Y, H, pitch, kind, tint, i => open(i) || wing && k === wing[2] && beside(i, -1.2) || s === 2 && k === cover ? door : pane)
       for (let i = 0; i < n; i++) if (open(i)) { const t = (.35 + (i + .5) * (l - .7) / n) / l; kit.put(`balcony:${+(w + .8).toFixed(1)}:1.2`, a[0] + (b[0] - a[0]) * t + nx * .03, Y + .02, a[1] + (b[1] - a[1]) * t + nz * .03, Math.atan2(nx, nz), frame) }
     }
     // pillars between the windows, up to the roof
@@ -760,16 +779,31 @@ const PANES = hex(0x4d6470, 0x4a6b66, 0x5a6a80, 0x6b6f6a), DARK_FRAME = rgb(0x33
 
 /** Ground floor of a block for work or guests: shop windows or a lobby at the street, plain windows elsewhere. */
 const street0 = (lot: Lot, plan: ReturnType<typeof arrange>, d: number, S: number, shops: boolean, kind: number, tint: Rgb, frame: Rgb, brand: Rgb) => {
-  const { kit } = lot, W = lot.wide, x0 = -W / 2, x1 = W / 2, { front, door, under, below, gate, shopDoor, glass, tall, n, bays, gaps, back, wing, wx, wz, right } = plan, H = +(tall - .1).toFixed(1)
+  const { kit } = lot, W = lot.wide, x0 = -W / 2, x1 = W / 2, { front, door, under, below, gate, shopDoor, glass, tall, n, bays, gaps } = plan, H = +(tall - .1).toFixed(1)
   lot.wall(...front, 0, S, SHOP_BAY, kind, tint, k => k === under && !below ? gate : k === door || shopDoor(k) ? { w: 2, h: H, up: .02, fit: `shopdoor:2:${H}` } : glass < 1 ? undefined : { w: glass, h: +(H - .4).toFixed(1), up: .4, fit: `${shops ? 'shop' : 'ribbon'}:${glass}:${+(H - .4).toFixed(1)}`, tint: frame })
   kit.put('canopy:1.9', plan.at(door), H + .15, 0)
   if (shops) for (let k = 0; k < n; k++) if (k !== door && (k !== under || below)) kit.put(`sign:${Math.max(2, Math.floor(bays) - 1)}`, plan.at(k), S - .62, .02, 0, k % 2 ? brand : darker(brand, .7))
   kit.box(x0 - .04, S - .05, -.1, x1 + .04, S + .12, .14, PLAIN, STONE)
   const side = (a: [number, number], b: [number, number], blind: boolean) => { const w = span(Math.hypot(b[0] - a[0], b[1] - a[1]), 3.4, .6, 2.4); lot.wall(a, b, 0, S, 3.4, kind, tint, blind ? undefined : () => ({ w, h: 1.6, up: 1.1, fit: `ribbon:${w}:1.6` })) }
   lot.sides(x0, x1, -d, 0).forEach(([a, b], s) => { if (s) side(a, b, [false, gaps[1] < 1.6, false, gaps[0] < 1.6][s]) })
-  if (!wing) return
-  lot.base(wx[0], wx[1], wz, -d, BASE)
-  lot.sides(wx[0], wx[1], wz, -d).forEach(([a, b], s) => { if (s) side(a, b, s === 2 ? lot.behind((wx[0] + wx[1]) / 2, -wz) < 1.6 : s === (right ? 1 : 3) && gaps[+right] < 1.6) })
+}
+/** The wing of a block for work or guests. `lower`: walls of its ground floor; `each` puts more on the roof of a stretch, from z0 to z1. */
+const annex = (lot: Lot, plan: ReturnType<typeof arrange>, d: number, floors: number, S: number, H: number, lower: [number, Rgb], skin: Skin, roof: [number, Rgb], brand: Rgb, each?: (z0: number, z1: number, y: number) => void) => {
+  const { wx, wz, right, gaps } = plan
+  for (const { z0, z1, low, top, foot, roof: y, cover, deck, last } of stretches(lot, plan, d, floors, S, H)) {
+    const box: [number, number, number, number] = [wx[0], wx[1], z0, z1], blind = [true, right && gaps[1] < 1.6, last && lot.behind((wx[0] + wx[1]) / 2, -wz) < 1.6, !right && gaps[0] < 1.6]
+    lot.base(...box, BASE, [], foot)
+    facade(lot, box, low, Math.min(0, top), foot, H, blind, skin, 0, undefined, cover)
+    if (top > 0) lot.sides(...box).forEach(([a, b], s) => {
+      if (!s || s === 2 && cover > 0) return
+      const w = span(Math.hypot(b[0] - a[0], b[1] - a[1]), 3.4, .6, 2.4)
+      lot.wall(a, b, 0, S, 3.4, ...(low && skin.style !== 'glass' ? [skin.kind, skin.tint] as const : lower), blind[s] ? undefined : () => s === 2 && cover === 0 ? { w, h: 2.3, up: .03, fit: `french:${w}:2.3`, tint: skin.frame } : { w, h: 1.6, up: 1.1, fit: `ribbon:${w}:1.6` })
+    })
+    facade(lot, box, 1, top, S, H, blind, skin, 0, undefined, cover)
+    lot.flatRoof(wx[0], wx[1], z0, z1 + .01, y, ...roof, skin.kind, skin.tint, .7, deck)
+    if (deck) roofTerrace(lot, wx[0], wx[1], z1, y, skin.frame, brand)
+    each?.(z0 + .4, z1 - (deck ? 5 : .4), y)
+  }
 }
 
 const office: Pattern = {
@@ -785,17 +819,12 @@ const office: Pattern = {
     const tints = [c(), c()], from = <T>(list: T[], k: number) => list[Math.min(list.length - 1, tints[k] * list.length | 0)], kind = style === 'loft' ? BRICK : style === 'grid' ? CONCRETE : style === 'bands' && tints[1] < .5 ? METAL : PLASTER
     const tint = style === 'glass' ? from(hex(0x8d979d, 0x5b646b, 0xc3c9cc), 0) : style === 'loft' ? from(OLD_BRICK, 0) : style === 'grid' ? from(STONES, 0) : from(kind === METAL ? CLADDING : STONES, 0), brand = lot.pick(shops ? SHOPS : ACCENTS), frame = DARK_FRAME, skin: Skin = { style, kind, tint, frame, pane: from(PANES, 1) }
     const plan = arrange(lot, d, S, shops, c() < .5, raised, frame), { gaps, back, wing, wx, wz, right } = plan, near = (g: number) => g < 1.6
-    street0(lot, plan, d, S, shops, style === 'loft' ? BRICK : CONCRETE, style === 'loft' ? tint : style === 'glass' ? rgb(0x9a9d9e) : darker(tint, .85), frame, brand)
+    const low = style === 'loft' ? tint : style === 'glass' ? rgb(0x9a9d9e) : darker(tint, .85)
+    street0(lot, plan, d, S, shops, style === 'loft' ? BRICK : CONCRETE, low, frame, brand)
     const set0 = style !== 'loft' && f >= set('attic') && c() < .65, floors = f - +set0, garden = c() < .4, roofing = garden ? GRASS : GRAVEL, cover = garden ? rgb(0x7f8f52) : rgb(0xa9a59b), panels = c() * 100 < set('panels'), edge = style === 'loft' ? STONE : tint
     let top = S + (floors - 1) * H
     facade(lot, [x0, x1, -d, 0], 1, floors, S, H, [false, near(gaps[1]), false, near(gaps[0])], skin, -1, wing ? [wx[0], wx[1], Math.max(1, floors - 1)] : undefined)
-    if (wing) {
-      const h = Math.max(1, floors - 1), y = S + (h - 1) * H
-      facade(lot, [wx[0], wx[1], wz, -d], 1, h, S, H, [true, right && near(gaps[1]), near(lot.behind((wx[0] + wx[1]) / 2, -wz)), !right && near(gaps[0])], skin, 0)
-      lot.flatRoof(wx[0], wx[1], wz, -d + .01, y, roofing, cover, kind, tint)
-      const deck = floors > 1; if (deck) roofTerrace(lot, wx[0], wx[1], -d, y, frame, brand)
-      plant(lot, wx[0] + .4, wx[1] - .4, wz + .4, -d - (deck ? 5 : .4), y, false, lab)
-    }
+    annex(lot, plan, d, floors, S, H, [style === 'loft' ? BRICK : CONCRETE, low], skin, [roofing, cover], brand, (z0, z1, y) => plant(lot, wx[0] + .4, wx[1] - .4, z0, z1, y, false, lab))
     lot.flatRoof(x0, x1, -d, 0, top, set0 ? PAVING : roofing, set0 ? SLABS : cover, style === 'glass' ? METAL : kind, tint, set0 ? 1 : .8)
     if (set0) {
       const a = x0 + (near(gaps[0]) ? -.02 : 1.6), b = x1 - (near(gaps[1]) ? -.02 : 1.6), z0 = -d + 1.6, z1 = -2
@@ -823,12 +852,7 @@ const hotel: Pattern = {
     street0(lot, plan, d, S, false, CONCRETE, darker(tint, .75), frame, brand)
     for (let k = 0; k < n; k++) if (k !== door && (k !== under || below) && glass >= 1) kit.put(`awning:${glass}`, plan.at(k), S - 1.05, .05, 0, brand)
     facade(lot, [x0, x1, -d, 0], 1, f, S, H, [false, near(gaps[1]), false, near(gaps[0])], skin, -1, wing ? [wx[0], wx[1], Math.max(1, f - 1)] : undefined)
-    if (wing) {
-      const h = Math.max(1, f - 1)
-      facade(lot, [wx[0], wx[1], wz, -d], 1, h, S, H, [true, right && near(gaps[1]), near(lot.behind((wx[0] + wx[1]) / 2, -wz)), !right && near(gaps[0])], { ...skin, sunny: right ? 3 : 1 }, 0)
-      lot.flatRoof(wx[0], wx[1], wz, -d + .01, S + (h - 1) * H, GRASS, rgb(0x7f8f52), PLASTER, tint)
-      roofTerrace(lot, wx[0], wx[1], -d, S + (h - 1) * H, frame, brand)
-    }
+    annex(lot, plan, d, f, S, H, [CONCRETE, darker(tint, .75)], { ...skin, sunny: right ? 3 : 1 }, [GRASS, rgb(0x7f8f52)], brand)
     // a name one can read from down the street, and flags at the door
     if (f > 2) kit.put(`tower:${Math.min(9, (f - 1) * 3)}`, dx < 0 ? x0 + .3 : x1 - .3, S + .5, 0, 0, brand); else kit.put(`sign:${clamp(Math.round(W * .3), 3, 6)}`, 0, S - .62, .02, 0, brand)
     for (const e of [-1.5, 1.5]) if (lot.free(dx + e - .1, .9, dx + e + .1, 1.1, 0)) kit.put('flag', dx + e, lot.ground(dx + e, 1), 1, 0, e < 0 ? brand : rgb(0xf0ece0))
