@@ -218,7 +218,7 @@ export class CityScene {
   }
 
   /** short name of the pattern for a building, empty where a plain block has to do */
-  pattern(v: View, p: number) { const x = patternOf(v.cls[p], v.use[p], v.floors[p]); return x ? x.id + (x.shop ? '+' : '') : '' }
+  pattern(v: View, p: number) { const x = patternOf(v.cls[p], v.use[p], v.floors[p]); return x ? x.id + (x.shop ? '+' : '') + (x.trade ?? '') : '' }
   hue(css: string) { let c = this.colours.get(css); if (!c) this.colours.set(css, c = new THREE.Color(css)); return c }
 
   raise(part: Part, { map: m, view: v }: Look, role: Map<number, { h: number; park: boolean; ready: boolean }>) {

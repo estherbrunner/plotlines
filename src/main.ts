@@ -302,7 +302,7 @@ const painter = (dark: boolean, ground: string, empty: string, civic: string, st
     else if (layer === 'crime') c = bad[step((view.crime[map!.pnode[p]] - .5) / 4.5)]
     else if (layer === 'taste') { const x = view.taste[+$<HTMLSelectElement>('taste').value * plots + p]; if (x >= 0) c = strong[step((x - .2) / .6)] }
     else if (u >= 0) {
-      if (layer === 'use' || !layer) c = (u === 10 ? shops : u === 11 ? strong : u === 12 ? desks : u < 4 ? homes : firms)[step((view.floors[p] - 1) / 7)]
+      if (layer === 'use' || !layer) c = (u === 10 || u === 13 ? shops : u === 11 ? strong : u === 12 ? desks : u < 4 ? homes : firms)[step((view.floors[p] - 1) / 7)]
       else c = strong[step(layer === 'rent' ? (view.rent[p] - 5) / 30 : view.empty[p])]
     }
     return c

@@ -113,7 +113,7 @@ const view = (s: Sim): View => {
     for (let k = 0; k < KINDS.length; k++) v.cover[k * n + p] = s.services.cover[k * N + s.map.pnode[p]]
     v.around[p] = s.services.around(p)
     v.land[p] = s.bLand[p] / Math.max(1, s.map.area[p])
-    let r = 0, a = 0, e = 0, homes = 0, firms = 0, desks = 0
+    let r = 0, a = 0, e = 0, homes = 0, firms = 0, desks = 0, stays = 0
     const like = new Float64Array(TASTES.length)
     for (let u = s.bFirst[p]; u >= 0; u = s.uNext[u]) {
       r += s.uRent[u]; a += CLASS_AREA[s.uCls[u]]
@@ -121,10 +121,11 @@ const view = (s: Sim): View => {
       if (s.uHh[u] >= 0) { homes++; for (let t = 0; t < like.length; t++) like[t] += s.likes(s.uHh[u], t) }
       if (s.uFirm[u] >= 0 && [1, 4, 7].includes(s.fSector[s.uFirm[u]])) v.use[p] = 10
       else if (s.uFirm[u] >= 0 && s.fSector[s.uFirm[u]] === 6 && v.use[p] !== 10) v.use[p] = 11
-      if (s.uFirm[u] >= 0) { firms++; if (s.fSector[s.uFirm[u]] === 8) desks++ }
+      if (s.uFirm[u] >= 0) { firms++; if (s.fSector[s.uFirm[u]] === 8) desks++; if (s.fSector[s.uFirm[u]] === 7) stays++ }
     }
     // a shop on the ground floor does not make an office building a shop
     if (desks && desks * 2 >= firms) v.use[p] = 12
+    if (stays && stays * 3 >= firms) v.use[p] = 13
     if (homes) for (let t = 0; t < like.length; t++) v.taste[t * n + p] = like[t] / homes
     if (a) { v.rent[p] = r / a; v.empty[p] = e / s.bUnits[p] }
   }

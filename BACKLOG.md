@@ -16,9 +16,15 @@ None open.
   - All ten cities pass 100 years. They have fewer, larger schools, and spread within the usual range.
   - Look at, in a new city: whether hospitals, universities and schools look large enough; whether they still stand near those who need them.
 
+- [ ] T84, step 3a: realistic offices, research, shops and hotels. Pictures: `inbox/T84-3a-*.png`.
+  - Offices have bands of windows, a stone grid, walls of glass or brick, with shops at the street where there are any. Laboratories have large vents on the roof. Workshops on three floors and more stand in brick buildings with large windows.
+  - Shops on one or two floors are corner shops or supermarkets, some with parking for customers. Hotels have balconies, flags and tables on the roof, small ones a pitched roof.
+  - On slopes, long offices and hotels step down like flats. Public buildings stay plain until 3b and 3c.
+  - Look at: whether you recognise what a building is for; whether the mix in the centre is convincing; whether it stays smooth from above in a large city (32 to 34 pictures a second instead of 38 at 125 years).
+
 ## Next
 
-1. T84, step 3: realistic offices, shops, hotels and public buildings.
+1. T84, step 3b: realistic schools, hospitals and other public buildings.
 2. T52: autosave.
 3. T11: the rest of the budget day.
 4. T71: larger and cleaner facilities sooner, and more to decide early.
@@ -31,7 +37,7 @@ T92 (trees) fits in whenever a small graphics task does.
 - [ ] T84 Realistic buildings in the city. Step 1 is done: a pattern book (`buildings.html`) with a home, flats above a shop and a factory that adapt to plot, slope, street, sun and floors.
   - Step 2 is done but for the last case, see above.
   - Step 3: patterns for the rest, in parts that can be tested one by one. Until then they stay plain.
-    - 3a: offices, research, shops and hotels.
+    - 3a is ready to test, see above.
     - 3b: schools, universities, hospitals, police, fire stations, courts and prisons.
     - 3c: plants for power, water, waste and sewage, bus depots, parks and landmarks.
 - [ ] T92 Trees of one kind. In the woods and on open land they are smooth balls and cones up to 25 m high, in gardens leafy ones of about 6 m (`inbox/2026-12-28-144407-…`). Esther prefers the garden trees, but wants to keep the trees that are typical of each climate zone. Draw the wild ones with leaves in the same way, one shape per typical tree (broad crowns, firs, cypresses, palms), at sizes that go with the houses, and let gardens use some of them. Watch the speed: there are many more of them, so from afar they stay simple, in the same colours and outlines. Some also stand in the street (`inbox/2026-12-28-145255-…`).

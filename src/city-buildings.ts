@@ -4,15 +4,18 @@ import { cameraPosition, float, positionWorld, step, texture, uniform, vec2 } fr
 import { Block } from './building-scene.ts'
 import { CHUNK } from './land-view.ts'
 import type { LandScene } from './land-scene.ts'
-import { defaults, raise, type PatternId, type Site } from './patterns.ts'
+import { PATTERNS, defaults, raise, type PatternId, type Site } from './patterns.ts'
 import { WORLD } from './terrain.ts'
 
 /** a plot with a realistic building; `poly` in metres from the middle of the land */
 export interface Built extends Omit<Site, 'height' | 'sun'> { id: PatternId }
 /** which pattern fits a building, if any: `cls` its class in the simulation, `use` what it is used for */
-export const patternOf = (cls: number, use: number, floors: number): { id: PatternId; shop?: boolean } | undefined => {
+export const patternOf = (cls: number, use: number, floors: number): { id: PatternId; shop?: boolean; trade?: 'lab' | 'works' } | undefined => {
   if (cls >= 0 && cls < 4) return use === 10 ? { id: 'flats', shop: true } : use > 9 ? undefined : { id: floors < 3 ? 'house' : 'flats', shop: false }
-  return use >= 4 && use < 9 && floors < 3 ? { id: 'factory' } : undefined
+  if (use === 13) return { id: 'hotel' }
+  if (use === 10) return floors < 3 || cls > 6 ? { id: 'store' } : { id: 'office', shop: true }
+  if (use === 12 || use === 11 && cls < 7) return { id: 'office', trade: use === 11 ? 'lab' : undefined }
+  return use >= 4 && use < 12 ? floors < 3 || cls > 6 ? { id: 'factory' } : { id: 'office', trade: 'works' } : undefined
 }
 
 /** details are shown within this distance in metres, and the ground is cut within the other */
@@ -21,7 +24,7 @@ const CLOSE = 200, CUT = 5000
 export const LIFT = .0016, LEVEL = 150
 /** metres per point of the outline of the cuts, and how far they reach on either side of an edge */
 const FINE = 2, REACH = 4
-const SETTINGS = { house: defaults('house'), flats: defaults('flats'), factory: defaults('factory') }
+const SETTINGS = Object.fromEntries(Object.keys(PATTERNS).map(id => [id, defaults(id as PatternId)])) as Record<PatternId, Record<string, number>>
 
 /** some plots next to each other, drawn together */
 interface Cell { plain: THREE.Group; key: string; plots: Built[]; block?: Block; /** what the block shows */ made: Built[] }
@@ -90,7 +93,7 @@ export class CityBuildings {
     if (!c) this.cells.set(at, c = { plain, key: '', plots: [], made: [] })
     c.plain = plain; c.plots = plots
     // the ground may have been levelled for a street
-    const key = plots.map(b => [b.id, b.shop, b.seed, b.floors, b.share.toFixed(2), ...[0, 1, 2, 3].flatMap(k => [b.poly[k * 2].toFixed(1), b.poly[k * 2 + 1].toFixed(1), this.land.heightAt(b.poly[k * 2], b.poly[k * 2 + 1]).toFixed(1)])].join()).join('|')
+    const key = plots.map(b => [b.id, b.shop, b.trade, b.seed, b.floors, b.share.toFixed(2), ...[0, 1, 2, 3].flatMap(k => [b.poly[k * 2].toFixed(1), b.poly[k * 2 + 1].toFixed(1), this.land.heightAt(b.poly[k * 2], b.poly[k * 2 + 1]).toFixed(1)])].join()).join('|')
     if (key !== c.key) { c.key = key; this.waiting.add(c); if (!plots.length) this.make(c) }
     this.dress(c)
   }

@@ -24,7 +24,7 @@ const CLOSE = 220
 const settings = Object.fromEntries(Object.keys(PATTERNS).map(id => [id, defaults(id as PatternId)])) as Record<PatternId, Record<string, number>>
 let blocks: Block[] = [], rows = new Map<PatternId, Block[]>(), book = true
 
-interface Case { label: string; wide: number; deep: number; share: number; floors: number; /** rise per metre towards the back and to the right */ back?: number; right?: number; /** how far the back is shifted sideways */ skew?: number }
+interface Case { label: string; wide: number; deep: number; share: number; floors: number; /** rise per metre towards the back and to the right */ back?: number; right?: number; /** how far the back is shifted sideways */ skew?: number; shop?: boolean; trade?: 'lab' | 'works' }
 const CASES: Record<PatternId, Case[]> = {
   house: [
     { label: 'Ordinary plot', wide: 23, deep: 32, share: .17, floors: 2 }, { label: 'Narrow', wide: 10, deep: 32, share: .27, floors: 2 }, { label: 'Wide: a terrace', wide: 36, deep: 30, share: .32, floors: 2 },
@@ -35,6 +35,17 @@ const CASES: Record<PatternId, Case[]> = {
     { label: 'Ordinary plot', wide: 27, deep: 38, share: .3, floors: 4 }, { label: 'Narrow, between neighbours', wide: 12, deep: 28, share: .4, floors: 5 }, { label: 'Deep: with a wing', wide: 30, deep: 42, share: .6, floors: 6 },
     { label: 'Ten floors', wide: 32, deep: 36, share: .32, floors: 10 }, { label: 'Slopes sideways', wide: 27, deep: 34, share: .33, floors: 4, right: .1 }, { label: 'Falls to the back', wide: 25, deep: 34, share: .33, floors: 5, back: -.2 }, { label: 'Slanting', wide: 27, deep: 34, share: .33, floors: 3, skew: 9 },
     { label: 'Hillside: garage below', wide: 40, deep: 46, share: .35, floors: 3, back: .2 }, { label: 'Level: a yard and a wing', wide: 44, deep: 50, share: .42, floors: 3 }, { label: 'Long, along a slope: sections', wide: 58, deep: 46, share: .36, floors: 6, right: .12 }, { label: 'Along a steep slope', wide: 62, deep: 44, share: .32, floors: 4, right: -.17, back: .05 }, { label: 'Above the street', wide: 34, deep: 42, share: .33, floors: 3, back: .1, right: .06 },
+  ],
+  office: [
+    { label: 'Offices above shops', wide: 28, deep: 38, share: .45, floors: 6, shop: true }, { label: 'Between neighbours', wide: 15, deep: 28, share: .55, floors: 5, shop: true }, { label: 'Head office', wide: 40, deep: 46, share: .5, floors: 8 },
+    { label: 'Research', wide: 36, deep: 44, share: .45, floors: 4, trade: 'lab' }, { label: 'Workshops on many floors', wide: 32, deep: 40, share: .45, floors: 4, trade: 'works' }, { label: 'Along a slope', wide: 56, deep: 44, share: .4, floors: 6, right: .13, shop: true }, { label: 'Falls to the back', wide: 28, deep: 38, share: .45, floors: 5, back: -.17 },
+    { label: 'Tower', wide: 34, deep: 38, share: .45, floors: 14 },
+  ],
+  store: [
+    { label: 'Corner shop', wide: 16, deep: 26, share: .4, floors: 1 }, { label: 'Shop on two floors', wide: 22, deep: 28, share: .45, floors: 2 }, { label: 'Supermarket', wide: 58, deep: 60, share: .42, floors: 1 }, { label: 'Supermarket with parking', wide: 74, deep: 42, share: .42, floors: 1, right: .02 }, { label: 'Department store', wide: 44, deep: 48, share: .5, floors: 2 }, { label: 'On a slope', wide: 40, deep: 46, share: .42, floors: 1, back: .1, right: .05 },
+  ],
+  hotel: [
+    { label: 'Inn', wide: 24, deep: 36, share: .35, floors: 2 }, { label: 'Hotel', wide: 32, deep: 42, share: .45, floors: 5 }, { label: 'Hotel on a slope', wide: 50, deep: 44, share: .4, floors: 5, right: .13 },
   ],
   factory: [
     { label: 'Ordinary plot', wide: 72, deep: 82, share: .36, floors: 1 }, { label: 'Small', wide: 34, deep: 46, share: .4, floors: 1 }, { label: 'Deep', wide: 48, deep: 96, share: .45, floors: 1 }, { label: 'Two floors, sloping', wide: 60, deep: 70, share: .4, floors: 2, right: .06 }, { label: 'Slanting', wide: 62, deep: 74, share: .4, floors: 1, skew: 20 },
@@ -56,11 +67,11 @@ const tray = (site: Site) => {
 
 const showRow = (id: PatternId) => {
   for (const b of rows.get(id) ?? []) { scene.remove(b.group); b.dispose() }
-  const list = CASES[id], gap = 9, width = list.reduce((s, c) => s + c.wide + gap, -gap), front = { house: 75, flats: 10, factory: -65 }[id]
+  const list = CASES[id], gap = 9, width = list.reduce((s, c) => s + c.wide + gap, -gap), front = { hotel: 290, store: 225, office: 145, house: 75, flats: 10, factory: -65 }[id]
   let x = -width / 2
   const made = list.map((c, i) => {
     const x0 = x, s = c.skew ?? 0, low = Math.min(0, c.deep * (c.back ?? 0)) - c.wide / 2 * Math.abs(c.right ?? 0) - Math.abs(s * (c.right ?? 0)), site: Site = {
-      poly: [x0, front, x0 + c.wide, front, x0 + c.wide + s, front - c.deep, x0 + s, front - c.deep], share: c.share, floors: c.floors, seed: value('seed') * 100 + i, sun: noon(),
+      poly: [x0, front, x0 + c.wide, front, x0 + c.wide + s, front - c.deep, x0 + s, front - c.deep], share: c.share, floors: c.floors, seed: value('seed') * 100 + i, sun: noon(), shop: c.shop, trade: c.trade,
       height: (X, Z) => -low + (front - Math.min(Z, front)) * (c.back ?? 0) + (X - x0 - c.wide / 2) * (c.right ?? 0),
     }
     x += c.wide + gap + s
@@ -90,7 +101,7 @@ const district = (plots: number) => {
   let left = plots
   for (const [i, j] of cells) {
     if (left <= 0) break
-    const cx = i * X, cz = j * Z, far = Math.hypot(cx, cz) / reach, id: PatternId = cx < -reach * .3 && Math.abs(cz) < reach * .45 && far > .35 ? 'factory' : far < .42 + .1 * unit(i, j, draw, 4) ? 'flats' : 'house', per = { house: 8, flats: 7, factory: 3 }[id], sides = id === 'factory' ? 1 : 2
+    const cx = i * X, cz = j * Z, far = Math.hypot(cx, cz) / reach, id: 'house' | 'flats' | 'factory' = cx < -reach * .3 && Math.abs(cz) < reach * .45 && far > .35 ? 'factory' : far < .42 + .1 * unit(i, j, draw, 4) ? 'flats' : 'house', per = { house: 8, flats: 7, factory: 3 }[id], sides = id === 'factory' ? 1 : 2
     left -= per * sides
     const make = (coarse: boolean) => {
       const kits: Kit[] = [streets(cx, cz)], x0 = cx - LONG / 2

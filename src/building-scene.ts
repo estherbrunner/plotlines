@@ -44,7 +44,9 @@ const surface = (far: boolean) => {
   const lights = is(kind, GLASS), bars = joint(u, 1.2, .05).max(joint(v, 1.25, .05)).mul(seen(.4)), pane = lights.mul(bars.oneMinus())
   const g = mirror(fract(sin(floor(u.div(bay.x.max(1.2))).mul(12.9).add(floor(w.y.div(3)).mul(78.2)).add(floor(w.x.add(w.z).div(7)))).mul(43758.5)).mul(step(.01, bay.x)), .035)
   const glass = far ? pane.max(hole) : pane
-  m.colorNode = mix(tint.xyz.mul(shade), g.room, glass)
+  // walls of glass have the colour of their panes, no two quite alike, some with blinds down; roof lights are white
+  const wall = lights.mul(step(tint.z, .97)), one = fract(sin(floor(u.div(1.2).add(.5)).mul(12.9).add(floor(v.div(1.25).add(.5)).mul(37.7)).add(floor(w.y.div(3.5)).mul(78.2))).mul(43758.5)), tone = mix(float(1), one.mul(.3).add(.8).add(step(.88, one).mul(.45)), seen(1.2)) as unknown as F
+  m.colorNode = mix(tint.xyz.mul(shade), mix(g.room, tint.xyz.mul(tone), wall), glass)
   m.emissiveNode = g.lit.mul(glass)
   m.roughnessNode = mix(mix(float(.92), float(.5), is(kind, METAL).max(is(kind, SEAM))), float(.12), glass)
   // holes let the sun through to the panes behind them, whose shadow then falls into the house
