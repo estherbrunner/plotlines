@@ -16,7 +16,7 @@ export const patternOf = (cls: number, use: number, floors: number): { id: Patte
 }
 
 /** details are shown within this distance in metres, and the ground is cut within the other */
-const CLOSE = 200, CUT = 900
+const CLOSE = 200, CUT = 5000
 /** what lies on the ground is lifted by this share of its distance beyond so many metres, as the ground is coarser there */
 export const LIFT = .0016, LEVEL = 150
 /** metres per point of the outline of the cuts, and how far they reach on either side of an edge */
@@ -43,7 +43,9 @@ class Cuts {
     const n = this.side(), s = this.size(), K = Math.round(WORLD / s), data = new Uint8Array(n * n), tex = new THREE.DataTexture(data, n, n, THREE.RedFormat, THREE.UnsignedByteType)
     tex.minFilter = tex.magFilter = THREE.LinearFilter
     const mat = new THREE.MeshStandardNodeMaterial({ map: this.land.texture, roughness: .96, side: THREE.DoubleSide }), at = positionWorld.xz.sub(vec2(k % K * s - WORLD / 2, (k / K | 0) * s - WORLD / 2)).div(FINE).add(1.5).div(n)
-    mat.maskNode = texture(tex, at).r.mul(this.on).mul(step(cameraPosition.distance(positionWorld), float(CUT))).lessThan(.492)
+    // what is lifted far away would show the sky below its edge, so there the ground reaches further in under it
+    const far = cameraPosition.distance(positionWorld)
+    mat.maskNode = texture(tex, at).r.mul(this.on).mul(step(far, float(CUT))).lessThan(far.sub(LEVEL).max(0).mul(LIFT * 2 / REACH / 2).min(.45).add(.492))
     for (const m of this.land.ground.children[k].children as THREE.Mesh[]) m.material = mat
     this.chunks.set(k, c = { data, tex, mat, plots: new Set() })
     return c

@@ -31,11 +31,12 @@ None open.
   - Shadows up to 900 m from the camera, details up to 200 m. You can zoom in much closer than before.
   - T90 is fixed with it: trees no longer stand inside buildings. A building site could also be drawn where its plot no longer was.
   - The page no longer keeps every mesh it ever drew: after 25 years it takes 218 MB instead of 347.
-  - Esther is impressed, and reported eight glitches, fixed on 2026-12-28:
+  - Esther is impressed, and reported nine glitches, fixed on 2026-12-28:
     - Row houses step down a slope, each with its own ground floor and roof.
     - Dormers are closed from below, and shadows start where they should: they were 1.6 m off. Sunlit panes are lit through the openings.
     - The camera stops at walls, slides along them and passes over roofs.
     - Walls that hold back a yard no longer flicker. Stairs have no kerbs across them. No balconies in the hillside.
+    - Factories cut into a hillside no longer sink into it when seen from more than 900 m away.
     - Flats: the wing stands opposite the drive, and only as far back as the ground does not bury it. Where a yard would need walls of more than 1.7 m, cars park below the building, behind a gate at the street.
   - Pictures: `inbox/T84-fixed-rows.png`, `T84-fixed-roofs.png`, `T84-fixed-garage.png`.
   - Look at: the same things in a city of yours, and whether it stays smooth in a large city while time runs.
