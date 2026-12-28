@@ -70,6 +70,8 @@ const LAW = { names: ['Small court', 'Court', 'Court of justice'], plots: [1, 2,
 const spec = (kind: number) => KINDS[kind] ?? (kind === PRISON ? JAIL : kind === COURT ? LAW : DEPOT)
 /** residents from which on a court of its own is considered */
 const COURT_PEOPLE = 15000
+/** years of growth a new prison or court has room for */
+const AHEAD = 10
 /** residents from which on a prison of its own is considered, and cells missing */
 const PRISON_PEOPLE = 15000, PRISON_LACK = 12
 /** residents from which on buses are considered */
@@ -885,13 +887,8 @@ export class Services {
   lockUp() {
     const { sim } = this, { month, crime } = sim, short = crime.wanted * (1 + clamp(this.growth * 3, 0, .25)) - this.cellsSoon()
     if (month < Math.max(48, this.retry[PRISON]) || this.homes < PRISON_PEOPLE || short < PRISON_LACK || this.saves(PRISON) || this.proposals.some(p => p.kind === PRISON && p.topic === 'build') || this.list.some(f => f.kind === PRISON && (f.opens > month || f.works > month))) return
-    const sites = [0, 1, 2].flatMap(l => this.ownSite(PRISON, l) ?? []), old = this.list.find(f => f.kind === PRISON && f.steps < 4)
-    if (old) sites.push(this.site(old, 'extend'))
+    const { sites, pick } = this.fewer(PRISON, short, crime.wanted)
     if (!sites.length) { this.retry[PRISON] = month + 12; return }
-    // the cheapest that is large enough
-    let pick = sites.findIndex(s => JAIL.capacity * s.size >= short)
-    if (pick < 0) pick = sites.reduce((b, s, i) => s.size > sites[b].size ? i : b, 0)
-    sites.forEach((s, i) => { if (JAIL.capacity * s.size >= short && s.price < sites[pick].price) pick = i })
     this.offer({ id: this.nextId++, kind: PRISON, topic: 'build', state: 1, month, far: Math.round(short), pop: Math.round(crime.wanted), cap: Math.round(this.cellsSoon()), sites, pick })
   }
   // ---------- courts ----------
@@ -917,13 +914,19 @@ export class Services {
   judge() {
     const { sim } = this, { month, crime: { court } } = sim, need = court.usual * (1 + clamp(this.growth * 3, .05, .25)), short = need - this.hearingsSoon()
     if (month < Math.max(48, this.retry[COURT]) || this.homes < COURT_PEOPLE || !this.university || short <= 0 || this.saves(COURT) || this.proposals.some(p => p.kind === COURT && p.topic === 'build') || this.list.some(f => f.kind === COURT && (f.opens > month || f.works > month))) return
-    const first = !this.list.some(f => f.kind === COURT), lack = first ? need : short, sites = [0, 1, 2].flatMap(l => this.ownSite(COURT, l) ?? []), old = this.list.find(f => f.kind === COURT && f.steps < 4)
-    if (old) sites.push(this.site(old, 'extend'))
+    const { sites, pick } = this.fewer(COURT, this.list.some(f => f.kind === COURT) ? short : need, court.usual)
     if (!sites.length) { this.retry[COURT] = month + 12; return }
-    let pick = -1
-    sites.forEach((s, i) => { if (LAW.capacity * s.size >= lack && (pick < 0 || s.price < sites[pick].price)) pick = i })
-    if (pick < 0) pick = sites.reduce((b, s, i) => s.size > sites[b].size ? i : b, 0)
     this.offer({ id: this.nextId++, kind: COURT, topic: 'build', state: 1, month, far: Math.round(court.wait), pop: Math.round(court.usual), cap: Math.round(this.hearingsSoon()), sites, pick })
+  }
+  /** Prisons and courts: rather one that lasts for years and is extended as demand rises than a small one every few years. `lack` is missing today, of `need` in all. */
+  private fewer(kind: number, lack: number, need: number): { sites: Site[]; pick: number } {
+    const { capacity } = spec(kind), mine = this.list.filter(f => f.kind === kind), old = mine.filter(f => f.steps < 4 && !f.closes).sort((a, b) => b.level - a.level || a.steps - b.steps)[0]
+    const sites = (mine.length ? [1, 2] : [0, 1, 2]).flatMap(l => this.ownSite(kind, l) ?? []), later = lack + need * ((1 + clamp(this.growth, .02, .05)) ** AHEAD - 1)
+    if (old) sites.push(this.site(old, 'extend'))
+    const last = sites.length - 1, room = (s: Site) => capacity * s.size
+    if (old && room(sites[last]) >= lack) return { sites, pick: last }
+    // the cheapest that is large enough for the years to come, or else the largest
+    return { sites, pick: sites.reduce((b, s, i) => room(s) >= later ? room(sites[b]) < later || s.price < sites[b].price ? i : b : s.size > sites[b].size ? i : b, 0) }
   }
   /** Cheap land: for a prison where few live, for a court near the centre. */
   ownSite(kind: number, level: number) { return largest(spec(kind).plots[level], n => this.ownOn(kind, level, n)) }

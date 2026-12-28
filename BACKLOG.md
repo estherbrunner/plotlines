@@ -22,14 +22,14 @@ None open.
   - Proposals left for the next budget are worked out anew before it, with today's figures, prices and sites. Before, they kept the figures of the day they were made.
   - A bug of T85: for a large public building the city sometimes widened the wrong street, and the way to a new hospital jammed until its city lost a quarter of its people. Now it widens the way drivers take.
   - Look at, in a new hilly city 1: whether both banks fill up; whether the figures in proposals fit the city; whether a project you save for gets its land in time ("The land is bought" in the list).
+- [ ] T89 Fewer, larger courts and prisons. A first court has room for ten years of growth. Later the city extends it up to four times before it builds another one, and that is never a small one. Left to itself, a city that saves in vain for five years still settles for a small one. Look at: how many courts a city has after 50 and 100 years, and whether the first one comes too late.
 
 ## Next
 
-1. T89: fewer, larger courts. Short.
-2. T84, step 2: realistic homes, flats and factories in the city.
-3. T52: autosave.
-4. T11: the rest of the budget day.
-5. T71: larger and cleaner facilities sooner, and more to decide early.
+1. T84, step 2: realistic homes, flats and factories in the city.
+2. T52: autosave.
+3. T11: the rest of the budget day.
+4. T71: larger and cleaner facilities sooner, and more to decide early.
 
 ## Buildings and looks (graphics only)
 
@@ -64,7 +64,6 @@ Decided on 2026-12-24:
   4. Bars in the departments table, which Esther misses since its lines open in place (T5).
 - [ ] T71 Larger and cleaner facilities sooner, and more to decide in the first ten years (with the former T38 and T50). Esther finds the first growth slow because upgrades come late. Cities stay dirty because at first they can only afford the cheapest class: in a test city after 40 years its own plants caused 67% of all fumes, factories 6% (measured before T31). Left alone, three test cities approved at most one project a year in years 6 to 10. Against it: in years 7 to 15 there is hardly any money, so either loans become normal for upgrades that pay for themselves, or something else has to wait. Measure first, on today's version, when upgrades are proposed and when they would pay.
 - [ ] T6 Forecasts: demand per department, cost and return of each proposal, and the city's finances.
-- [ ] T89 Almost every city builds five or six small courts (Esther, hilly city 1, year 117). Rather larger ones that are extended as demand rises. The minister takes the cheapest that covers what is missing today, which is always little. Same rule for prisons, so check both.
 - [ ] T75 The bill for neglect. After years of too little staff, Esther set a city of 500,000 back to 100%. The worst service came only then: it borrowed 6 billion for worn-out facilities, and the interest almost broke it. That this is dear is right, but the budget should show it coming: what the backlog of renewals would cost by now, next to what a cut saves. Check whether everything is renewed at once, so that works close many facilities in the same years. Repairs work better since T85, so measure again first. With T6.
 - [ ] T12 Who is for and against a proposal, and why, from the model's figures; where the interests of departments conflict. Needs T6.
 - [ ] T10 Move the automatic decisions out of the player's options, but keep them for tests. Needs T7, T9 and T12. Ends the milestone with a playtest.
