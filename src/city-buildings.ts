@@ -97,7 +97,7 @@ export class CityBuildings {
   private make(c: Cell) {
     this.waiting.delete(c)
     const plots = c.plots, old = c.block
-    c.block = plots.length ? new Block(far => plots.map(({ id, ...site }) => raise(id, { ...site, sun: this.sun, height: (x, z) => this.land.heightAt(x, z), rim: true }, SETTINGS[id], far))) : undefined
+    c.block = plots.length ? new Block(far => plots.flatMap(({ id, ...site }) => raise(id, { ...site, sun: this.sun, height: (x, z) => this.land.heightAt(x, z), rim: true }, SETTINGS[id], far))) : undefined
     if (c.block) this.group.add(c.block.group)
     if (old) { this.group.remove(old.group); old.dispose() }
     this.cuts.change(c.made, plots); c.made = plots

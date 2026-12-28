@@ -8,34 +8,28 @@ None open.
 
 ## Ready to test
 
-- [ ] T84, step 2: realistic homes, flats and factories in the city. Pictures: `inbox/T84-city.png`, `T84-near.png`, `T84-use.png`.
-  - Homes up to two floors are houses with gardens, higher ones are blocks of flats, with a shop below where there is one. Workshops and factories up to two floors get halls and yards. Shops, offices, hotels and public buildings stay plain, in the colour of stone, until step 3.
-  - Use is a layer like the others under Analysis. "None", or a click on "Showing Use ×", brings the normal view back.
-  - Shadows up to 900 m from the camera, details up to 200 m. You can zoom in much closer than before.
-  - T90 is fixed with it: trees no longer stand inside buildings. A building site could also be drawn where its plot no longer was.
-  - The page no longer keeps every mesh it ever drew: after 25 years it takes 218 MB instead of 347.
-  - Esther is impressed, and reported nine glitches, fixed on 2026-12-28:
-    - Row houses step down a slope, each with its own ground floor and roof.
-    - Dormers are closed from below, and shadows start where they should: they were 1.6 m off. Sunlit panes are lit through the openings.
-    - The camera stops at walls, slides along them and passes over roofs.
-    - Walls that hold back a yard no longer flicker. Stairs have no kerbs across them. No balconies in the hillside.
-    - Factories cut into a hillside no longer sink into it when seen from more than 900 m away.
-    - Flats: the wing stands opposite the drive, and only as far back as the ground does not bury it. Where a yard would need walls of more than 1.7 m, cars park below the building, behind a gate at the street.
-  - Pictures: `inbox/T84-fixed-rows.png`, `T84-fixed-roofs.png`, `T84-fixed-garage.png`.
-  - Look at: the same things in a city of yours, and whether it stays smooth in a large city while time runs.
+- [ ] T84, step 2, last case: a long block of flats along a slope now consists of up to four sections, each one floor or more above the next, with its own entrance. The top flat of the higher section has a terrace on the roof of the lower one. The other glitches are confirmed fixed (Esther, 2026-12-28).
 
 ## Next
 
 1. T91: enough land for public buildings.
-2. T52: autosave.
-3. T11: the rest of the budget day.
-4. T71: larger and cleaner facilities sooner, and more to decide early.
+2. T84, step 3: realistic offices, shops, hotels and public buildings.
+3. T52: autosave.
+4. T11: the rest of the budget day.
+5. T71: larger and cleaner facilities sooner, and more to decide early.
+6. T93: homes above shops.
+
+T92 (trees) fits in whenever a small graphics task does.
 
 ## Buildings and looks (graphics only)
 
 - [ ] T84 Realistic buildings in the city. Step 1 is done: a pattern book (`buildings.html`) with a home, flats above a shop and a factory that adapt to plot, slope, street, sun and floors.
-  - Step 2 is ready to test, see above.
-  - Step 3: patterns for offices, shops, hotels, research, schools, hospitals, plants and the other public buildings. Until then they stay plain.
+  - Step 2 is done but for the last case, see above.
+  - Step 3: patterns for the rest, in parts that can be tested one by one. Until then they stay plain.
+    - 3a: offices, research, shops and hotels.
+    - 3b: schools, universities, hospitals, police, fire stations, courts and prisons.
+    - 3c: plants for power, water, waste and sewage, bus depots, parks and landmarks.
+- [ ] T92 Trees of one kind. In the woods and on open land they are smooth balls and cones up to 25 m high, in gardens leafy ones of about 6 m (`inbox/2026-12-28-144407-…`). Esther prefers the garden trees, but wants to keep the trees that are typical of each climate zone. Draw the wild ones with leaves in the same way, one shape per typical tree (broad crowns, firs, cypresses, palms), at sizes that go with the houses, and let gardens use some of them. Watch the speed: there are many more of them, so from afar they stay simple, in the same colours and outlines. Some also stand in the street (`inbox/2026-12-28-145255-…`).
 - [ ] T4 `npm run shots`: pictures of fixed scenes (lands, seasons, near and far, map layers) in a headless browser, before and after side by side. The scripts that made the pictures for T84 are a start.
 - [ ] T9 Visual clues in the city: decay, vacancy, wealth, jams, missing services. Start with two or three pictures to choose from. After T84, step 2, because the clues sit on the new walls and roofs.
 - [ ] T24 Several buildings on one plot. Changes the economy.
@@ -94,6 +88,7 @@ The street pattern stays as it is (Esther, 2026-12-28). Widening works: of 348 j
 
 - [ ] T87 The transport minister looks ahead: widen streets before new homes, offices and industry fill them, not only for public buildings (T85), and propose a missing stretch of a main street where through traffic jams the centre (the former T17). Private buildings one by one hardly ever overload a street; many together do. Count through traffic apart from traffic that starts or ends in a place, and show the player where it comes from and goes to (the former T19).
 - [ ] T43 Buses beyond the way to work: shopping, school and visits. Today only commuters ride. Esther's test of T33: at 173,000 people 8 to 13% ride to work, but a city left to itself took about 150 years to build its first lines. More kinds of trips should make them worthwhile earlier.
+- [ ] T93 Homes above shops. Esther finds none, not even in the centre along busy streets (`inbox/2026-12-28-145255-…`), and there are none: a developer builds either homes or business premises. After 25 years a test city has 725 buildings with homes only, 277 with work only and none with both. Let a developer put business premises on the ground floor of flats where they earn more than homes there, as on a busy street. Then shops, restaurants, childcare and small offices can move in. The drawing already knows flats above a shop. Changes the economy; does part of T83, step 2.
 - [ ] T83, step 2: fewer homes along main streets, where 50 to 60% of residents live and noise spoils the surroundings. Shops and offices bid more for plots there, the streets stay. Low priority.
 - [ ] T86 Main streets of a city that run side by side for some hundred metres, less than 40 m apart, as in cities 9 and 11 at the usual settings. Overland roads no longer do (T85). Low priority.
 

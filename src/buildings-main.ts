@@ -34,7 +34,7 @@ const CASES: Record<PatternId, Case[]> = {
   flats: [
     { label: 'Ordinary plot', wide: 27, deep: 38, share: .3, floors: 4 }, { label: 'Narrow, between neighbours', wide: 12, deep: 28, share: .4, floors: 5 }, { label: 'Deep: with a wing', wide: 30, deep: 42, share: .6, floors: 6 },
     { label: 'Ten floors', wide: 32, deep: 36, share: .32, floors: 10 }, { label: 'Slopes sideways', wide: 27, deep: 34, share: .33, floors: 4, right: .1 }, { label: 'Falls to the back', wide: 25, deep: 34, share: .33, floors: 5, back: -.2 }, { label: 'Slanting', wide: 27, deep: 34, share: .33, floors: 3, skew: 9 },
-    { label: 'Hillside: garage below', wide: 40, deep: 46, share: .35, floors: 3, back: .2 }, { label: 'Level: a yard and a wing', wide: 44, deep: 50, share: .42, floors: 3 }, { label: 'Above the street', wide: 34, deep: 42, share: .33, floors: 3, back: .1, right: .06 },
+    { label: 'Hillside: garage below', wide: 40, deep: 46, share: .35, floors: 3, back: .2 }, { label: 'Level: a yard and a wing', wide: 44, deep: 50, share: .42, floors: 3 }, { label: 'Long, along a slope: sections', wide: 58, deep: 46, share: .36, floors: 6, right: .12 }, { label: 'Along a steep slope', wide: 62, deep: 44, share: .32, floors: 4, right: -.17, back: .05 }, { label: 'Above the street', wide: 34, deep: 42, share: .33, floors: 3, back: .1, right: .06 },
   ],
   factory: [
     { label: 'Ordinary plot', wide: 72, deep: 82, share: .36, floors: 1 }, { label: 'Small', wide: 34, deep: 46, share: .4, floors: 1 }, { label: 'Deep', wide: 48, deep: 96, share: .45, floors: 1 }, { label: 'Two floors, sloping', wide: 60, deep: 70, share: .4, floors: 2, right: .06 }, { label: 'Slanting', wide: 62, deep: 74, share: .4, floors: 1, skew: 20 },
@@ -64,7 +64,7 @@ const showRow = (id: PatternId) => {
       height: (X, Z) => -low + (front - Math.min(Z, front)) * (c.back ?? 0) + (X - x0 - c.wide / 2) * (c.right ?? 0),
     }
     x += c.wide + gap + s
-    return new Block(far => [raise(id, site, settings[id], far), tray(site)])
+    return new Block(far => [...raise(id, site, settings[id], far), tray(site)])
   })
   for (const b of made) scene.add(b.group)
   rows.set(id, made); blocks = [...rows.values()].flat()
@@ -98,7 +98,7 @@ const district = (plots: number) => {
         const cuts = Array.from({ length: per + 1 }, (_, k) => x0 + LONG * (k + (k && k < per ? .35 * (unit(i * 100 + k, j, q, draw) - .5) : 0)) / per), way = q ? -1 : 1, z0 = cz + way * TWO / 2, z1 = sides === 1 ? cz - TWO / 2 : cz
         for (let k = 0; k < per; k++) {
           const [a, b] = q ? [cuts[k + 1], cuts[k]] : [cuts[k], cuts[k + 1]], seed = (i + 50) * 100000 + (j + 200) * 100 + q * 20 + k + draw * 7e6, r = unit(seed, 1, 2, 3)
-          kits.push(raise(id, { poly: [a, z0, b, z0, b, z1, a, z1], share: { house: .16 + .12 * r, flats: .3 + .2 * r, factory: .4 + .1 * r }[id], floors: id === 'house' ? 1 + +(r > .3) + +(r > .93) : id === 'flats' ? 3 + (r * 4 | 0) + (far < .15 ? 3 : 0) : 1, seed, sun: s, height: hill }, settings[id], coarse))
+          kits.push(...raise(id, { poly: [a, z0, b, z0, b, z1, a, z1], share: { house: .16 + .12 * r, flats: .3 + .2 * r, factory: .4 + .1 * r }[id], floors: id === 'house' ? 1 + +(r > .3) + +(r > .93) : id === 'flats' ? 3 + (r * 4 | 0) + (far < .15 ? 3 : 0) : 1, seed, sun: s, height: hill }, settings[id], coarse))
         }
       }
       return kits

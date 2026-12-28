@@ -1,10 +1,13 @@
 /** The rules by which each type of building adapts to its plot, slope, street, sun and number of floors. */
-import { FRONT, footprint } from './footprint.ts'
+import { FRONT, footprint, type Footprint } from './footprint.ts'
 import { unit } from './rng.ts'
 import { ASPHALT, BRICK, CONCRETE, GLASS, GRASS, GRAVEL, Kit, METAL, PAVING, PLAIN, PLASTER, SEAM, TILES, WOOD, rgb, type Opening, type Rgb, type V3 } from './kit.ts'
 
 /** a plot as the simulation knows it: corners x, z (two at the street, then the two at the back), share under the building, floors */
-export interface Site { poly: ArrayLike<number>; share: number; floors: number; seed: number; height: (x: number, z: number) => number; /** where the sun stands at noon, as a unit vector on the map */ sun: readonly [number, number]; /** no shop below the flats */ shop?: boolean; /** the plot lies in a hole cut out of the land */ rim?: boolean }
+export interface Site { poly: ArrayLike<number>; share: number; floors: number; seed: number; height: (x: number, z: number) => number; /** where the sun stands at noon, as a unit vector on the map */ sun: readonly [number, number]; /** no shop below the flats */ shop?: boolean; /** the plot lies in a hole cut out of the land */ rim?: boolean
+  /** one of the sections of a long building: its body, the height of its ground floor, and the sections next to it */ body?: Footprint; floor?: number; joints?: Joint[] }
+/** where a section meets the next one: the edge of its plot, left (-1) or right as seen from the street, and how many floors higher the other one stands */
+interface Joint { edge: number; side: number; rise: number }
 export interface Param { key: string; label: string; min: number; max: number; step: number; value: number; unit?: string }
 export interface Pattern { name: string; params: Param[]; build: (lot: Lot, set: (key: string) => number) => void }
 
@@ -22,17 +25,17 @@ const RAMP = .13
 /** a plot in the frame of its building, with everything rules ask about it */
 export class Lot {
   pads: Pad[] = []
-  kit: Kit; site: Site; /** size of the building the plot allows */ wide: number; deep: number; corners: [number, number][]; low = 0
+  kit: Kit; site: Site; /** size of the building the plot allows */ wide: number; deep: number; corners: [number, number][]; low = 0; /** height of the ground floor if the building were not a section of a longer one */ own: number
   taken: [number, number, number, number][] = []; private draws = 0
 
   constructor(site: Site, /** what is level with the ground floor: the highest corner of the building, or of its front only */ level: 'front' | 'all', far = false) {
-    const { poly, seed } = site, f = footprint(poly, clamp(site.share, .15, .75)), kit = this.kit = new Kit(far)
+    const { poly, seed } = site, f = site.body ?? footprint(poly, clamp(site.share, .15, .75)), kit = this.kit = new Kit(far)
     this.site = site; this.wide = 2 * Math.hypot(...f.u); this.deep = 2 * Math.hypot(...f.w)
     const l = this.deep / 2, bx = -f.w[0] / l, bz = -f.w[1] / l
     kit.frame(f.x - f.w[0], 0, f.y - f.w[1], bx, bz, seed)
     this.corners = [0, 1, 2, 3].map(k => { const x = poly[k * 2] - kit.ox, z = poly[k * 2 + 1] - kit.oz; return [x * kit.rx + z * kit.rz, x * bx + z * bz] })
     const w = this.wide / 2, hs = [[-w, 0], [0, 0], [w, 0], ...level === 'all' ? [[-w, -this.deep], [w, -this.deep]] : []].map(([x, z]) => this.ground(x, z))
-    kit.oy = Math.max(...hs) + .15
+    this.own = Math.max(...hs) + .15; kit.oy = site.floor ?? this.own
   }
   /** a number from 0 to 1, always the same for the same plot */
   chance() { return unit(this.site.seed, ++this.draws, 77, 3) }
@@ -46,7 +49,9 @@ export class Lot {
   front(x: number) { const [[a, c], [b, d]] = this.corners; return c + (d - c) * clamp((x - a) / (b - a || 1), 0, 1) }
   street(x: number) { return this.natural(x, this.front(x)) }
   /** Where the ground falls away behind the street, the building is raised, so that nobody has to step down to its door. Returns whether it was. */
-  lift() { const by = this.street(0) + .05; if (by > .1) this.kit.oy += Math.min(by, 2); return by > .1 }
+  lift() { if (this.site.floor !== undefined) return this.site.floor > this.own + .1; const by = this.street(0) + .05; if (by > .1) this.kit.oy += Math.min(by, 2); return by > .1 }
+  /** how many floors higher the next section on this side stands, if there is one */
+  joint(side: number) { return this.site.joints?.find(j => j.side === side)?.rise }
   /** makes the ground level at height y */
   level(x0: number, z0: number, x1: number, z1: number, y: number, path = false) { this.pads.push({ path, x0, z0, x1, z1, h: () => y }) }
   /** a drive that climbs evenly from the street to height y at z0 */
@@ -129,6 +134,7 @@ export class Lot {
       for (let i = 0; i + 1 < ts.length; i++) {
         const mid = (ts[i] + ts[i + 1]) / 2, p = at(ts[i], mid), q = at(ts[i + 1], mid)
         for (const [s, kind, tint] of [[0, GRAVEL, earth], [1, GRASS, LAWN]] as const) {
+          if (s && this.site.joints?.some(j => j.edge === k)) continue
           if (!s && Math.max(p[0][1] - p[1][1], q[0][1] - q[1][1]) < .03) continue
           const f = [p[s + 1], q[s + 1], q[s], p[s]]; this.kit.flat(turn ? f : f.reverse(), kind, tint)
         }
@@ -577,15 +583,24 @@ const flats: Pattern = {
     }
     if (set0) {
       // the top floor steps back behind a terrace on the street and on the sunny side
-      const a = x0 + (near(gaps[0]) ? 0 : 1.2), b = x1 - (near(gaps[1]) ? 0 : 1.2), z1 = -1.8, z0 = -d + (sunny === 2 ? 2 : .8)
+      // the top flat of a higher section walks out onto the roof of the lower one, 4 m deep
+      const a = x0 + (near(gaps[0]) ? -.02 : 1.2), b = x1 - (near(gaps[1]) ? -.02 : 1.2), z1 = -1.8, z0 = -d + (sunny === 2 ? 2 : .8), out = [-1, 1].map(e => lot.joint(e) === 1 ? 4 : 0)
       lot.flatRoof(x0, x1, -d, 0, top, PAVING, SLABS, finish, tint, .5)
       for (const z of [-.14, -d + .14]) for (let x = x0 + 1; x + 1 <= x1; x += 2) kit.put('rail:2', x, top + .5, z, 0, frame, 1)
-      lot.sides(a, b, z0, z1).forEach(([p, q], s) => lot.wall(p, q, top, H, 2.8, PLASTER, rgb(0xdcd9d0), s % 2 ? undefined : () => ({ w: 1.8, h: 2.3, up: .1, fit: 'french:1.8:2.3', tint: frame })))
+      lot.sides(a, b, z0, z1).forEach(([p, q], s) => lot.wall(p, q, top, H, 2.8, PLASTER, rgb(0xdcd9d0), s % 2 && lot.joint(s === 1 ? 1 : -1) !== -1 ? undefined : () => ({ w: 1.8, h: 2.3, up: s % 2 ? .35 : .1, fit: 'french:1.8:2.3', tint: frame })))
       kit.box(a - .5, top + H, z0 - .5, b + .5, top + H + .25, z1 + .6, PLAIN, rgb(0x55585c), roofing, cover)
       top += H + .25
-      deck(a, b, z0, z1)
+      out.forEach((w, i) => {
+        if (!w) return
+        const l = i ? b - w : a, m = l + w / 2, edge = i ? l : l + w, zs = z1 - z0 - .4, k = Math.max(1, Math.round(zs / 2)), zm = (z0 + z1) / 2
+        kit.box(l, top, z0 + .2, l + w, top + .08, z1 - .2, WOOD, rgb(0x9a7a55))
+        for (let j = 0; j < k; j++) kit.put('rail:2', edge, top + .08, z0 + .2 + zs * (j + .5) / k, Math.PI / 2, frame, 1)
+        for (const z of [z0 + .25, z1 - .25]) for (const e of [-1, 1]) kit.put('rail:2', m + e, top + .08, z, 0, frame, 1)
+        kit.put('table', m, top + .08, zm + 1); kit.put('parasol', m, top + .08, zm + 1, 0, brand)
+      })
+      deck(a + out[0], b - out[1], z0, z1)
     } else if (pitched) {
-      const roof = lot.gable('x', x0, x1, -d, 0, top, .78, .45, TILES, lot.pick(ROOFS), finish, tint, false, { w: 1.3, h: 1.6, up: .6, fit: 'sash:1.3:1.6', tint: frame }), k = Math.max(1, Math.floor((W - 1) / 4))
+      const roof = lot.gable('x', x0, x1, -d, 0, top, .78, .45, TILES, lot.pick(ROOFS), finish, tint, false, { w: 1.3, h: 1.6, up: .6, fit: 'sash:1.3:1.6', tint: frame }, [(lot.joint(1) ?? 0) > 0 || lot.joint(1) === 0, (lot.joint(-1) ?? 0) > 0 || lot.joint(-1) === 0]), k = Math.max(1, Math.floor((W - 1) / 4))
       for (const s of [1, -1]) for (let i = 0; i < k; i++) { const a = x0 + W * (i + .5) / k; roof.on('dormer:1.7', s, a, .2, rgb(0x5a5753), true, -.1); if (s > 0 === roof.sunny(1) > roof.sunny(-1)) for (const e of [-1.7, 1.7]) roof.on('solar', s, a + e, .82) }
       for (const a of [x0 + .8, x1 - .8]) roof.on('chimney', -1, a, .9, undefined, true)
     } else { lot.flatRoof(x0, x1, -d, 0, top, roofing, cover, finish, tint); kit.box(x0 - .12, top + .5, -.02, x1 + .12, top + .72, .16, PLAIN, STONE); deck(x0 + .5, x1 - .5, -d + .5, -.5) }
@@ -615,7 +630,7 @@ const flats: Pattern = {
       const x = right ? x0 + 3 : x1 - 3, z = -d - Math.min(4.5, back - 1.5)
       if (lot.free(x - 1.2, z - .6, x + 1.2, z + .6)) { kit.put('bench', x, lot.ground(x, z), z); lot.take(x - 1.2, z - .6, x + 1.2, z + .6) }
     }
-    const leaves = lot.pick(GREENS); for (const e of [1, 2, 3]) lot.along('hedge', 1, e, .4, leaves, (x, z) => z > -d + 1 || lot.taken.some(t => x > t[0] && x < t[2] && z > t[1] && z < t[3]))
+    const leaves = lot.pick(GREENS); for (const e of [1, 2, 3]) if (!lot.site.joints?.some(j => j.edge === e)) lot.along('hedge', 1, e, .4, leaves, (x, z) => z > -d + 1 || lot.taken.some(t => x > t[0] && x < t[2] && z > t[1] && z < t[3]))
     lot.trees(1.1, 8); void left
     lot.finish()
   },
@@ -717,11 +732,33 @@ export const PATTERNS = { house, flats, factory }
 export type PatternId = keyof typeof PATTERNS
 export const defaults = (id: PatternId): Record<string, number> => Object.fromEntries(PATTERNS[id].params.map(p => [p.key, p.value]))
 
+/** a storey of a block of flats, by which its sections step down a slope; the least width of a section, and how much the ground has to rise along the building before it gets any */
+const STOREY = 3, SECTION = 13, STEPS_FROM = 3.8
+/** A long block of flats along a slope consists of sections, each some floors above the one before, instead of standing on a cellar several floors high. */
+const sections = (site: Site): Site[] => {
+  const lot = new Lot(site, 'front'), { wide: W, deep, kit, corners: c } = lot, slant = [-W / 2, W / 2].map(x => (lot.natural(x, 0) + lot.natural(x, -Math.min(deep, 13))) / 2), lean = Math.abs(slant[1] - slant[0])
+  const n = lean < STEPS_FROM ? 1 : Math.min(4, Math.floor(W / SECTION), Math.max(2, Math.round(lean / STOREY)))
+  if (n < 2) return [site]
+  // along the street from the first corner to the second
+  const e = c[1][0] > c[0][0] ? 1 : -1, xs = Array.from({ length: n + 1 }, (_, k) => e * W * (k / n - .5)), q = site.poly
+  const point = (a: number, b: number, x: number) => { const t = (x - c[a][0]) / (c[b][0] - c[a][0]); return t > .02 && t < .98 ? [q[a * 2] + (q[b * 2] - q[a * 2]) * t, q[a * 2 + 1] + (q[b * 2 + 1] - q[a * 2 + 1]) * t] : [NaN, NaN] }
+  const cuts = xs.map((x, k) => k === 0 ? [q[0], q[1], q[6], q[7]] : k === n ? [q[2], q[3], q[4], q[5]] : [...point(0, 1, x), ...point(3, 2, x)])
+  if (cuts.flat().some(v => !Number.isFinite(v))) return [site]
+  const [ux, , uz] = kit.dir([W / n / 2, 0, 0]), [wx, , wz] = kit.dir([0, 0, -deep / 2])
+  const parts = cuts.slice(1).map((b, k): Site => { const a = cuts[k], [x, , y] = kit.out([(xs[k] + xs[k + 1]) / 2, 0, -deep / 2]); return { ...site, poly: [a[0], a[1], b[0], b[1], b[2], b[3], a[2], a[3]], body: { x, y, u: [ux, uz], w: [wx, wz] } } })
+  // each stands as low as its own ground allows, but whole floors apart from the next
+  const wish = parts.map(p => { const l = new Lot(p, 'front'); l.lift(); return l.kit.oy }), up = [0]
+  for (let k = 1; k < n; k++) up.push(up[k - 1] + Math.round((wish[k] - wish[k - 1]) / STOREY))
+  if (up.every(u => !u)) return [site]
+  const low = Math.max(...wish.map((h, k) => h - up[k] * STOREY))
+  parts.forEach((p, k) => { p.floor = low + up[k] * STOREY; p.joints = [k ? { edge: 3, side: -e, rise: up[k - 1] - up[k] } : undefined, k < n - 1 ? { edge: 1, side: e, rise: up[k + 1] - up[k] } : undefined].filter(j => !!j) })
+  return parts
+}
 /** builds one plot: a shop stands level with its street, everything else on the highest corner of its ground */
-export const raise = (id: PatternId, site: Site, settings: Record<string, number>, far = false) => {
-  const lot = new Lot(site, id === 'flats' ? 'front' : 'all', far)
+export const raise = (id: PatternId, site: Site, settings: Record<string, number>, far = false) => (id === 'flats' ? sections(site) : [site]).map(part => {
+  const lot = new Lot(part, id === 'flats' ? 'front' : 'all', far)
   PATTERNS[id].build(lot, key => settings[key] ?? PATTERNS[id].params.find(p => p.key === key)!.value)
   if (site.rim) lot.rim()
   return lot.kit
-}
+})
 export { FRONT }
