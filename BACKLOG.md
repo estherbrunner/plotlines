@@ -8,26 +8,18 @@ None open.
 
 ## Ready to test
 
-- [ ] T91 Enough land for public buildings. Before, any of them could shrink to one ordinary plot when no large site was near.
-  - Each now gets at least a quarter of the land it would really take in the centre, 35% further out and half on the outskirts; plants always half. A university hospital has at least 1.25 to 2.5 hectares. Prisons, courts and landmarks follow the same rule.
-  - Where there is no room, ministers look further out or propose another size. Only an essential service that finds no site at all still squeezes in. Parks may be smaller.
-  - All ten cities pass 100 years. They have fewer, larger schools, and spread within the usual range.
-  - Look at, in a new city: whether hospitals, universities and schools look large enough; whether they still stand near those who need them.
-
-- [ ] T99 Long wings step down (Esther, `inbox/2026-12-28-165439-…`). Pictures: `inbox/T99-*.png`.
-  - Wings of flats, offices and hotels longer than 20 m consist of stretches of about 14 m, each a floor or more lower than the one before, with a terrace on its roof. The end keeps two floors, or one behind low buildings.
-  - Where the ground falls to the back, the wing follows it down with whole floors instead of standing on a high foundation.
-  - Terraces on wings have doors down to their floor. Before, the low wall around the roof hid the lower half of them, and glass offices had none.
-  - Look at: deep plots on the outskirts, from behind.
+- [ ] T96 Lorries get past every factory (Esther, `inbox/2026-12-28-162304-…`). Pictures: `inbox/T96-*.png`.
+  - A hall with a yard behind leaves at least 4.5 m of asphalt on one side. If there was less, it moves over, or gets up to 30% narrower. No trees or parked cars stand in that way.
+  - Where not even that is enough, there are no docks behind, and lorries use a gate at the street.
+  - Look at: factories on narrow plots.
 
 ## Next
 
-1. T96: room for lorries beside factories (small).
-2. T84, step 3b: realistic schools, hospitals and other public buildings.
-3. T52: autosave.
-4. T11: the rest of the budget day.
-5. T71: larger and cleaner facilities sooner, and more to decide early.
-6. T93: homes above shops, with T95: no huge gardens behind offices, and T97: hotels in buildings of their own.
+1. T84, step 3b: realistic schools, hospitals and other public buildings.
+2. T52: autosave.
+3. T11: the rest of the budget day.
+4. T71: larger and cleaner facilities sooner, and more to decide early.
+5. T93: homes above shops, with T95: no huge gardens behind offices, and T97: hotels in buildings of their own.
 
 T92 (trees) fits in whenever a small graphics task does.
 
@@ -39,7 +31,6 @@ T92 (trees) fits in whenever a small graphics task does.
     - 3a, offices, research, shops and hotels, is done: Esther recognises offices and shops, and stepped blocks convince (2026-12-28). Hotels are drawn but hardly ever appear, see T97.
     - 3b: schools, universities, hospitals, police, fire stations, courts and prisons.
     - 3c: plants for power, water, waste and sewage, bus depots, parks and landmarks.
-- [ ] T96 Lorries must get through beside a factory (`inbox/2026-12-28-162304-…`, city 1, year 87). When the docks are at the back, the strip of asphalt along the hall can be far too narrow. Leave at least 4.5 m on that side by moving the hall over or making it narrower; where that is impossible, put the docks at the street.
 - [ ] T92 Trees of one kind. In the woods and on open land they are smooth balls and cones up to 25 m high, in gardens leafy ones of about 6 m (`inbox/2026-12-28-144407-…`). Esther prefers the garden trees, but wants to keep the trees that are typical of each climate zone. Draw the wild ones with leaves in the same way, one shape per typical tree (broad crowns, firs, cypresses, palms), at sizes that go with the houses, and let gardens use some of them. Watch the speed: there are many more of them, so from afar they stay simple, in the same colours and outlines. Some also stand in the street (`inbox/2026-12-28-145255-…`).
 - [ ] T4 `npm run shots`: pictures of fixed scenes (lands, seasons, near and far, map layers) in a headless browser, before and after side by side. The scripts that made the pictures for T84 are a start.
 - [ ] T9 Visual clues in the city: decay, vacancy, wealth, jams, missing services. Start with two or three pictures to choose from. After T84, step 2, because the clues sit on the new walls and roofs.

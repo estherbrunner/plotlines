@@ -48,7 +48,7 @@ const CASES: Record<PatternId, Case[]> = {
     { label: 'Inn', wide: 24, deep: 36, share: .35, floors: 2 }, { label: 'Hotel', wide: 32, deep: 42, share: .45, floors: 5 }, { label: 'Hotel on a slope', wide: 50, deep: 44, share: .4, floors: 5, right: .13 },
   ],
   factory: [
-    { label: 'Ordinary plot', wide: 72, deep: 82, share: .36, floors: 1 }, { label: 'Small', wide: 34, deep: 46, share: .4, floors: 1 }, { label: 'Deep', wide: 48, deep: 96, share: .45, floors: 1 }, { label: 'Two floors, sloping', wide: 60, deep: 70, share: .4, floors: 2, right: .06 }, { label: 'Slanting', wide: 62, deep: 74, share: .4, floors: 1, skew: 20 },
+    { label: 'Ordinary plot', wide: 72, deep: 82, share: .36, floors: 1 }, { label: 'Small', wide: 34, deep: 46, share: .4, floors: 1 }, { label: 'Deep', wide: 48, deep: 96, share: .45, floors: 1 }, { label: 'Two floors, sloping', wide: 60, deep: 70, share: .4, floors: 2, right: .06 }, { label: 'Slanting', wide: 62, deep: 74, share: .4, floors: 1, skew: 20 }, { label: 'Yard behind, little room beside', wide: 38, deep: 80, share: .55, floors: 1 }, { label: 'No way past', wide: 15, deep: 60, share: .6, floors: 1 },
   ],
 }
 const noon = (): [number, number] => { const a = value('sun') * Math.PI / 180; return [Math.sin(a), Math.cos(a)] }
@@ -67,7 +67,7 @@ const tray = (site: Site) => {
 
 const showRow = (id: PatternId) => {
   for (const b of rows.get(id) ?? []) { scene.remove(b.group); b.dispose() }
-  const list = CASES[id], gap = 9, width = list.reduce((s, c) => s + c.wide + gap, -gap), front = { hotel: 290, store: 225, office: 145, house: 75, flats: 10, factory: -65 }[id]
+  const list = CASES[id], gap = 9, width = list.reduce((s, c) => s + c.wide + gap, -gap), front = { hotel: 320, store: 255, office: 175, house: 75, flats: 10, factory: -95 }[id]
   let x = -width / 2
   const made = list.map((c, i) => {
     const x0 = x, s = c.skew ?? 0, low = Math.min(0, c.deep * (c.back ?? 0)) - c.wide / 2 * Math.abs(c.right ?? 0) - Math.abs(s * (c.right ?? 0)), site: Site = {

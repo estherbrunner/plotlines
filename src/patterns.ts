@@ -926,6 +926,19 @@ const store: Pattern = {
   },
 }
 
+/** width of the way for lorries beside a hall, and what the fence and the green in front of it take */
+const LANE = 4.5, VERGE = 2.2
+/** Where a hall stands on its plot: moved aside, or made narrower, if lorries could not get past it to the yard behind. `through`: whether they can. */
+const hallFor = (lot: Lot, d: number, back: number) => {
+  let x0 = -lot.wide / 2, x1 = lot.wide / 2, gaps = lot.gaps(x0, x1, d)
+  const right = gaps[1] > gaps[0], short = LANE + VERGE - Math.max(...gaps)
+  if (short > 0 && back > 6) {
+    const move = Math.min(short, Math.max(0, Math.min(...gaps) - .9)), cut = short - move
+    if (cut < lot.wide * .3 && lot.wide - cut > 9) { if (right) { x0 -= move; x1 -= short } else { x0 += short; x1 += move } gaps = lot.gaps(x0, x1, d) }
+  }
+  return { W: x1 - x0, x0, x1, gaps, through: Math.max(...gaps) > LANE + VERGE - .05 }
+}
+
 const factory: Pattern = {
   name: 'Factory',
   params: [
@@ -935,20 +948,23 @@ const factory: Pattern = {
     { key: 'green', label: 'Trees', min: 0, max: 2, step: .1, value: .5, unit: ' per 100 m²' },
   ],
   build(lot, set) {
-    const { kit } = lot, c = () => lot.chance(), W = lot.wide, d = lot.deep, x0 = -W / 2, x1 = W / 2, H = set('hall') + Math.max(0, lot.site.floors - 1) * 3
-    const old = c() < .35, wall = old ? BRICK : METAL, tint = old ? rgb(0x8f6254) : lot.pick(CLADDING), accent = lot.pick(ACCENTS), gaps = lot.gaps(x0, x1, d), back = lot.behind(0, d), street = (lot.corners[0][1] + lot.corners[1][1]) / 2
+    const { kit } = lot, c = () => lot.chance(), d = lot.deep, back = lot.behind(0, d), { W, x0, x1, gaps, through } = hallFor(lot, d, back), H = set('hall') + Math.max(0, lot.site.floors - 1) * 3
+    const old = c() < .35, wall = old ? BRICK : METAL, tint = old ? rgb(0x8f6254) : lot.pick(CLADDING), accent = lot.pick(ACCENTS), street = (lot.corners[0][1] + lot.corners[1][1]) / 2
     lot.take(x0 - .3, -d - .3, x1 + .3, .5)
     // lorries need level ground: the whole plot is cut and filled to the height of the street where they turn in
     const left = gaps[0] < gaps[1], open = left ? [x1 + .5, x1 + Math.max(4, gaps[1] - 2.4)] : [x0 - Math.max(4, gaps[0] - 2.4), x0 - .5], g0 = left ? open[0] : Math.max(open[0], open[1] - 8), g1 = left ? Math.min(open[1], open[0] + 8) : open[1], u0 = left ? x1 - 5.8 : g0, u1 = left ? g1 : x0 + 5.8
     kit.oy = lot.street((u0 + u1) / 2) + kit.oy + .02
     lot.level(-300, -400, 300, 100, -.04); lot.drive(u0, u1, .5, -.04)
-    const ow = clamp(W * set('office') / 100, 7, W), o0 = left ? x0 : x1 - ow, o1 = o0 + ow, entry = left ? 1 : -1, ex = entry > 0 ? o1 - 1.8 : o0 + 1.8, visitors = Math.abs(lot.street(ex)) < 1.7 && lot.path(ex, 2.6, 0, .5)
-    lot.lay(GRASS, LAWN, -300, -400, 300, 100, .02); lot.lay(ASPHALT, TAR, x0 - Math.max(0, gaps[0] - 2.2), -d - Math.max(0, back - 2.5), x1 + Math.max(0, gaps[1] - 2.2), .5, .05)
+    // where lorries cannot get past, the offices leave room for a gate at the street
+    const most = through ? W : Math.max(3.8, W - 5.6), ow = clamp(W * set('office') / 100, Math.min(7, most), most), o0 = left ? x0 : x1 - ow, o1 = o0 + ow, entry = left ? 1 : -1, ex = entry > 0 ? o1 - 1.8 : o0 + 1.8, visitors = Math.abs(lot.street(ex)) < 1.7 && lot.path(ex, 2.6, 0, .5)
+    lot.lay(GRASS, LAWN, -300, -400, 300, 100, .02); if (through) lot.lay(ASPHALT, TAR, x0 - Math.max(0, gaps[0] - 2.2), -d - Math.max(0, back - 2.5), x1 + Math.max(0, gaps[1] - 2.2), .5, .05)
     lot.base(x0, x1, -d, 0, BASE)
 
     // offices at the street, where visitors come in; lorries dock where there is most room to turn
     const od = Math.min(9, d * .4), F = 3.3, storeys = Math.max(2, Math.ceil(H / F))
-    const dock = back > Math.max(...gaps) ? 2 : gaps[1] > gaps[0] ? 1 : 3, room = dock === 2 ? back : Math.max(...gaps)
+    const dock = back > Math.max(...gaps) ? 2 : gaps[1] > gaps[0] ? 1 : 3, room = !through ? 0 : dock === 2 ? back : Math.max(...gaps)
+    // nothing stands in the way to the docks behind
+    if (through) lot.take(left ? x1 : x0 - LANE, -d, left ? x1 + LANE : x0, 0)
     lot.sides(x0, x1, -d, 0).forEach(([a, b], s) => {
       const from: [number, number] = s === 0 && left ? [o1, 0] : a, to: [number, number] = s === 0 && !left ? [o0, 0] : b
       if (s === 0 && ow >= W - .5) return
@@ -984,7 +1000,7 @@ const factory: Pattern = {
       for (const [e, w] of [[e1, 1], [e0, -1]]) { const tri = [q(hi, H + .1, e), q(hi, H + .1 + rise, e), q(lo, H + .1, e)]; kit.flat((across ? w * sign > 0 : w * sign < 0) ? tri : tri.reverse(), wall, tint) }
     }
     const inOffice = (x: number, z: number) => x > o0 - 1.5 && x < o1 + 1.5 && z > -od - 1.5
-    for (let k = 0; k < set('stacks'); k++) { const x = left ? x1 - 2.5 - k * 3.2 : x0 + 2.5 + k * 3.2, z = -d + 3; if (Math.abs(x) < W / 2 - 1.5) kit.put(`stack:${Math.round(H + 9)}`, x, H - 1, z) }
+    for (let k = 0; k < set('stacks'); k++) { const x = left ? x1 - 2.5 - k * 3.2 : x0 + 2.5 + k * 3.2, z = -d + 3; if (x > x0 + 1.5 && x < x1 - 1.5) kit.put(`stack:${Math.round(H + 9)}`, x, H - 1, z) }
     for (let k = 0; k < Math.min(10, W * d / 160); k++) { const x = x0 + 2 + c() * (W - 4), z = -d + 2 + c() * (d - 4), u = across ? (sign > 0 ? x1 - x : x - x0) : sign > 0 ? -z : z + d; if (!inOffice(x, z)) kit.put('vent', x, H + .1 + rise * (1 - (u % t) / t) - .15, z) }
 
     // the yard: lorries at the docks, silos, parking along the edges
@@ -999,8 +1015,8 @@ const factory: Pattern = {
       for (let k = 0; k < 3; k++) { const x = (left ? x0 : x1) + (left ? 1 : -1) * (2 + k * 3.4), z = -d - 2.4; if (dock !== 2 && back > 6 && lot.free(x - 1.6, z - 1.6, x + 1.6, z + 1.6)) { kit.put(`silo:${Math.round(H)}`, x, lot.ground(x, z), z); lot.take(x - 1.6, z - 1.6, x + 1.6, z + 1.6) } }
     }
     const full = set('cars') / 100, zs = lot.corners.map(p => p[1])
-    for (let z = -d - back + 7.8; z > Math.min(...zs) + 5 && z < -d - 4; z += 11.5) { const [lo, hi] = lot.reach(z - 2.5); lot.parking(lo + 2.4, hi - 2.2, z, full) }
-    for (const s of [0, 1]) if (gaps[s] > 8) for (let z = -1; z > -d; z -= 2.5) { // bays across, at the side of the plot
+    if (through) for (let z = -d - back + 7.8; z > Math.min(...zs) + 5 && z < -d - 4; z += 11.5) { const [lo, hi] = lot.reach(z - 2.5); lot.parking(lo + 2.4, hi - 2.2, z, full) }
+    for (const s of [0, 1]) if (through && gaps[s] > 8) for (let z = -1; z > -d; z -= 2.5) { // bays across, at the side of the plot
       const [lo, hi] = lot.reach(z - 1.2), a = s ? hi - 7.3 : lo + 2.3
       if (!lot.free(a, z - 2.5, a + 5, z, 1.5)) continue
       for (const e of [z, z - 2.5]) lot.lay(PLAIN, LINE, a, e - .05, a + 5, e + .05, .09)
