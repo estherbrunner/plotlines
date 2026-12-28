@@ -107,6 +107,17 @@ export const CHUNK = 64
 export const plant = (l: Land) => {
   const { n, cell, height: h, trees, species, biome, climate, setup } = l, K = (n - 1) / CHUNK
   const data: number[] = [], kind: number[] = [], start = new Int32Array(K * K + 1)
+  // rivers wind between the cells: no tree stands in the water or right at its edge
+  const R = 32, W = Math.ceil(WORLD / R), reach: number[][] = Array.from({ length: W * W }, () => []), spot = (v: number) => clamp((v + WORLD / 2) / R | 0, 0, W - 1)
+  for (const p of l.rivers) for (let k = 4; k < p.length; k += 4) {
+    const wide = Math.max(4, p[k - 1], p[k + 3]) / 2 + 2, ax = p[k - 4], az = p[k - 3], bx = p[k], bz = p[k + 1]
+    for (let j = spot(Math.min(az, bz) - wide); j <= spot(Math.max(az, bz) + wide); j++) for (let i = spot(Math.min(ax, bx) - wide); i <= spot(Math.max(ax, bx) + wide); i++) reach[j * W + i].push(ax, az, bx, bz, wide)
+  }
+  const wet = (x: number, z: number) => {
+    const r = reach[spot(z) * W + spot(x)]
+    for (let k = 0; k < r.length; k += 5) { const dx = r[k + 2] - r[k], dz = r[k + 3] - r[k + 1], a = clamp(((x - r[k]) * dx + (z - r[k + 1]) * dz) / (dx * dx + dz * dz || 1), 0, 1); if (Math.hypot(r[k] + a * dx - x, r[k + 1] + a * dz - z) < r[k + 4]) return true }
+    return false
+  }
   for (let cj = 0; cj < K; cj++) for (let ci = 0; ci < K; ci++) {
     start[cj * K + ci] = kind.length
     for (let j = cj * CHUNK; j < (cj + 1) * CHUNK; j++) for (let i = ci * CHUNK; i < (ci + 1) * CHUNK; i++) {
@@ -116,6 +127,7 @@ export const plant = (l: Land) => {
       const warm = climate.band(h[c]).warm
       const tall = sp === 0 ? (warm < 15 ? 14 : 24) : sp === 1 ? (biome[c] === BIOME.RAINFOREST ? 34 : 21) : sp === 2 ? 9 : 3
       const x = clamp(i + fx - .5, 0, n - 1), z = clamp(j + fz - .5, 0, n - 1), i0 = Math.min(n - 2, x | 0), j0 = Math.min(n - 2, z | 0), a = x - i0, b = z - j0
+      if (wet(-WORLD / 2 + x * cell, -WORLD / 2 + z * cell)) continue
       const y = h[j0 * n + i0] * (1 - a) * (1 - b) + h[j0 * n + i0 + 1] * a * (1 - b) + h[(j0 + 1) * n + i0] * (1 - a) * b + h[(j0 + 1) * n + i0 + 1] * a * b
       data.push(-WORLD / 2 + x * cell, y, -WORLD / 2 + z * cell, Math.max(1.5, tall * (.7 + .6 * u) * (.25 + .75 * smoothstep(9, 12.5, warm))))
       kind.push(sp)

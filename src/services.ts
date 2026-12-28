@@ -129,6 +129,8 @@ const CLAIM = 10
 const settles = (s: Site) => s.what === 'new' || s.what === 'replace' || s.what === 'depot'
 /** what having all the plots it wants is worth to a facility, as a share of what it costs to build */
 const SPACE = .25
+/** metres within which people count as living around a place */
+const AMONG = 400
 /** looks for a site with as many plots as wanted, and with half as many wherever there is none */
 const largest = <T>(plots: number, find: (plots: number) => T | null | undefined) => {
   for (let n = plots; n > 0; n >>= 1) { const x = find(n); if (x) return x }
@@ -616,7 +618,11 @@ export class Services {
     if (sim.policy.wait && this.pressing.until > sim.month) return p.kind === this.pressing.kind && this.dire(p) ? sim.fund : 0
     // a bridge to new land is an investment like buying that land
     if (p.kind === CROSSING && s.opens) return this.goal ? 0 : sim.fund
+    // what is in use already is kept up before anything new, parks included
+    if (p.topic === 'renew' && p.kind >= ESSENTIAL && (useful(p.kind) || p.kind === PARK)) return (!this.goal || sim.policy.wait) && this.solvent ? sim.fund : 0
     if (useful(p.kind)) return !this.goal && (!sim.policy.wait || this.sound) ? sim.fund : 0
+    // small ones too, once the savings are more than the city needs for land and for a bad month
+    if (sim.policy.wait && !this.goal && p.kind < ESSENTIAL && !this.dire(p) && p.topic === 'build' && s.what !== 'replace' && s.price <= 2 * sim.cityIncome) return Math.max(0, sim.fund - sim.cityIncome - sim.saving)
     // the executive drops what is merely useful for what the city needs
     return this.dire(p) || (!this.goal || sim.policy.wait > 0 && useful(this.goal.kind)) && p.kind < ESSENTIAL && (p.topic !== 'build' || s.what === 'replace' || s.price > 2 * sim.cityIncome) ? sim.fund : 0
   }
@@ -762,6 +768,17 @@ export class Services {
   /** a large plot faces a street between two junctions: it belongs to the one it was looked for at */
   private move(p: number, node: number) { const { pnode } = this.sim.map, list = this.nodePlots[pnode[p]]; list.splice(list.indexOf(p), 1); pnode[p] = node; this.nodePlots[node].push(p) }
   /** some junctions beside open land */
+  /** How far a place lies from where people live, 0 to 1: schools, hospitals and courts belong among homes, not wherever land is cheap. */
+  lonely(kind: number, town: number[]): (n: number) => number {
+    if (!teaches(kind) && kind !== HOSPITAL && kind !== COURT) return () => 0
+    const { map: m } = this.sim, seen = new Map<number, number>()
+    const around = (n: number) => { let x = seen.get(n); if (x === undefined) { x = 0; for (let k = 0; k < m.nodes; k++) if (this.residents[k] && Math.hypot(m.nx[k] - m.nx[n], m.ny[k] - m.ny[n]) < AMONG) x += this.residents[k]; seen.set(n, x) } return x }
+    const step = Math.max(1, town.length / 60 | 0)
+    let sum = 0, count = 0
+    for (let i = 0; i < town.length; i += step) { sum += around(town[i]); count++ }
+    const usual = sum / Math.max(1, count)
+    return n => usual ? clamp(1 - around(n) / (.5 * usual), 0, 1) : 0
+  }
   roomy(r: Rng, most: number, town: number[]) {
     const { sim } = this, own = (k: number) => sim.open[k], out: number[] = []
     for (let c = 0; c < most * 5 && out.length < most && town.length; c++) { const n = town[r.int(town.length)]; if (!out.includes(n) && sim.map.open(n, own)) out.push(n) }
@@ -897,7 +914,7 @@ export class Services {
   /** Cheap land: for a prison where few live, for a court near the centre. */
   ownSite(kind: number, level: number) { return largest(spec(kind).plots[level], n => this.ownOn(kind, level, n)) }
   private ownOn(kind: number, level: number, count: number): Site | undefined {
-    const { sim } = this, { map: m } = sim, c = CLASSES[level], e = spec(kind), r = new Rng(sim.o.seed, level, sim.month, kind === PRISON ? 92 : 93), all = this.town(), inner = kind === COURT ? all.filter(n => sim.zone(n) === 0) : all, town = inner.length ? inner : all, cost = e.cost * c.cost * sim.publicPrice, effect = effectOf(kind, level), wide = e.wide[level] ? this.roomy(r, 25, town) : []
+    const { sim } = this, { map: m } = sim, c = CLASSES[level], e = spec(kind), r = new Rng(sim.o.seed, level, sim.month, kind === PRISON ? 92 : 93), all = this.town(), inner = kind === COURT ? all.filter(n => sim.zone(n) === 0) : all, town = inner.length ? inner : all, cost = e.cost * c.cost * sim.publicPrice, effect = effectOf(kind, level), wide = e.wide[level] ? this.roomy(r, 25, town) : [], lonely = this.lonely(kind, all)
     let best: Site | undefined, top = -1e18
     for (let i = 0; i < 40 + wide.length && town.length; i++) {
       const node = i < 40 ? town[r.int(town.length)] : wide[i - 40]
@@ -905,7 +922,7 @@ export class Services {
       for (let n = 0; n < m.nodes; n++) if (this.residents[n] && Math.hypot(m.nx[n] - m.nx[node], m.ny[n] - m.ny[node]) < e.radius) near += this.residents[n]
       for (const plots of i < 40 ? this.nodePlots[node].map(p => this.lot(p, count)) : this.sites(e.wide[level], node).map(p => [p])) {
         if (!plots) continue
-        const land = plots.reduce((s, q) => s + sim.worth(q) * 1.1, 0), price = cost + land + this.dig(plots), score = -price - plots.reduce((s, q) => s + sim.bUnits[q], 0) * 40000 + (kind === PRISON ? near * effect * 20000 : -sim.centreDist[node] * 1e7) + (i < 40 ? 0 : cost * ROOMY)
+        const land = plots.reduce((s, q) => s + sim.worth(q) * 1.1, 0), price = cost + land + this.dig(plots), score = -price - plots.reduce((s, q) => s + sim.bUnits[q], 0) * 40000 + (kind === PRISON ? near * effect * 20000 : -sim.centreDist[node] * 1e7) + (i < 40 ? 0 : cost * ROOMY) - lonely(node) * cost
         if (score > top) { top = score; best = { what: 'new', name: e.names[level], mark: -1, level, plots, node, size: c.size, land, price, gain: 0, harm: 0, near, effect, monthly: cost * UPKEEP + (e.staff * c.staff * sim.meanWageNow + e.running * c.running * sim.level) * e.capacity * c.size / 1000 } }
       }
     }
@@ -1094,7 +1111,7 @@ export class Services {
       const extra = close * (e.effect > 0 || e.by === 'minutes' ? .6 : .2)
       spots.push({ node, want: Math.max(load, gain, pool * .2), gain: gain + extra, worth: urge + extra, stir, near: around })
     }
-    const out: Site[] = []
+    const out: Site[] = [], lonely = this.lonely(k, town)
     for (const level of levels) {
       const c = CLASSES[level], usual = this.room(k, c.size), effect = effectOf(k, level)
       // in money: one resident newly served is worth three times what a usual facility costs per head
@@ -1106,7 +1123,7 @@ export class Services {
         if (!plots) return
         const high = tall(x), cap = usual * high, land = founding ? 0 : plots.reduce((s, q) => s + sim.worth(q) * 1.1, 0), price = land + e.cost * c.cost * high * (founding ? 1 : sim.publicPrice) + (founding ? 0 : this.dig(plots))
         // those who live or work there have to move
-        const moved = plots.reduce((s, q) => s + sim.bUnits[q], 0), score = value(x) - price - moved * 40000 + roomy * e.cost * c.cost * tall(x)
+        const moved = plots.reduce((s, q) => s + sim.bUnits[q], 0), score = value(x) - price - moved * 40000 + (roomy - lonely(x.node)) * e.cost * c.cost * tall(x)
         if (score > top) { top = score; best = { what: 'new', name: e.names[level] + (high > 1 ? `, ${high === 2 ? 'twice' : 'three times'} as high` : ''), want: teaches(k) ? x.want : undefined, mark: -1, level, plots, node: x.node, size: c.size * high, land, price, gain: Math.round(Math.min(x.gain, cap)), harm: Math.max(0, -x.stir * effect / e.weight / Math.max(1, x.gain)), near: x.near, effect, monthly: e.cost * c.cost * high * sim.publicPrice * UPKEEP + (e.staff * c.staff * sim.meanWageNow + e.running * c.running * sim.level) * this.expect * Math.max(x.gain, cap * .4) / 1000 } }
       }
       const good = spots.filter(x => this.permitted(x.node, k, level)).sort((a, b) => value(b) - value(a))
@@ -1131,7 +1148,8 @@ export class Services {
     if (f) {
       f.works = month + WORKS_MONTHS
       if (s.what === 'extend') { f.size += s.size; f.steps++ }
-      else if (s.what === 'patch') f.renewed += this.life(f) * .2 * 12 | 0
+      // repairs make it work again however long it was neglected, or the money would be wasted
+      else if (s.what === 'patch') f.renewed = Math.max(f.renewed, month - Math.round(this.life(f) * 14.4)) + (this.life(f) * .2 * 12 | 0)
       else { f.level = s.level; f.renewed = month }
       f.ask = s.what === 'extend' ? f.ask : month + 36
       return

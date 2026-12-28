@@ -185,6 +185,8 @@ const ELSE_FUMES = .2
 /** share of customers, guests and research lost where the air is worst */
 const SPOIL = .35
 const ELSE_RENT = 18, ELSE_MIN = 22, ELSE_TAX = .19
+/** share of its income a city that pays its bills gains from more land, however much it spends on its services */
+const MARGIN = .08
 /** months without migration, so the first homes and jobs get filled */
 const WARMUP = 12
 const BASKETS = 4
@@ -510,8 +512,10 @@ export class Sim {
     /** streets there are at a junction, or only the main ones */
     const ways = (n: number, major = 0) => { let k = 0; for (let j = m.inStart[n]; j < m.inStart[n + 1]; j++) k += +(t.built[m.inLink[j]] && m.major[m.inLink[j]] >= major); return k }
     const inside = this.reachable(), wish: { e: number; b?: Branch & { gone: number[]; version: number }; n: number; worth: number; price: number; land: number }[] = []
+    // where nothing is laid out yet, as at the far end of a new bridge, the city's average has to do
+    const usual = { full: taken / Math.max(1, ready), land: value.reduce((s, x) => s + x, 0) / Math.max(1, ready) }
     const judge = (ends: number[], area: number, len: number, major: number, price: number, detour: number) => {
-      const A = ends.reduce((s, n) => s + around(n, all), 0), full = A ? ends.reduce((s, n) => s + around(n, used), 0) / A : 0, land = A ? ends.reduce((s, n) => s + around(n, value), 0) / A : 0
+      const A = ends.reduce((s, n) => s + around(n, all), 0), full = A ? ends.reduce((s, n) => s + around(n, used), 0) / A : usual.full, land = A ? ends.reduce((s, n) => s + around(n, value), 0) / A : usual.land
       // a street that joins two others spares detours; one that goes on from a dead end comes before one that opens a new side
       const joins = ends.length > 1, goesOn = ends.some(n => ways(n) === 1), main = major && ends.some(n => ways(n, 1))
       return { price, land: land * area, worth: full > (joins || goesOn ? .4 : .55) ? (land * area * .5 * full ** 2 + LINKED * len * ((joins ? .4 : 0) + (main ? .8 : major ? .4 : 0))) * (joins ? 1 + .08 * Math.min(6, detour) : 1) * (goesOn ? 1.6 : 1) / price : 0 }
@@ -578,8 +582,8 @@ export class Sim {
     for (let p = 0; p < m.plots; p++) if (this.ready[p]) { now += woods[p] * m.area[p]; once += m.woods[p] * m.area[p] }
     return once ? now / once : 0
   }
-  /** what an average tile leaves the city each year after paying for its services */
-  tileYield() { return (this.cityNet - this.services.provision) * 12 / this.openTiles }
+  /** What an average tile leaves the city each year after paying for its services. A city that spends all it has on better services still gains by growing. */
+  tileYield() { return Math.max(this.cityNet - this.services.provision, this.cityCash >= 0 && !this.bank.late ? MARGIN * this.cityIncome : 0) * 12 / this.openTiles }
   /** what the city puts aside for the next tile, so parks and landmarks do not eat up every surplus first; after a purchase they have two years */
   saving = 0; bought = -99
   /** what is built in a month, in money, averaged over about two years: private buildings, new streets and land */ building = 0; private begun = 0
