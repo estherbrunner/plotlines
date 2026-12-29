@@ -28,8 +28,9 @@ None open.
 
 ## Next
 
-1. T93: homes above shops, with T95: no huge gardens behind offices, and T97: hotels in buildings of their own.
-2. T100: no awkward gaps between plots, with T95 or right after it.
+1. T108: enough parks in a large city.
+2. T93: homes above shops, with T95: no huge gardens behind offices, and T97: hotels in buildings of their own.
+3. T100: no awkward gaps between plots, with T95 or right after it.
 
 T92 (trees) fits in whenever a small graphics task does.
 
@@ -61,6 +62,9 @@ Decided on 2026-12-24:
 - Crises are rare but dangerous, about one a decade. A city with a reserve gets through.
 - One running city is saved automatically.
 
+- [ ] T108 Enough parks in a large city (Esther, 2026-12-29). With almost a million people, park service drops to 25%, even at 150% of the staff. She gets at most one proposal a year, nearly always with a pocket park recommended, too small for the dense homes around it.
+  - From the code, not measured yet: only one proposal per service is open at a time, so a yearly budget brings one park a year at most. The choice goes by price per person reached, and that favours the smallest, as it did with fire stations (T105). Parks cannot be extended or rebuilt larger. More staff does not make room.
+  - Ideas: several parks per budget in a large city, a size that fits the people living around, parks that grow onto neighbouring plots. Check whether other services hit the limit of one proposal at a time too.
 - [ ] T6 Forecasts: demand per department, cost and return of each proposal, and the city's finances.
 - [ ] T75 The bill for neglect. After years of too little staff, Esther set a city of 500,000 back to 100%. The worst service came only then: it borrowed 6 billion for worn-out facilities, and the interest almost broke it. That this is dear is right, but the budget should show it coming: what the backlog of renewals would cost by now, next to what a cut saves. Check whether everything is renewed at once, so that works close many facilities in the same years. Repairs work better since T85, so measure again first. With T6.
 - [ ] T12 Who is for and against a proposal, and why, from the model's figures; where the interests of departments conflict. Needs T6.
