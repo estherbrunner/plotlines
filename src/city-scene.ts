@@ -125,7 +125,7 @@ export class CityScene {
   clear() {
     for (const p of this.parts) this.empty(p)
     this.buildings.clear(); this.parts = []; this.look = undefined; this.stale.clear()
-    this.group.clear(); this.tags.clear(); for (const f of this.frames.children) (f as THREE.Line).geometry.dispose(); this.frames.clear()
+    this.group.clear(); for (const o of this.tags.children) this.unsign(o); this.tags.clear(); for (const f of this.frames.children) (f as THREE.Line).geometry.dispose(); this.frames.clear()
   }
   empty(p: Part) {
     p.group.traverse(x => { const o = x as THREE.Mesh; if (o.geometry) forget(o, o.geometry !== this.box) })
@@ -529,9 +529,13 @@ export class CityScene {
     this.glyphs.set(key, g = new THREE.SpriteMaterial({ map, sizeAttenuation: false, depthTest: false, fog: false, toneMapped: false }))
     return g
   }
+  private unsign(s: THREE.Object3D) { s.dispatchEvent({ type: 'dispose' } as never) }
+  /** signs in use so far. They are kept from month to month: the renderer remembers each one it has drawn until it is told to forget it. */
+  private tagged = 0
   sprite(mat: THREE.SpriteMaterial, x: number, y: number, z: number) {
-    const s = new THREE.Sprite(mat), c = (mat.map as THREE.CanvasTexture).image as HTMLCanvasElement
-    s.scale.set(c.width / 2300, c.height / 2300, 1); s.position.set(x, y, z); s.renderOrder = 10; this.tags.add(s)
+    const s = this.tags.children[this.tagged++] as THREE.Sprite ?? new THREE.Sprite(mat), c = (mat.map as THREE.CanvasTexture).image as HTMLCanvasElement
+    s.scale.set(c.width / 2300, c.height / 2300, 1); s.position.set(x, y, z); s.renderOrder = 10; if (s.material !== mat) { this.unsign(s); s.material = mat }
+    if (!s.parent) this.tags.add(s)
   }
   /** the middle of a site, in metres from the middle of the land */
   place(m: Mapping, w: SiteInfo): [number, number] | undefined {
@@ -585,7 +589,7 @@ export class CityScene {
   }
   framed = ''
   label({ map: m, view: v, city, tag, tile, plot, spot }: Look) {
-    this.tags.clear(); this.point(m, spot); this.fence(m, v.held)
+    this.tagged = 0; this.point(m, spot); this.fence(m, v.held)
     const s = this.shift, mid = (p: number) => [(m.poly[p * 8] + m.poly[p * 8 + 4]) / 2 - s, (m.poly[p * 8 + 1] + m.poly[p * 8 + 5]) / 2 - s]
     for (const f of city?.facilities ?? []) {
       const [x, z] = mid(f.plots[0])
@@ -603,6 +607,7 @@ export class CityScene {
       const x = (t % T + .5) * w - s, z = ((t / T | 0) + .5) * w - s
       this.sprite(this.glyph(tag(t), '#16181d66', '#e4e6eb', true), x, Math.max(0, this.land.heightAt(x, z)) + 30, z)
     })
+    for (const old of this.tags.children.slice(this.tagged)) { this.unsign(old); this.tags.remove(old) }
     const key = sale.join() + '/' + tile
     if (key === this.framed && this.frames.children.length) return
     this.framed = key

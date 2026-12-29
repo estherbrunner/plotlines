@@ -18,6 +18,10 @@ None open.
   - Look at: fix the amount for Utilities or Education at 100%, for another department at 80%, and see after 10 to 20 years what was renewed. Departments without a fixed amount work as before.
   - Found on the way, for T71: a mayor who accepts everything owes 11 to 15 months of income by year 15, also without fixed amounts; with 75 to 80% for all departments less, and nothing is worn, but services are worse.
 
+- [ ] T102 A large city no longer stops the browser tab (Esther: the page stopped answering in year 150, with 350,000 people).
+  - The signs over public buildings and land for sale were made anew every month, and the graphics library kept all the old ones, about 0.6 MB a month in a city of 167,000. Now they are reused, and memory stays the same.
+  - Look at: open the saved city of year 150 and let it run on.
+
 ## Next
 
 1. T71: larger and cleaner facilities sooner, and more to decide early.
