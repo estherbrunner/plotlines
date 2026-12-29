@@ -24,8 +24,8 @@ const CLOSE = 220
 const settings = Object.fromEntries(Object.keys(PATTERNS).map(id => [id, defaults(id as PatternId)])) as Record<PatternId, Record<string, number>>
 let blocks: Block[] = [], rows = new Map<PatternId, Block[]>(), book = true
 
-interface Case { label: string; wide: number; deep: number; share: number; floors: number; /** rise per metre towards the back and to the right */ back?: number; right?: number; /** how far the back is shifted sideways */ skew?: number; shop?: boolean; trade?: Site['trade']; /** which part of a public building */ part?: number; of?: number }
-const PUBLIC = new Set<PatternId>(['school', 'university', 'hospital', 'police', 'fire', 'court', 'prison'])
+interface Case { label: string; wide: number; deep: number; share: number; floors: number; /** rise per metre towards the back and to the right */ back?: number; right?: number; /** how far the back is shifted sideways */ skew?: number; shop?: boolean; trade?: Site['trade']; /** which part of a public building */ part?: number; of?: number; /** 1 for the usual one of its kind */ size?: number }
+const PUBLIC = new Set<PatternId>(['school', 'university', 'hospital', 'police', 'fire', 'court', 'prison', 'park'])
 const CASES: Record<PatternId, Case[]> = {
   house: [
     { label: 'Ordinary plot', wide: 23, deep: 32, share: .17, floors: 2 }, { label: 'Narrow', wide: 10, deep: 32, share: .27, floors: 2 }, { label: 'Wide: a terrace', wide: 36, deep: 30, share: .32, floors: 2 },
@@ -65,6 +65,10 @@ const CASES: Record<PatternId, Case[]> = {
   police: [ { label: 'Police', wide: 60, deep: 42, share: .75, floors: 2 }, { label: 'Police post', wide: 24, deep: 18, share: .75, floors: 4 }, { label: 'Yard', wide: 20, deep: 36, share: .75, floors: 3, part: 1, of: 2 } ],
   fire: [ { label: 'Fire station', wide: 60, deep: 42, share: .75, floors: 2 }, { label: 'Fire station, small plot', wide: 22, deep: 32, share: .75, floors: 3 }, { label: 'Yard', wide: 16, deep: 42, share: .75, floors: 2, part: 1, of: 2 }, { label: 'Fire station on a slope', wide: 44, deep: 42, share: .75, floors: 2, right: .07 } ],
   court: [ { label: 'Court', wide: 48, deep: 42, share: .75, floors: 3 }, { label: 'Court, small plot', wide: 22, deep: 30, share: .75, floors: 5 }, { label: 'Court on a slope', wide: 44, deep: 40, share: .75, floors: 4, back: .12 } ],
+  park: [
+    { label: 'Pocket park', wide: 30, deep: 38, share: .75, floors: 1, size: .4 }, { label: 'Pocket park, small plot', wide: 14, deep: 30, share: .75, floors: 1, size: .4, part: 1, of: 2 }, { label: 'Fountain', wide: 34, deep: 42, share: .75, floors: 1, part: 2, of: 6 }, { label: 'Playground in a park', wide: 34, deep: 42, share: .75, floors: 1, part: 1, of: 6 }, { label: 'Pond', wide: 40, deep: 46, share: .75, floors: 1, part: 0, of: 6 }, { label: 'Meadow', wide: 34, deep: 42, share: .75, floors: 1, part: 3, of: 6 },
+    { label: 'Neighbourhood park', wide: 150, deep: 110, share: .75, floors: 1 }, { label: 'City park', wide: 260, deep: 200, share: .75, floors: 1, size: 2 }, { label: 'Park on a slope', wide: 90, deep: 70, share: .75, floors: 1, back: .1, right: .04 },
+  ],
   prison: [ { label: 'Prison', wide: 93, deep: 65, share: .75, floors: 3 }, { label: 'Large prison', wide: 150, deep: 95, share: .75, floors: 4 }, { label: 'Long plot', wide: 111, deep: 42, share: .75, floors: 4 } ],
 }
 const noon = (): [number, number] => { const a = value('sun') * Math.PI / 180; return [Math.sin(a), Math.cos(a)] }
@@ -83,11 +87,11 @@ const tray = (site: Site) => {
 
 const showRow = (id: PatternId) => {
   for (const b of rows.get(id) ?? []) { scene.remove(b.group); b.dispose() }
-  const list = CASES[id], gap = 9, width = list.reduce((s, c) => s + c.wide + gap, -gap), front = { hotel: 320, store: 255, office: 175, house: 75, flats: 10, factory: -95, school: -225, university: -345, hospital: -475, police: -650, fire: -720, court: -790, prison: -860 }[id]
+  const list = CASES[id], gap = 9, width = list.reduce((s, c) => s + c.wide + gap, -gap), front = { hotel: 320, store: 255, office: 175, house: 75, flats: 10, factory: -95, school: -225, university: -345, hospital: -475, police: -650, fire: -720, court: -790, prison: -860, park: -1010 }[id]
   let x = -width / 2
   const made = list.map((c, i) => {
     const x0 = x, s = c.skew ?? 0, low = Math.min(0, c.deep * (c.back ?? 0)) - c.wide / 2 * Math.abs(c.right ?? 0) - Math.abs(s * (c.right ?? 0)), site: Site = {
-      poly: [x0, front, x0 + c.wide, front, x0 + c.wide + s, front - c.deep, x0 + s, front - c.deep], share: c.share, floors: c.floors, seed: value('seed') * 100 + i, sun: noon(), shop: c.shop, trade: c.trade, civic: PUBLIC.has(id) ? { part: c.part ?? 0, of: c.of ?? 1, size: 1, seed: value('seed') * 100 + i } : undefined,
+      poly: [x0, front, x0 + c.wide, front, x0 + c.wide + s, front - c.deep, x0 + s, front - c.deep], share: c.share, floors: c.floors, seed: value('seed') * 100 + i, sun: noon(), shop: c.shop, trade: c.trade, civic: PUBLIC.has(id) ? { part: c.part ?? 0, of: c.of ?? 1, size: c.size ?? 1, seed: value('seed') * 100 + i } : undefined,
       height: (X, Z) => -low + (front - Math.min(Z, front)) * (c.back ?? 0) + (X - x0 - c.wide / 2) * (c.right ?? 0),
     }
     x += c.wide + gap + s

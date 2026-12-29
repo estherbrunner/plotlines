@@ -2,6 +2,7 @@
 import { FRONT, footprint, type Footprint } from './footprint.ts'
 import { unit } from './rng.ts'
 import { court, fire, hospital, police, prison, school, university, type Civic, type CivicId } from './civic.ts'
+import { park } from './park.ts'
 import { ASPHALT, BRICK, CONCRETE, GLASS, GRASS, GRAVEL, Kit, METAL, PAVING, PLAIN, PLASTER, SEAM, TILES, WOOD, rgb, type Opening, type Rgb, type V3 } from './kit.ts'
 
 /** a plot as the simulation knows it: corners x, z (two at the street, then the two at the back), share under the building, floors */
@@ -1033,7 +1034,7 @@ const factory: Pattern = {
   },
 }
 
-export const PATTERNS = { house, flats, office, store, hotel, factory, school, university, hospital, police, fire, court, prison } satisfies Record<string, Pattern> as Record<'house' | 'flats' | 'office' | 'store' | 'hotel' | 'factory' | CivicId, Pattern>
+export const PATTERNS = { house, flats, office, store, hotel, factory, school, university, hospital, police, fire, court, prison, park } satisfies Record<string, Pattern> as Record<'house' | 'flats' | 'office' | 'store' | 'hotel' | 'factory' | CivicId, Pattern>
 export type PatternId = keyof typeof PATTERNS
 export const defaults = (id: PatternId): Record<string, number> => Object.fromEntries(PATTERNS[id].params.map(p => [p.key, p.value]))
 

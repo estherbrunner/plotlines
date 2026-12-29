@@ -4,8 +4,8 @@ import { unit } from './rng.ts'
 import { CLADDING, DARK_FRAME, FLAT_WALLS, GREENS, LAWN, LINE, OLD_BRICK, ROOFS, SLABS, STONE, STONES, TAR, clamp, darker, facade, plant, type Lot, type Pattern, type Skin } from './patterns.ts'
 
 /** Which part of a public building stands on a plot: 0 the main one, on the largest plot, then the others by size. `seed` is the same for all of them, so that they look alike. */
-export interface Civic { part: number; of: number; size: number; seed: number }
-export type CivicId = 'school' | 'university' | 'hospital' | 'police' | 'fire' | 'court' | 'prison'
+export interface Civic { part: number; of: number; size: number; seed: number; /** where ways lead on to the next plot of a park, x and z as for the plot */ gates?: [number, number][] }
+export type CivicId = 'school' | 'university' | 'hospital' | 'police' | 'fire' | 'court' | 'prison' | 'park'
 type Trade = 'primary' | 'secondary' | 'vocational'
 /** floor space in m² at size 1, the most floors, and what the plots after the first are for */
 interface Program { id: CivicId; trade?: Trade; room: number; most: number; parts: string[] }
@@ -15,6 +15,7 @@ const PROGRAMS: Record<number, Program> = {
   2: { id: 'school', trade: 'primary', room: 3200, most: 4, parts: ['gym', 'play', 'block', 'block', 'play', 'block', 'green'] },
   3: { id: 'hospital', room: 20000, most: 12, parts: ['block', 'block', 'green', 'block', 'cars', 'block', 'green'] },
   8: { id: 'school', trade: 'secondary', room: 8000, most: 5, parts: ['gym', 'block', 'sport', 'block', 'block', 'green', 'block'] },
+  9: { id: 'park', room: 0, most: 1, parts: ['green'] },
   10: { id: 'school', trade: 'vocational', room: 5500, most: 5, parts: ['works', 'block', 'cars', 'works', 'block', 'green', 'block'] },
   11: { id: 'university', room: 12000, most: 7, parts: ['library', 'block', 'green', 'block', 'block', 'green', 'block'] },
   16: { id: 'prison', room: 5000, most: 4, parts: ['main'] },
@@ -27,7 +28,7 @@ export const civicOf = (kind: number, size: number, areas: number[], seed: numbe
   if (!p) return
   const order = areas.map((_, i) => i).sort((a, b) => areas[b] - areas[a]), part = areas.map((_, i) => order.indexOf(i))
   // the floor space is spread over the plots with buildings; small plots are built up more densely
-  const built = areas.reduce((s, a, i) => { const role = roleOf(p, part[i]); return s + (OPEN.has(role) || LOW.has(role) ? 0 : a * cover(a)) }, 0), floors = clamp(Math.round(p.room * size / Math.max(1, built)), p.id === 'fire' || p.trade === 'primary' ? 1 : 2, p.most)
+  const built = areas.reduce((s, a, i) => { const role = roleOf(p, part[i]); return s + (OPEN.has(role) || LOW.has(role) ? 0 : a * cover(a)) }, 0), floors = clamp(Math.round(p.room * size / Math.max(1, built)), p.id === 'park' || p.id === 'fire' || p.trade === 'primary' ? 1 : 2, p.most)
   return areas.map((_, i) => ({ id: p.id, trade: p.trade, floors, civic: { part: part[i], of: areas.length, size, seed } }))
 }
 /** whether a kind of public building can be told by its shape */

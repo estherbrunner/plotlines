@@ -6,7 +6,7 @@ export type Rgb = readonly [number, number, number]
 export const rgb = (hex: number): Rgb => [hex >> 16, hex >> 8 & 255, hex & 255].map(c => { const s = c / 255; return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4 }) as unknown as Rgb
 
 /** what a surface is made of; the shader draws its pattern in metres */
-export const PLASTER = 0, BRICK = 1, CONCRETE = 2, METAL = 3, TILES = 4, SEAM = 5, WOOD = 6, ASPHALT = 7, PAVING = 8, GRASS = 9, GRAVEL = 10, GLASS = 11, PLAIN = 12
+export const PLASTER = 0, BRICK = 1, CONCRETE = 2, METAL = 3, TILES = 4, SEAM = 5, WOOD = 6, ASPHALT = 7, PAVING = 8, GRASS = 9, GRAVEL = 10, GLASS = 11, PLAIN = 12, WATER = 13
 /** what a part of a piece is made of */
 export const FIXED = 0, TINTED = 1, PANE = 2, STEEL = 3, LEAF = 4, PAINT = 5, DISPLAY = 6
 
@@ -200,6 +200,21 @@ const PIECES: Record<string, (...n: number[]) => Shape> = {
   slide: () => { const s = new Shape(), w = .32; s.box(-.5, 1.5, -1.9, .5, 1.58, -.9, rgb(0x9a7248)); for (const x of [-.46, .46]) for (const z of [-1.86, -.94]) s.box(x - .05, 0, z - .05, x + .05, 2.4, z + .05, rgb(0x9a7248)); s.quad([-w, .25, 1.6], [w, .25, 1.6], [w, 1.58, -.9], [-w, 1.58, -.9], WHITE, TINTED).quad([w, .2, 1.6], [-w, .2, 1.6], [-w, 1.5, -.9], [w, 1.5, -.9], WHITE, TINTED); for (const x of [-w, w]) s.quad([x, .25, 1.6], [x, 1.58, -.9], [x, 1.78, -.9], [x, .45, 1.6], WHITE, TINTED).quad([x, .45, 1.6], [x, 1.78, -.9], [x, 1.58, -.9], [x, .25, 1.6], WHITE, TINTED); for (let k = 0; k < 5; k++) s.box(-.4, .25 + k * .28, -2.1, .4, .3 + k * .28, -1.95, GREY, STEEL); return s.tri([-.6, 2.4, -1.4], [.6, 2.4, -1.4], [0, 3, -1.4], WHITE, TINTED).quad([-.7, 2.35, -.8], [.7, 2.35, -.8], [.7, 2.9, -1.4], [-.7, 2.9, -1.4], WHITE, TINTED).quad([.7, 2.35, -2], [-.7, 2.35, -2], [-.7, 2.9, -1.4], [.7, 2.9, -1.4], WHITE, TINTED) },
   /** a frame of bars to climb */
   climber: () => { const s = new Shape(), t = .04; for (const x of [-1.2, 0, 1.2]) for (const z of [-1.2, 0, 1.2]) s.box(x - t, 0, z - t, x + t, x || z ? 1.8 : 2.8, z + t, WHITE, TINTED); for (const y of [.9, 1.8]) for (const e of [-1.2, 0, 1.2]) s.box(-1.2, y - t, e - t, 1.2, y + t, e + t, WHITE, TINTED).box(e - t, y - t, -1.2, e + t, y + t, 1.2, WHITE, TINTED); return s },
+  /** a round basin, a bowl on a column in its middle, and jets of water */
+  fountain: r => {
+    const s = new Shape(), rim = rgb(0xbdb6a8), foam = rgb(0xe9f1f4)
+    s.round(0, 0, 0, .55, r, r, 28, rim)
+    for (let k = 0; k < 28; k++) { const p = (i: number, q: number, y: number): V3 => [q * Math.cos(i / 28 * 6.2832), y, -q * Math.sin(i / 28 * 6.2832)]; s.quad(p(k, r * .86, .56), p(k, r + .1, .56), p(k + 1, r + .1, .56), p(k + 1, r * .86, .56), STONE); s.tri([0, .565, 0], p(k, r * .86, .565), p(k + 1, r * .86, .565), WHITE, PANE) }
+    s.round(0, .5, 0, 1.3, .22, .16, 10, rim).round(0, 1.3, 0, 1.55, .2, r * .3, 16, rim).round(0, 1.55, 0, 2.6, .07, .02, 6, foam)
+    const jet = (a: number, r0: number, r1: number, y0: number, y1: number, top: number) => { for (let i = 0; i < 6; i++) { const q = (t: number): V3 => { const e = r0 + (r1 - r0) * t; return [e * Math.cos(a), y0 + (y1 - y0) * t + 4 * top * t * (1 - t), -e * Math.sin(a)] }, [x, y, z] = q(i / 6), [X, Y, Z] = q((i + 1) / 6), w = .035, u = -Math.sin(a) * w, v = -Math.cos(a) * w; s.quad([x - u, y, z - v], [x + u, y, z + v], [X + u, Y, Z + v], [X - u, Y, Z - v], foam).quad([X - u, Y, Z - v], [X + u, Y, Z + v], [x + u, y, z + v], [x - u, y, z - v], foam).quad([x, y - w, z], [X, Y - w, Z], [X, Y + w, Z], [x, y + w, z], foam).quad([x, y + w, z], [X, Y + w, Z], [X, Y - w, Z], [x, y - w, z], foam) } }
+    for (let k = 0; k < 8; k++) jet(k / 8 * 6.2832, r * .28, r * .6, 1.5, .56, .12)
+    for (let k = 0; k < 10; k++) jet((k + .5) / 10 * 6.2832, r * .82, r * .4, .56, .56, r * .3)
+    return s
+  },
+  reeds: () => { const s = new Shape(); for (let k = 0; k < 14; k++) { const a = k * 2.4, q = .12 + .3 * (k * 7 % 10) / 10, x = q * Math.cos(a), z = q * Math.sin(a), h = .7 + .7 * (k * 3 % 7) / 7, c = rgb([0x6f7f3e, 0x84904a, 0x5d7038][k % 3]), t: V3 = [x * 1.7, h, z * 1.7]; s.tri([x - .03, 0, z], [x + .03, 0, z], t, c).tri([x + .03, 0, z], [x - .03, 0, z], t, c); if (k % 4 === 0) s.box(t[0] - .025, h - .1, t[2] - .025, t[0] + .025, h + .16, t[2] + .025, rgb(0x5b3d26)) } return s },
+  stone: () => new Shape().blob(0, .12, 0, .55, .34, rgb(0x9a968c), 3, 1),
+  /** boards on posts that reach l metres out along z */
+  jetty: l => { const s = new Shape(), wood = rgb(0x8d6f4e); for (let z = 0; z < l; z += .3) s.box(-.8, 0, z, .8, .07, z + .27, wood); for (let z = .3; z <= l; z += Math.max(1, (l - .5) / 2)) for (const x of [-.75, .75]) s.box(x - .07, -1.2, z - .07, x + .07, .35, z + .07, rgb(0x6b5238)); return s },
   shed: () => new Shape().box(-1.3, 0, -1, 1.3, 2, 1, WHITE, TINTED).quad([-1.5, 1.95, 1.2], [1.5, 1.95, 1.2], [1.5, 2.45, -1.2], [-1.5, 2.45, -1.2], DARK).quad([-1.5, 1.9, 1.2], [-1.5, 2.4, -1.2], [1.5, 2.4, -1.2], [1.5, 1.9, 1.2], DARK).box(-.4, .05, 1, .4, 1.85, 1.03, rgb(0x5b4a3a)),
 }
 /** a window raised above its origin */

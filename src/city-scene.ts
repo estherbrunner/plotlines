@@ -35,6 +35,21 @@ interface Role { h: number; park: boolean; ready: boolean; civic?: NonNullable<R
 /** m² of a plot */
 const quad = (q: ArrayLike<number>, p: number) => Math.abs([0, 1, 2, 3].reduce((a, k) => { const i = p * 8 + k * 2, j = p * 8 + (k + 1) % 4 * 2; return a + q[i] * q[j + 1] - q[j] * q[i + 1] }, 0)) / 2
 
+/** where the ways of a park lead from one of its plots to the next: the middle of what two of their edges share */
+const gatesOf = (q: ArrayLike<number>, plots: number[], shift: number) => plots.map(p => {
+  const out: [number, number][] = [], at = (p: number, k: number) => [q[p * 8 + k % 4 * 2], q[p * 8 + k % 4 * 2 + 1]]
+  for (let k = 0; k < 4; k++) {
+    const [a, b] = [at(p, k), at(p, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]
+    for (const o of plots) if (o !== p) for (let j = 0; j < 4; j++) {
+      const [s, t] = [at(o, j), at(o, j + 1)].map(c => [(c[0] - a[0]) * u[0] + (c[1] - a[1]) * u[1], Math.abs((c[0] - a[0]) * u[1] - (c[1] - a[1]) * u[0])]), from = Math.max(0, Math.min(s[0], t[0])), to = Math.min(l, Math.max(s[0], t[0]))
+      if (Math.max(s[1], t[1]) < BESIDE && to - from > 6) out.push([a[0] + u[0] * (from + to) / 2 - shift, a[1] + u[1] * (from + to) / 2 - shift])
+    }
+  }
+  return out
+})
+/** plots of a park no further apart than so many metres are one */
+const BESIDE = 4
+
 /** The running city on its land: realistic buildings, or plain blocks where there is no pattern yet and in map layers. */
 export class CityScene {
   land: LandScene; worker?: Worker; data?: LandData; look?: Look
@@ -207,11 +222,11 @@ export class CityScene {
     const { map: m, view: v, city } = look
     this.original = m.woods
     const role = new Map<number, Role>()
-    for (const f of city?.facilities ?? []) { const civic = f.mark < 0 ? civicOf(f.kind, f.size, f.plots.map(p => quad(m.poly, p)), f.plots[0]) : undefined; f.plots.forEach((p, k) => role.set(p, { civic: civic?.[k], h: f.mark >= 0 ? PRIDE[f.mark] : TALL[f.kind] * (.7 + .3 * Math.min(3, f.size)), park: f.kind === PARK, ready: f.ready })) }
+    for (const f of city?.facilities ?? []) { const civic = f.mark < 0 ? civicOf(f.kind, f.size, f.plots.map(p => quad(m.poly, p)), f.plots[0]) : undefined; if (civic && f.kind === PARK && f.plots.length > 1) gatesOf(m.poly, f.plots, this.shift).forEach((g, k) => { civic[k].civic.gates = g }); f.plots.forEach((p, k) => role.set(p, { civic: civic?.[k], h: f.mark >= 0 ? PRIDE[f.mark] : TALL[f.kind] * (.7 + .3 * Math.min(3, f.size)), park: f.kind === PARK, ready: f.ready })) }
     this.shown = v.built; this.takeIn(m); this.level(m)
     for (let t = 0; t < this.parts.length; t++) {
       const part = this.parts[t]
-      const plots = part.plots.map(p => { const r = role.get(p); return (r || v.busy[p] ? `${m.grown?.[p] ?? 0}:` : '') + (r ? `${r.h | 0}${r.park ? 'k' : ''}${r.ready ? '' : 'b'}${r.civic ? `${r.civic.floors}/${r.civic.civic.part}/${r.civic.civic.of}` : ''}` : v.busy[p] ? 'b' : v.use[p] < 0 ? '' : `${v.floors[p]}/${v.foot[p].toFixed(1)}/${m.grown?.[p] ?? 0}/${this.pattern(v, p)}`) }), key = plots.join() + '|' + part.links.map(e => this.shown[e] ? this.shown[e] === 2 ? 'w' : 1 + v.lanes[e] : 0).join('')
+      const plots = part.plots.map(p => { const r = role.get(p); return (r || v.busy[p] ? `${m.grown?.[p] ?? 0}:` : '') + (r ? `${r.h | 0}${r.park ? 'k' : ''}${r.ready ? '' : 'b'}${r.civic ? `${r.civic.floors}/${r.civic.civic.part}/${r.civic.civic.of}${r.park ? `/${r.civic.civic.size}/${r.civic.civic.gates?.flat().map(Math.round) ?? ''}` : ''}` : ''}` : v.busy[p] ? 'b' : v.use[p] < 0 ? '' : `${v.floors[p]}/${v.foot[p].toFixed(1)}/${m.grown?.[p] ?? 0}/${this.pattern(v, p)}`) }), key = plots.join() + '|' + part.links.map(e => this.shown[e] ? this.shown[e] === 2 ? 'w' : 1 + v.lanes[e] : 0).join('')
       if (key !== part.key) { this.empty(part); this.raise(part, look, role); part.key = key; part.tint = '' }
       const tint = part.blocks.map(b => b.ids.map(p => look.colour(p)).join()).join('|')
       if (tint !== part.tint) { for (const { mesh, ids } of part.blocks) { ids.forEach((p, i) => mesh.setColorAt(i, this.hue(look.colour(p)))); mesh.instanceColor!.needsUpdate = true } part.tint = tint }
@@ -263,13 +278,12 @@ export class CityScene {
     cells.forEach((c, k) => {
       const at = t * CELLS * CELLS + k
       if (!c.plots.length && !this.buildings.cells.has(at)) return
-      const plain = new THREE.Group(); stand(c, plain); part.group.add(plain); this.buildings.put(at, c.plots, plain)
+      const plain = new THREE.Group(); stand(c, plain); this.grove(c.plots.filter(b => b.id === 'park').map(b => b.seed), m, plain); part.group.add(plain); this.buildings.put(at, c.plots, plain)
     })
     const way: number[] = [], ways: number[] = [], deck: number[] = [], decks: number[] = []
     for (const e of part.links) if (this.shown[e]) if (m.over[e] === 2) this.portals(m, e, deck, decks); else this.street(m, e, HALF[m.major[e]] + LANE * v.lanes[e], way, ways, deck, decks)
     if (ways.length) mesh(way, ways, this.road)
     if (decks.length) mesh(deck, decks, this.bridge)
-    this.grove(part, m, role)
   }
   bridge = new THREE.MeshStandardNodeMaterial({ color: 0xa39c90, roughness: .9, side: THREE.DoubleSide })
 
@@ -464,17 +478,17 @@ export class CityScene {
   }
 
   crown = new THREE.IcosahedronGeometry(.5, 1).scale(.8, 1, .8).translate(0, .55, 0); leaf = new THREE.MeshStandardMaterial({ color: 0x46702f, flatShading: true, roughness: .9 })
-  /** parks get trees of their own, wherever they are */
-  grove(part: Part, m: Mapping, role: Map<number, { park: boolean; ready: boolean }>) {
+  /** trees for parks while they are drawn plainly */
+  grove(plots: number[], m: Mapping, to: THREE.Group) {
     const spots: THREE.Matrix4[] = []
-    for (const p of part.plots) if (role.get(p)?.park && role.get(p)!.ready) for (let k = 0; k < 9; k++) {
+    for (const p of plots) for (let k = 0; k < 9; k++) {
       const a = (k % 3 + .2 + .6 * unit(p, k, 1, 5)) / 3, b = ((k / 3 | 0) + .2 + .6 * unit(p, k, 2, 5)) / 3, q = (c: number) => (m.poly[p * 8 + c] * (1 - a) + m.poly[p * 8 + 2 + c] * a) * (1 - b) + (m.poly[p * 8 + 6 + c] * (1 - a) + m.poly[p * 8 + 4 + c] * a) * b
       const x = q(0) - this.shift, z = q(1) - this.shift, h = 9 + 7 * unit(p, k, 3, 5)
       spots.push(new THREE.Matrix4().makeScale(h, h, h).setPosition(x, this.land.heightAt(x, z) - .5, z))
     }
     if (!spots.length) return
     const g = new THREE.InstancedMesh(this.crown.clone(), this.leaf, spots.length)
-    spots.forEach((s, i) => g.setMatrixAt(i, s)); g.computeBoundingSphere(); g.castShadow = g.receiveShadow = true; part.group.add(g)
+    spots.forEach((s, i) => g.setMatrixAt(i, s)); g.computeBoundingSphere(); g.castShadow = g.receiveShadow = true; to.add(g)
   }
 
   /** trees go where something is built and wither where the air is bad */

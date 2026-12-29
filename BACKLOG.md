@@ -8,27 +8,17 @@ None open.
 
 ## Ready to test
 
-- [ ] T104 The map helps with investment decisions. Confirmed by Esther on 2026-12-29. Added at her wish:
-  - The city moves to an option as soon as the pointer rests on it.
-  - Look at: whether it moves too much or too little while you compare projects.
-
-- [ ] T71 Larger and cleaner facilities sooner, with T105, better service in a dense city.
-  - A full police or fire station, school, clinic or plant can make way for a larger one on the land the city has, if needed with up to three neighbouring plots. It stays open meanwhile. A worn one can be replaced by a larger one instead of being renewed.
-  - Where five or more stand already, the ministers look for larger ones rather than more small ones, unless people live too far away.
-  - A cleaner plant is proposed as soon as it pays for itself within fifteen years, from about year 8. Before, ministers never recommended it for the cheapest plants.
-  - Ministers recommend small loans, up to three months of income, for services the city cannot do without. If much is urgent at once, they choose cheaper versions above eight months.
-  - Measured in cities left to themselves: after 110 years no volunteer fire stations are left (25 and 16 before), fumes at homes are down by a quarter to a third, service is the same. With a mayor who accepts everything, building starts in year 4 to 9 rather than 12, and debt after 20 years is 11 to 12 months of income instead of 13. Service still falls between years 13 and 20.
-  - Look at: a new city until about year 15; and, in an older dense one, whether the fire stations grow.
-
-- [ ] T106 One set of controls for money (Esther, 2026-12-29, after T11).
-  - Cash flow and the yearly budget show the same table of departments, with the same controls. What was under "Taxes and rules", "Public services" and "What else the city pays for" is now in the line of its department; land tax and income tax are in the income line.
-  - Under Cash flow, changes count at once. On budget day, amounts for departments count when the budget is accepted.
-  - Amounts can now also be fixed while the city decides by itself. They follow its growth at each New Year.
-  - Look at: whether you find everything, and whether Planning and Transport are too long when open.
+- [ ] T108 Enough parks in a large city, and nicer ones.
+  - Up to six parks are proposed at once, each for another district: one, and one more for every 15,000 people without. The recommended size is the one that fits the people around it. A crowded park can get neighbouring plots.
+  - Parks no longer wait for a full purse: a month of income has to be left, or the savings pay.
+  - Measured in four cities of 70,000 to 90,000 people: after seven years parks reach 80 to 90% of the people in three of them and 36% in the fourth, which put them off longer, instead of 9 to 13%. Well-being is a little higher, other services about the same.
+  - Over 100 years twelve cities of the full check have 7% more people in all, and ten are better off. The dry coast has 87,000 instead of 122,000 people and lower well-being: look at it with T109.
+  - Parks have trails that lead on from plot to plot, benches, lamps, flower beds and trees, and the larger ones ponds, fountains, playgrounds and ball courts. Their K is gone in the standard view.
+  - Look at: park service in the city of almost a million over some ten years, whether six park projects in one budget are too many to read, and the parks from close by.
 
 ## Next
 
-1. T108: enough parks in a large city.
+1. T109: several projects at once for every service in a very large city.
 2. T93: homes above shops, with T95: no huge gardens behind offices, and T97: hotels in buildings of their own.
 3. T100: no awkward gaps between plots, with T95 or right after it.
 
@@ -41,7 +31,7 @@ T92 (trees) fits in whenever a small graphics task does.
   - Step 3: patterns for the rest, in parts that can be tested one by one. Until then they stay plain.
     - 3a, offices, research, shops and hotels, is done: Esther recognises offices and shops, and stepped blocks convince (2026-12-28). Hotels are drawn but hardly ever appear, see T97.
     - 3b, schools, universities, hospitals, police, fire stations, courts and prisons, is done: Esther finds them quite recognisable (2026-12-29).
-    - 3c: plants for power, water, waste and sewage, bus depots, parks and landmarks. Then their letter signs go as well (T103).
+    - 3c: plants for power, water, waste and sewage, bus depots and landmarks; parks are done with T108. Then their letter signs go as well (T103).
 - [ ] T92 Trees of one kind. In the woods and on open land they are smooth balls and cones up to 25 m high, in gardens leafy ones of about 6 m (`inbox/2026-12-28-144407-…`). Esther prefers the garden trees, but wants to keep the trees that are typical of each climate zone. Draw the wild ones with leaves in the same way, one shape per typical tree (broad crowns, firs, cypresses, palms), at sizes that go with the houses, and let gardens use some of them. Watch the speed: there are many more of them, so from afar they stay simple, in the same colours and outlines. Some also stand in the street (`inbox/2026-12-28-145255-…`).
 - [ ] T4 `npm run shots`: pictures of fixed scenes (lands, seasons, near and far, map layers) in a headless browser, before and after side by side. The scripts that made the pictures for T84 are a start.
 - [ ] T9 Visual clues in the city: decay, vacancy, wealth, jams, missing services. Start with two or three pictures to choose from. After T84, step 2, because the clues sit on the new walls and roofs.
@@ -62,11 +52,13 @@ Decided on 2026-12-24:
 - Crises are rare but dangerous, about one a decade. A city with a reserve gets through.
 - One running city is saved automatically.
 
-- [ ] T108 Enough parks in a large city (Esther, 2026-12-29). With almost a million people, park service drops to 25%, even at 150% of the staff. She gets at most one proposal a year, nearly always with a pocket park recommended, too small for the dense homes around it.
-  - From the code, not measured yet: only one proposal per service is open at a time, so a yearly budget brings one park a year at most. The choice goes by price per person reached, and that favours the smallest, as it did with fire stations (T105). Parks cannot be extended or rebuilt larger. More staff does not make room.
-  - Ideas: several parks per budget in a large city, a size that fits the people living around, parks that grow onto neighbouring plots. Check whether other services hit the limit of one proposal at a time too.
+- [ ] T109 Several projects at once for every service in a very large city. Esther's city 1 with 904,000 people, year 275 (`inbox/2026-12-29-142221-…`): police stations are built for 596,000, fire stations for 652,000, primary schools for 24,400 of 47,600 pupils, and there are 5.8 billion in the purse, more than five months of income. The ministers propose one project per service at a time, and the largest police headquarters has room for 15,000, since people expect twice as much per head as at the start.
+  - Checked for every service, from that report. Missing room, and how many of the largest projects it takes: police 34%, 21; fire 28%, 17; primary schools 49%, 51 (each has room for 455 at most); vocational schools 20%, 3; waste 18%, 6; hospitals and sewage 7%, 2 each. All of them together cost about seven months of income. Secondary schools serve 59% and had no proposal open: find out why. Water, power and the university are fine, courts and prisons as well.
+  - Parks already get several at once (T108). For the others, choosing one drops every other proposal for the same service: in `answer` and `propose` of `services.ts`, `recommend` of `mayor.ts` and the budget page.
+  - Ideas: several proposals in different districts, as for parks; or one proposal for a programme of several buildings, so that the budget does not list dozens. Consider larger classes for very large cities.
 - [ ] T6 Forecasts: demand per department, cost and return of each proposal, and the city's finances.
 - [ ] T75 The bill for neglect. After years of too little staff, Esther set a city of 500,000 back to 100%. The worst service came only then: it borrowed 6 billion for worn-out facilities, and the interest almost broke it. That this is dear is right, but the budget should show it coming: what the backlog of renewals would cost by now, next to what a cut saves. Check whether everything is renewed at once, so that works close many facilities in the same years. Repairs work better since T85, so measure again first. With T6.
+- [ ] T110 Panels per department, better organised and easier to take in (Esther, 2026-12-29, after T106). Waits for Esther: more experience with the game first, then directions.
 - [ ] T12 Who is for and against a proposal, and why, from the model's figures; where the interests of departments conflict. Needs T6.
 - [ ] T10 Move the automatic decisions out of the player's options, but keep them for tests. Needs T7, T9 and T12. Ends the milestone with a playtest.
 

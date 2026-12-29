@@ -93,7 +93,7 @@ export class CityBuildings {
     if (!c) this.cells.set(at, c = { plain, key: '', plots: [], made: [] })
     c.plain = plain; c.plots = plots
     // the ground may have been levelled for a street
-    const key = plots.map(b => [b.id, b.shop, b.trade, b.seed, b.floors, b.share.toFixed(2), b.civic?.part, b.civic?.of, b.civic?.size, ...[0, 1, 2, 3].flatMap(k => [b.poly[k * 2].toFixed(1), b.poly[k * 2 + 1].toFixed(1), this.land.heightAt(b.poly[k * 2], b.poly[k * 2 + 1]).toFixed(1)])].join()).join('|')
+    const key = plots.map(b => [b.id, b.shop, b.trade, b.seed, b.floors, b.share.toFixed(2), b.civic?.part, b.civic?.of, b.civic?.size, b.civic?.gates?.flat().map(Math.round).join('/'), ...[0, 1, 2, 3].flatMap(k => [b.poly[k * 2].toFixed(1), b.poly[k * 2 + 1].toFixed(1), this.land.heightAt(b.poly[k * 2], b.poly[k * 2 + 1]).toFixed(1)])].join()).join('|')
     if (key !== c.key) { c.key = key; this.waiting.add(c); if (!plots.length) this.make(c) }
     this.dress(c)
   }

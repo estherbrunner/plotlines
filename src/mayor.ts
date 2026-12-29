@@ -2,7 +2,7 @@
 import { DEPARTMENTS, RENEWALS, REPAIRS, RUNNING, STAFF, TRANSPORT } from './accounts.ts'
 import { TERM, annuity } from './bank.ts'
 import { city as tell, type PublicInfo, type SiteInfo } from './info.ts'
-import { ESSENTIAL, INVEST, STREET } from './services.ts'
+import { ESSENTIAL, INVEST, PARK, STREET } from './services.ts'
 import type { Sim, Stats } from './sim.ts'
 
 export type Proposal = PublicInfo['proposals'][number]
@@ -35,7 +35,7 @@ export const recommend = (city: PublicInfo, plan: Choices, start: Purse) => {
   const list = [...city.proposals].sort((a, b) => +b.urgent - +a.urgent || +(b.kind < ESSENTIAL) - +(a.kind < ESSENTIAL))
   for (const p of list) {
     if (p.doubt || p.kind < ESSENTIAL && p.topic !== 'renew' && list.some(q => q !== p && q.kind === p.kind && q.topic !== 'renew' && plan.has(q.id))) continue
-    const w = left(city, plan, start), keep = (p.topic === 'replace' ? .4 : p.kind < ESSENTIAL || p.kind >= STREET ? .7 : 2) * w.income
+    const w = left(city, plan, start), keep = (p.topic === 'replace' ? .4 : p.kind < ESSENTIAL || p.kind >= STREET ? .7 : p.kind === PARK ? 1 : 2) * w.income
     const may = (s: SiteInfo) => !s.gone && !clash(city, plan, p, s), loan = (most: number) => Math.min(lends(p, w), Math.max(0, most * w.income - (w.debt ?? 0) - w.lent))
     const fits = (s: SiteInfo) => may(s) && s.price <= (p.urgent ? w.cash + loan(HEAVY) : w.cash - keep + (p.kind < ESSENTIAL && p.topic !== 'replace' ? loan(INVEST) : 0)) + saved(s, w)
     const cheaper = p.urgent ? p.sites.map((_, k) => k).filter(k => p.sites[k].price < p.sites[p.pick].price).sort((a, b) => p.sites[b].price - p.sites[a].price) : [], all = [p.pick, ...cheaper]
