@@ -8,16 +8,6 @@ None open.
 
 ## Ready to test
 
-- [ ] T11 The rest of the budget day: ministers spend their amount by themselves.
-  - A fixed amount now includes money for renewals. The minister puts it by, nobody else may use it, and renews what is worn without asking. For what already works badly they spend up to 10% ahead and make do with less staff afterwards. What is still too expensive comes to the next budget.
-  - Facilities that open during the year bring the money for their staff with them.
-  - The budget says what is due for renewal within a year, and what is put by for it.
-  - Bars in the departments table under Cash flow show costs and investments. Esther finds them helpful (2026-12-29); at 80% of the staff for police, firefighters, education and health, well-being drops and most people stay, as expected. With less for Utilities, people start to leave only once the plants are worn and service is noticeably worse (Esther, 2026-12-29).
-  - A new pace, 2 months a second: a year lasts 6 seconds instead of 3.
-  - `verify` has two more cities, whose mayor accepts every yearly budget, one of them with fixed amounts.
-  - Look at: fix the amount for Utilities or Education at 100%, for another department at 80%, and see after 10 to 20 years what was renewed. Departments without a fixed amount work as before.
-  - Found on the way, for T71: a mayor who accepts everything owes 11 to 15 months of income by year 15, also without fixed amounts; with 75 to 80% for all departments less, and nothing is worn, but services are worse.
-
 - [ ] T104 The map helps with investment decisions. Confirmed by Esther on 2026-12-29. Added at her wish:
   - The city moves to an option as soon as the pointer rests on it.
   - Look at: whether it moves too much or too little while you compare projects.
@@ -95,6 +85,7 @@ Decided on 2026-12-25: lands differ in difficulty, but on none may a city be doo
 
 ## Streets and traffic (changes the economy, new baseline)
 
+- [ ] T107 Roads to other towns take credible routes (Esther, `inbox/2026-12-29-132403-…`, city 1, year 209). The road leaving in the south-east follows the coast, turns north through a side valley past three lakes and ends in a tunnel, though the land looks flat enough for a direct way along the coast or past the first lake. Find out where it is meant to lead, and what makes the direct way dearer. Saved cities keep the roads they have, or can no longer be opened: check first.
 The street pattern stays as it is (Esther, 2026-12-28). Widening works: of 348 jammed streets, 27 were still jammed a year later and 43 after five years. But they then carry about 65% more cars, and jams appear elsewhere, mostly in the centre and in new industrial zones. Most time in jams is lost by people driving to work, only 1 to 6% by lorries. Shopping trips are not counted.
 
 - [ ] T87 The transport minister looks ahead: widen streets before new homes, offices and industry fill them, not only for public buildings (T85), and propose a missing stretch of a main street where through traffic jams the centre (the former T17). Private buildings one by one hardly ever overload a street; many together do. Count through traffic apart from traffic that starts or ends in a place, and show the player where it comes from and goes to (the former T19).
