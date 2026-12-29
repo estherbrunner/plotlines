@@ -4,7 +4,7 @@ Milestone 1, Trustworthy, is reached (Esther, 2026-12-28): ten cities on all kin
 
 ## Decisions
 
-None open.
+- T112, the building line: how far from the middle of the street must houses stand? Proposal: 8 m along side streets, 13 m along main streets, arterial and tangential alike. The first leaves room for one or two widenings of a side street, the second for all three of a main street.
 
 ## Ready to test
 
@@ -23,7 +23,9 @@ None open.
 ## Next
 
 1. T93: homes above shops, with T95: no huge gardens behind offices, and T97: hotels in buildings of their own.
-2. T100: no awkward gaps between plots, with T95 or right after it.
+2. T112: a building line, so that streets can be widened later. Before T100, which hands out the land next to the streets.
+3. T100: no awkward gaps between plots, with T95 or right after it.
+4. T113: realistic streets and traffic, a new topic (Esther, 2026-12-29). Perhaps after T92.
 
 T92 (trees) fits in whenever a small graphics task does.
 
@@ -83,11 +85,22 @@ Decided on 2026-12-25: lands differ in difficulty, but on none may a city be doo
 - [ ] T107 Roads to other towns take credible routes (Esther, `inbox/2026-12-29-132403-…`, city 1, year 209). The road leaving in the south-east follows the coast, turns north through a side valley past three lakes and ends in a tunnel, though the land looks flat enough for a direct way along the coast or past the first lake. Find out where it is meant to lead, and what makes the direct way dearer. Saved cities keep the roads they have, or can no longer be opened: check first.
 The street pattern stays as it is (Esther, 2026-12-28). Widening works: of 348 jammed streets, 27 were still jammed a year later and 43 after five years. But they then carry about 65% more cars, and jams appear elsewhere, mostly in the centre and in new industrial zones. Most time in jams is lost by people driving to work, only 1 to 6% by lorries. Shopping trips are not counted.
 
+- [ ] T112 A building line (Esther, 2026-12-29). The city may want to widen a street, so houses keep a minimum distance from its middle, which can differ between main streets, arterial or tangential, and side streets.
+  - Today: a side street is 10 m wide and a main street 16 m, pavements included. Plots begin 6.5 m and 9.5 m from the middle. Each of up to three widenings adds 1.5 m on both sides, so a fully widened street reaches 9.5 m and 12.5 m: 3 m into the plots.
+  - Owners may own and use the strip in front of the line as a front garden, forecourt or parking, but not build there. When the city widens the street it buys the part it needs, so widening costs land as well. T100 gives leftovers up to the street to owners on the same terms.
+  - It holds for new buildings. Those that stand there already stay until they are replaced; until then the street cannot be widened there, or the city has to buy the house. Decide which when building it.
+  - Changes the economy: less room to build, dearer widenings. Compare the density of the centre before and after.
+- [ ] T113 Realistic streets and traffic (Esther, 2026-12-29). A direction for now, to be split into tasks that can be tested one by one. A first order:
+  - Streets drawn with lanes, pavements and pedestrian crossings, at widths that match the lanes the simulation counts. Needs T112.
+  - Junctions: roundabouts, traffic signals, right of way. First drawn, then with an effect on how many cars get through.
+  - Cars, lorries and buses that follow lanes and wait at junctions, so that jams can be seen where the simulation has them. Watch the speed in large cities.
+  - Trips other than to work: shopping, school, leisure, and buses for them as well. Today buses only carry commuters, and shopping trips are not counted. Changes the economy.
+  - Belongs together with T87 (looking ahead, through traffic) and T107 (credible roads to other towns).
 - [ ] T87 The transport minister looks ahead: widen streets before new homes, offices and industry fill them, not only for public buildings (T85), and propose a missing stretch of a main street where through traffic jams the centre (the former T17). Private buildings one by one hardly ever overload a street; many together do. Count through traffic apart from traffic that starts or ends in a place, and show the player where it comes from and goes to (the former T19).
 - [ ] T43 Buses beyond the way to work: shopping, school and visits. Today only commuters ride. Esther's test of T33: at 173,000 people 8 to 13% ride to work, but a city left to itself took about 150 years to build its first lines. More kinds of trips should make them worthwhile earlier.
 - [ ] T93 Homes above shops. Esther finds none, not even in the centre along busy streets (`inbox/2026-12-28-145255-…`), and there are none: a developer builds either homes or business premises. After 25 years a test city has 725 buildings with homes only, 277 with work only and none with both. Let a developer put business premises on the ground floor of flats where they earn more than homes there, as on a busy street. Then shops, restaurants, childcare and small offices can move in. The drawing already knows flats above a shop. Changes the economy; does part of T83, step 2.
 - [ ] T95 Offices, research and shops need no huge garden (`inbox/2026-12-28-161925-…`, city 1, year 74). When a developer has merged plots through to the other street and the building needs only the front, they split the land and sell the part facing the other street, where someone else can build. Changes the economy; fits with T93, because both change what developers do with a plot.
-- [ ] T100 No awkward gaps between plots (`inbox/2026-12-28-173336-…`, city 1, year 94). Every plot has four corners, so between plots, and between a plot and a bending street, strips and wedges are left that belong to nobody and fill with trees. Owners buy such leftovers next to their plot, up to the street or the neighbour, so that a plot can have more than four corners. Gardens, hedges and fences follow the new outline, buildings stay as they are. Leave alone what is large enough for a plot of its own, and what a street needs. Changes the economy (price of the land, land tax, trees); fits with T95, because both are about owners trading pieces of land.
+- [ ] T100 No awkward gaps between plots (`inbox/2026-12-28-173336-…`, city 1, year 94). Every plot has four corners, so between plots, and between a plot and a bending street, strips and wedges are left that belong to nobody and fill with trees. Owners buy such leftovers next to their plot, up to the street or the neighbour, so that a plot can have more than four corners. Gardens, hedges and fences follow the new outline, buildings stay as they are. Leave alone what is large enough for a plot of its own, and what a street needs. Changes the economy (price of the land, land tax, trees); fits with T95, because both are about owners trading pieces of land. Needs the building line (T112): what lies in front of it may be owned, but not built on.
 - [ ] T97 Hotels one can find. Esther saw none in a city with 1,800 hotel nights a month. A hotel in the simulation has at most 12 employees and 360 m², and rents one unit among workshops, shops and offices. The city draws a hotel only where at least a third of the firms in a building are hotels. In three test cities after 30 years, 3 of 20 buildings with hotels would show one. Let a hotel take a whole building, or build one, and grow with its guests. Changes the economy; fits with T93 and T95.
 - [ ] T83, step 2: fewer homes along main streets, where 50 to 60% of residents live and noise spoils the surroundings. Shops and offices bid more for plots there, the streets stay. Low priority.
 - [ ] T86 Main streets of a city that run side by side for some hundred metres, less than 40 m apart, as in cities 9 and 11 at the usual settings. Overland roads no longer do (T85). Low priority.
