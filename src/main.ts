@@ -688,7 +688,7 @@ const wishes = () => {
   $('ask').textContent = day ? `Budget for year ${year()}` : list.length ? `${list.length} proposal${list.length > 1 ? 's' : ''}` : `${later.length} for the budget`
   listed = key
   const goals = city?.goals ?? [], full = goals.length >= GOALS
-  const option = (p: Proposal, s: SiteInfo, i: number) => { const able = pays(p, s), never = !able && (s.gone || s.what === 'widen' || full); return `<div data-of="${p.id}" data-site="${i}"${able ? '' : never ? ' class="out"' : ' class="later"'}><button data-id="${p.id}" data-choice="${i}"${able ? '>' : never ? ' disabled>' : ' data-save="1">Save up for: '}${s.name}: ${million(s.price)}</button><p>${advice(p, i)}${brings(s, p.kind)} ${neighbours(s)}${s.gone ? ' No longer possible there.' : !able ? ` Neither the reserve nor savings or a loan can pay for it now.${s.what === 'widen' ? '' : full ? ` The city already saves up for ${GOALS} projects. Remove one under Finance and budget first.` : goals.length ? ` Would come after: ${goals.at(-1)!.name}.` : ''}` : terms(p, s, purse())}</p></div>` }
+  const option = (p: Proposal, s: SiteInfo, i: number) => { const able = pays(p, s), never = !able && (s.gone || s.what === 'widen' || full); return `<div data-of="${p.id}" data-site="${i}"${able ? '' : never ? ' class="out"' : ' class="later"'}><button data-id="${p.id}" data-choice="${i}"${able ? '>' : never ? ' disabled>' : ' data-save="1">Save up for: '}${s.name}: ${million(s.price)}</button><p>${advice(p, i)}${brings(s, p.kind)} ${neighbours(s)}${s.gone ? ' No longer possible there.' : !able ? ` Neither the reserve nor savings or a loan can pay for it now.${s.what === 'widen' ? '' : full ? ` The city already saves up for ${GOALS} projects. Remove one under Cash flow first.` : goals.length ? ` Would come after: ${goals.at(-1)!.name}.` : ''}` : terms(p, s, purse())}</p></div>` }
   $('proposals').innerHTML = (list.length ? '<p>Life goes on meanwhile.</p>' + list.map(p => `<article><h3>${LETTER[p.kind]} · ${TOPIC[p.kind]}</h3><p>${why(p)}${instead(p)}</p>${p.sites.map((s, i) => option(p, s, i)).join('')}<button data-id="${p.id}" data-choice="later">${p.kind === BUS ? 'Not for five years' : 'Not for two years'}</button></article>`).join('') : '')
     + (later.length ? `<article><h3>For the budget of year ${year() + 1}</h3><p>You decide about these at New Year.${later.some(p => p.urgent) ? ' What is urgent costs more than the ministers may still spend this year.' : ''}</p><ul>${later.map(p => `<li data-of="${p.id}" data-site="${p.pick}"><button data-show="${p.id}">${LETTER[p.kind]} · ${TOPIC[p.kind]}${p.name ? `: ${p.name}` : ''}${p.urgent ? ' <em>urgent</em>' : ''}</button></li>`).join('')}</ul></article>` : '')
 }
@@ -913,10 +913,17 @@ const confirmed = (ok: boolean) => {
 }
 /** shows a site on the map and, in 3D, flies there */
 const visit = (s: SiteInfo | undefined) => { shown = s; dirty = true; if (s && !flat()) scene?.visit(s) }
+let going = 0
 for (const type of ['pointerover', 'focusin', 'change']) for (const box of ['proposals', 'day-projects', 'day-table']) $(box).addEventListener(type, e => {
   const o = (e.target as HTMLElement).closest<HTMLElement>('[data-site]'), p = o && city?.proposals.find(x => x.id === +o.dataset.of!), to = p ? p.sites[+o!.dataset.site!] : undefined
+  if (type !== 'change' && to === shown) return
+  clearTimeout(going)
   if (type === 'change') visit(to)
-  else if (to !== shown) { shown = to; dirty = true }
+  else {
+    shown = to; dirty = true
+    // the city moves there once the pointer rests on it, not for everything it passes on its way
+    if (to && box === 'day-projects') going = window.setTimeout(() => { if (shown === to) visit(to) }, 250)
+  }
 })
 for (const type of ['pointerover', 'focusin']) $('day-projects').addEventListener(type, e => { const f = (e.target as HTMLElement).closest<HTMLElement>('[data-project]'); if (f) consider(+f.dataset.project!) })
 $('day').addEventListener('pointerleave', () => { if (shown) { shown = undefined; dirty = true } })
@@ -1033,7 +1040,7 @@ const facts = () => {
   const funds = ([['cash', 'Reserve', x.cityCash], ['fund', 'Savings', x.fund], ['debt', 'Owed to banks', x.debt]] as const).map(([id, name, v]) => ({ id, name, v, part: income > 0 ? Math.max(0, Math.min(1, v / income)) : 0 }))
   $('bars').querySelectorAll('i').forEach((i, k) => { i.style.width = `${funds[k].part * 100}%` })
   $('bars').ariaLabel = `${funds.map(f => `${f.name} ${million(f.v)}`).join(', ')}. A full bar is a year's income.`
-  $('b-money').title = `Finance and budget. ${$('bars').ariaLabel}`
+  $('b-money').title = `Cash flow. ${$('bars').ariaLabel}`
   if (board === 'money') $('funds').innerHTML = funds.map(f => `<span>${f.name}</span><b>${million(f.v)}</b><span class="bar"><i class="${f.id}" style="width:${f.part * 100}%"></i></span>`).join('')
   const g = city?.goals[0], more = (city?.goals.length ?? 0) - 1
   $('b-goal').hidden = !g

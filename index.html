@@ -74,7 +74,7 @@ table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:ta
   <h1>Plotlines</h1>
   <button class="fact" id="b-years" aria-controls="board" aria-expanded="false" title="Statistics over time"><b id="status">Loading…</b></button>
   <button class="fact" id="b-map" aria-controls="board" aria-expanded="false" title="Analysis with the map"><b id="pop">–</b> <small>people</small></button>
-  <button class="fact" id="b-money" aria-controls="board" aria-expanded="false" title="Finance and budget"><b id="cash">–</b> <small>in reserve</small><span class="bars" id="bars" role="img"><span class="bar"><i class="cash"></i></span><span class="bar"><i class="fund"></i></span><span class="bar"><i class="debt"></i></span></span></button>
+  <button class="fact" id="b-money" aria-controls="board" aria-expanded="false" title="Cash flow"><b id="cash">–</b> <small>in reserve</small><span class="bars" id="bars" role="img"><span class="bar"><i class="cash"></i></span><span class="bar"><i class="fund"></i></span><span class="bar"><i class="debt"></i></span></span></button>
   <button class="fact" id="b-goal" title="What the city saves up for" hidden><span><small id="goal-short"></small><span class="bar"><i class="fund" id="goal-bar"></i></span></span></button>
   <span class="gap"></span>
   <button id="ask" aria-controls="wanted" aria-expanded="false" hidden></button>
@@ -94,7 +94,7 @@ table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:ta
     <div class="top"><h2 id="day-title" tabindex="-1">Budget</h2><button class="close" id="day-close" aria-label="Hide the budget and look at the city">×</button></div>
     <div id="day-main">
       <div id="day-overview"><table><thead><tr><td class="keys"><i class="key firm"></i> costs &nbsp; <i class="key cash"></i> investments</td><th scope="col" id="day-last"></th><th scope="col" id="day-next"></th></tr></thead><tbody id="day-table" class="ledger"></tbody></table><p id="day-planned"></p><button id="day-open"></button></div>
-      <div id="day-review" hidden><button id="day-back">Back to the overview</button><p class="hint">What the ministers recommend is chosen as far as the reserve allows. The city shows how well it is served by what a project is for, and where such buildings stand already. Choose an option to see its place.</p><div id="day-projects"></div></div>
+      <div id="day-review" hidden><button id="day-back">Back to the overview</button><p class="hint">What the ministers recommend is chosen as far as the reserve allows. The city shows how well it is served by what a project is for, and where such buildings stand already. Rest on an option to see its place.</p><div id="day-projects"></div></div>
     </div>
     <footer><dl id="day-sum" aria-live="polite"></dl><button id="day-accept">Accept and start the year</button></footer>
   </section>
@@ -108,7 +108,7 @@ table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:ta
   <div id="shade" hidden></div>
   <section id="board" role="dialog" aria-label="The city in figures" hidden>
     <div id="tabs" role="tablist">
-      <button role="tab" id="tab-years" aria-controls="t-years">Statistics</button><button role="tab" id="tab-map" aria-controls="t-map">Analysis</button><button role="tab" id="tab-money" aria-controls="t-money">Finance and budget</button>
+      <button role="tab" id="tab-years" aria-controls="t-years">Statistics</button><button role="tab" id="tab-map" aria-controls="t-map">Analysis</button><button role="tab" id="tab-money" aria-controls="t-money">Cash flow</button>
       <span class="gap"></span><button class="close" id="board-close" aria-label="Close">×</button>
     </div>
     <div role="tabpanel" id="t-years" aria-labelledby="tab-years" hidden><p id="log"></p><div id="charts"></div></div>
