@@ -12,7 +12,7 @@ None open.
   - A fixed amount now includes money for renewals. The minister puts it by, nobody else may use it, and renews what is worn without asking. For what already works badly they spend up to 10% ahead and make do with less staff afterwards. What is still too expensive comes to the next budget.
   - Facilities that open during the year bring the money for their staff with them.
   - The budget says what is due for renewal within a year, and what is put by for it.
-  - Bars in the departments table under Cash flow show costs and investments. Esther finds them helpful (2026-12-29); cuts lower service and well-being as expected in all departments but Utilities. Open: what she saw there.
+  - Bars in the departments table under Cash flow show costs and investments. Esther finds them helpful (2026-12-29); at 80% of the staff for police, firefighters, education and health, well-being drops and most people stay, as expected. She may still test Utilities, or all departments at once.
   - A new pace, 2 months a second: a year lasts 6 seconds instead of 3.
   - `verify` has two more cities, whose mayor accepts every yearly budget, one of them with fixed amounts.
   - Look at: fix the amount for Utilities or Education at 100%, for another department at 80%, and see after 10 to 20 years what was renewed. Departments without a fixed amount work as before.
@@ -30,11 +30,16 @@ None open.
   - Measured in cities left to themselves: after 110 years no volunteer fire stations are left (25 and 16 before), fumes at homes are down by a quarter to a third, service is the same. With a mayor who accepts everything, building starts in year 4 to 9 rather than 12, and debt after 20 years is 11 to 12 months of income instead of 13. Service still falls between years 13 and 20.
   - Look at: a new city until about year 15; and, in an older dense one, whether the fire stations grow.
 
+- [ ] T106 One set of controls for money (Esther, 2026-12-29, after T11).
+  - Cash flow and the yearly budget show the same table of departments, with the same controls. What was under "Taxes and rules", "Public services" and "What else the city pays for" is now in the line of its department; land tax and income tax are in the income line.
+  - Under Cash flow, changes count at once. On budget day, amounts for departments count when the budget is accepted.
+  - Amounts can now also be fixed while the city decides by itself. They follow its growth at each New Year.
+  - Look at: whether you find everything, and whether Planning and Transport are too long when open.
+
 ## Next
 
-1. T106: the same controls under Cash flow and in the yearly budget.
-2. T93: homes above shops, with T95: no huge gardens behind offices, and T97: hotels in buildings of their own.
-3. T100: no awkward gaps between plots, with T95 or right after it.
+1. T93: homes above shops, with T95: no huge gardens behind offices, and T97: hotels in buildings of their own.
+2. T100: no awkward gaps between plots, with T95 or right after it.
 
 T92 (trees) fits in whenever a small graphics task does.
 
@@ -66,7 +71,6 @@ Decided on 2026-12-24:
 - Crises are rare but dangerous, about one a decade. A city with a reserve gets through.
 - One running city is saved automatically.
 
-- [ ] T106 One set of controls for money (Esther, 2026-12-29, after T11). She cannot tell what is controlled under "Finance and budget" and what in the yearly budget. They overlap only in part: taxes are the same sliders in both, but staff is a share per service in the one and an amount per department in the other, and most rules are only in the first. The tab is now called "Cash flow". Wanted: the same controls in both, under Cash flow to adjust while the city decides the budget by itself, in the yearly budget to review and adjust once a year.
 - [ ] T6 Forecasts: demand per department, cost and return of each proposal, and the city's finances.
 - [ ] T75 The bill for neglect. After years of too little staff, Esther set a city of 500,000 back to 100%. The worst service came only then: it borrowed 6 billion for worn-out facilities, and the interest almost broke it. That this is dear is right, but the budget should show it coming: what the backlog of renewals would cost by now, next to what a cut saves. Check whether everything is renewed at once, so that works close many facilities in the same years. Repairs work better since T85, so measure again first. With T6.
 - [ ] T12 Who is for and against a proposal, and why, from the model's figures; where the interests of departments conflict. Needs T6.
