@@ -12,15 +12,22 @@ None open.
   - Up to six parks are proposed at once, each for another district: one, and one more for every 15,000 people without. The recommended size is the one that fits the people around it. A crowded park can get neighbouring plots.
   - Parks no longer wait for a full purse: a month of income has to be left, or the savings pay.
   - Measured in four cities of 70,000 to 90,000 people: after seven years parks reach 80 to 90% of the people in three of them and 36% in the fourth, which put them off longer, instead of 9 to 13%. Well-being is a little higher, other services about the same.
-  - Over 100 years twelve cities of the full check have 7% more people in all, and ten are better off. The dry coast has 87,000 instead of 122,000 people and lower well-being: look at it with T109.
+  - Over 100 years twelve cities of the full check have 7% more people in all, and ten are better off. The dry coast fell from 122,000 to 87,000 people, and with T109 it is back at 123,000, so this was probably chance.
   - Parks have trails that lead on from plot to plot, benches, lamps, flower beds and trees, and the larger ones ponds, fountains, playgrounds and ball courts. Their K is gone in the standard view.
   - Look at: park service in the city of almost a million over some ten years, whether six park projects in one budget are too many to read, and the parks from close by.
+- [ ] T109 Several buildings of a service at once in a very large city.
+  - Where even one and a half of the largest projects would not close the gap, a minister proposes a bundle, for example “6 police headquarters”, each in the district that lacks most after those before it. One building, half of the bundle and all of it can be chosen, or saved up for. The map shows every place.
+  - A bundle has at most a quarter as many buildings as the city has of that service, and no more than 12. So it starts with eight of a kind, and smaller cities work as before.
+  - Single projects of other services are paid for first. For a bundle the city borrows only while it owes less than three months of income.
+  - Found on the way: ministers proposed large plots on which the city had built already. Such a proposal is impossible, and where every option was, it vanished without a word. That is probably why secondary schools had no proposal in Esther's city; not checked there.
+  - Measured in four stand-ins for a very large city, with facilities a quarter as large and people suddenly expecting twice as much: after five years services work at 73% instead of 67% on average.
+  - Over 100 years all twelve cities of the full check pass, with as many people in all as before. One small gentle city (gentle 6) ends about 12% smaller, in all six runs with slightly different numbers of founders. That comes from no longer proposing built-up plots, not from the bundles, which never appear there; why it costs that city people is not known.
+  - Look at: police, fire stations and primary schools in the city of almost a million over some ten years; whether secondary schools are proposed now; how long the city takes to prepare the proposals in autumn.
 
 ## Next
 
-1. T109: several projects at once for every service in a very large city.
-2. T93: homes above shops, with T95: no huge gardens behind offices, and T97: hotels in buildings of their own.
-3. T100: no awkward gaps between plots, with T95 or right after it.
+1. T93: homes above shops, with T95: no huge gardens behind offices, and T97: hotels in buildings of their own.
+2. T100: no awkward gaps between plots, with T95 or right after it.
 
 T92 (trees) fits in whenever a small graphics task does.
 
@@ -52,10 +59,6 @@ Decided on 2026-12-24:
 - Crises are rare but dangerous, about one a decade. A city with a reserve gets through.
 - One running city is saved automatically.
 
-- [ ] T109 Several projects at once for every service in a very large city. Esther's city 1 with 904,000 people, year 275 (`inbox/2026-12-29-142221-…`): police stations are built for 596,000, fire stations for 652,000, primary schools for 24,400 of 47,600 pupils, and there are 5.8 billion in the purse, more than five months of income. The ministers propose one project per service at a time, and the largest police headquarters has room for 15,000, since people expect twice as much per head as at the start.
-  - Checked for every service, from that report. Missing room, and how many of the largest projects it takes: police 34%, 21; fire 28%, 17; primary schools 49%, 51 (each has room for 455 at most); vocational schools 20%, 3; waste 18%, 6; hospitals and sewage 7%, 2 each. All of them together cost about seven months of income. Secondary schools serve 59% and had no proposal open: find out why. Water, power and the university are fine, courts and prisons as well.
-  - Parks already get several at once (T108). For the others, choosing one drops every other proposal for the same service: in `answer` and `propose` of `services.ts`, `recommend` of `mayor.ts` and the budget page.
-  - Ideas: several proposals in different districts, as for parks; or one proposal for a programme of several buildings, so that the budget does not list dozens. Consider larger classes for very large cities.
 - [ ] T6 Forecasts: demand per department, cost and return of each proposal, and the city's finances.
 - [ ] T75 The bill for neglect. After years of too little staff, Esther set a city of 500,000 back to 100%. The worst service came only then: it borrowed 6 billion for worn-out facilities, and the interest almost broke it. That this is dear is right, but the budget should show it coming: what the backlog of renewals would cost by now, next to what a cut saves. Check whether everything is renewed at once, so that works close many facilities in the same years. Repairs work better since T85, so measure again first. With T6.
 - [ ] T110 Panels per department, better organised and easier to take in (Esther, 2026-12-29, after T106). Waits for Esther: more experience with the game first, then directions.

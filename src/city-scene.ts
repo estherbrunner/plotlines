@@ -552,7 +552,7 @@ export class CityScene {
     if (!s.parent) this.tags.add(s)
   }
   /** the middle of a site, in metres from the middle of the land */
-  place(m: Mapping, w: SiteInfo): [number, number] | undefined {
+  place(m: Mapping, w: Pick<SiteInfo, 'plots' | 'links'>): [number, number] | undefined {
     const s = this.shift, p = w.plots[0], e = w.links[w.links.length >> 1]
     return p !== undefined ? [(m.poly[p * 8] + m.poly[p * 8 + 4]) / 2 - s, (m.poly[p * 8 + 1] + m.poly[p * 8 + 5]) / 2 - s] : e !== undefined ? [(m.nx[m.from[e]] + m.nx[m.to[e]]) / 2 - s, (m.ny[m.from[e]] + m.ny[m.to[e]]) / 2 - s] : undefined
   }
@@ -611,7 +611,7 @@ export class CityScene {
       const [x, z] = mid(f.plots[0])
       this.sprite(this.glyph(LETTERS[f.kind], !f.ready ? '#4cc38a' : f.state < .75 ? '#e8893a' : '#2b303b', f.ready && f.state >= .75 ? '#ffffff' : '#10251a'), x, this.land.heightAt(x, z) + (f.kind === LANDMARK ? PRIDE[f.mark] : TALL[f.kind]) + 24, z)
     }
-    for (const q of city?.proposals ?? []) if (kind === undefined || kind < 0 || kind === q.kind) { const at = this.place(m, q.sites[q.pick]); if (at) { const [x, z] = at; this.sprite(this.glyph(LETTERS[q.kind], '#b3124f', '#ffffff'), x, this.land.heightAt(x, z) + 40, z) } }
+    for (const q of city?.proposals ?? []) if (kind === undefined || kind < 0 || kind === q.kind) for (const w of q.sites[q.pick].parts?.map(plots => ({ plots, links: [] })) ?? [q.sites[q.pick]]) { const at = this.place(m, w); if (at) { const [x, z] = at; this.sprite(this.glyph(LETTERS[q.kind], '#b3124f', '#ffffff'), x, this.land.heightAt(x, z) + 40, z) } }
     if (plot >= 0) { const [x, z] = mid(plot); this.sprite(this.glyph('▼', '#ffd84d', '#16181d'), x, this.land.heightAt(x, z) + Math.max(10, v.floors[plot] * FLOOR) + 22, z) }
     const T = m.tiles, sale = Array.from({ length: T * T }, (_, t) => t).filter(t => v.price[t] < Infinity), w = m.size / T
     for (const t of sale) {

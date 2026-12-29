@@ -32,13 +32,13 @@ export const clash = (city: PublicInfo | undefined, plan: Choices, p: Proposal, 
 const HEAVY = 8
 /** What the ministers recommend, as far as the reserve allows: with a small loan at most, except for what is urgent, and with some money left, as they do on their own in `decide` of `services.ts`. */
 export const recommend = (city: PublicInfo, plan: Choices, start: Purse) => {
-  const list = [...city.proposals].sort((a, b) => +b.urgent - +a.urgent || +(b.kind < ESSENTIAL) - +(a.kind < ESSENTIAL))
+  const list = [...city.proposals].sort((a, b) => +b.urgent - +a.urgent || +(b.kind < ESSENTIAL) - +(a.kind < ESSENTIAL) || +!!a.sites[a.pick].parts - +!!b.sites[b.pick].parts)
   for (const p of list) {
     if (p.doubt || p.kind < ESSENTIAL && p.topic !== 'renew' && list.some(q => q !== p && q.kind === p.kind && q.topic !== 'renew' && plan.has(q.id))) continue
     const w = left(city, plan, start), keep = (p.topic === 'replace' ? .4 : p.kind < ESSENTIAL || p.kind >= STREET ? .7 : p.kind === PARK ? 1 : 2) * w.income
     const may = (s: SiteInfo) => !s.gone && !clash(city, plan, p, s), loan = (most: number) => Math.min(lends(p, w), Math.max(0, most * w.income - (w.debt ?? 0) - w.lent))
-    const fits = (s: SiteInfo) => may(s) && s.price <= (p.urgent ? w.cash + loan(HEAVY) : w.cash - keep + (p.kind < ESSENTIAL && p.topic !== 'replace' ? loan(INVEST) : 0)) + saved(s, w)
-    const cheaper = p.urgent ? p.sites.map((_, k) => k).filter(k => p.sites[k].price < p.sites[p.pick].price).sort((a, b) => p.sites[b].price - p.sites[a].price) : [], all = [p.pick, ...cheaper]
+    const fits = (s: SiteInfo) => may(s) && s.price <= (p.urgent ? w.cash + loan(s.parts ? INVEST : HEAVY) : w.cash - keep + (p.kind < ESSENTIAL && p.topic !== 'replace' ? loan(INVEST) : 0)) + saved(s, w)
+    const cheaper = p.urgent || p.sites[p.pick].parts ? p.sites.map((_, k) => k).filter(k => p.sites[k].price < p.sites[p.pick].price).sort((a, b) => p.sites[b].price - p.sites[a].price) : [], all = [p.pick, ...cheaper]
     // what is urgent may cost a city in debt more than that, but then as little as possible
     const i = all.find(k => fits(p.sites[k])) ?? (p.urgent ? all.reverse().find(k => may(p.sites[k]) && pays(p, p.sites[k], w)) : undefined)
     if (i !== undefined) plan.set(p.id, { choice: i, save: false })
