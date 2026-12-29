@@ -12,19 +12,17 @@ None open.
   - A fixed amount now includes money for renewals. The minister puts it by, nobody else may use it, and renews what is worn without asking. For what already works badly they spend up to 10% ahead and make do with less staff afterwards. What is still too expensive comes to the next budget.
   - Facilities that open during the year bring the money for their staff with them.
   - The budget says what is due for renewal within a year, and what is put by for it.
-  - Bars in the departments table under Finance and budget show costs and investments.
+  - Bars in the departments table under Finance and budget show costs and investments. Esther finds them helpful (2026-12-29); she is still testing what cuts do.
   - A new pace, 2 months a second: a year lasts 6 seconds instead of 3.
   - `verify` has two more cities, whose mayor accepts every yearly budget, one of them with fixed amounts.
   - Look at: fix the amount for Utilities or Education at 100%, for another department at 80%, and see after 10 to 20 years what was renewed. Departments without a fixed amount work as before.
   - Found on the way, for T71: a mayor who accepts everything owes 11 to 15 months of income by year 15, also without fixed amounts; with 75 to 80% for all departments less, and nothing is worn, but services are worse.
 
-- [ ] T102 A large city no longer stops the browser tab (Esther: the page stopped answering in year 150, with 350,000 people).
-  - The signs over public buildings and land for sale were made anew every month, and the graphics library kept all the old ones, about 0.6 MB a month in a city of 167,000. Now they are reused, and memory stays the same.
-  - Look at: open the saved city of year 150 and let it run on.
-
-- [ ] T103 Fewer letter signs in 3D (Esther, 2026-12-29): a public building should be known by its shape.
-  - Schools, universities, hospitals, police, fire stations, courts and prisons have none any more, unless they are being built (green) or worn (orange). Utilities, bus depots, parks and landmarks keep theirs until they have a shape of their own (T84, step 3c), proposals keep theirs too.
-  - The map layer of public services shows the signs of the service chosen there, in 3D as on the flat map; other layers follow the first rule.
+- [ ] T104 The map helps with investment decisions (Esther, 2026-12-29, after T103).
+  - While projects are reviewed, the city shows the layer of the project under the pointer: how well each building is served, signs over the buildings of that kind, and the project itself. Streets, bridges and buses show traffic, prisons and courts crime. The label at the edge of the map closes the layer; it comes back with the next review.
+  - Projects are listed by department, those for the same service next to each other.
+  - Bars for costs and investments in the budget too, for the year ahead. They follow the sliders.
+  - Look at: budget day, "Review investment projects", and move from one project to the next.
 
 ## Next
 
@@ -63,6 +61,7 @@ Decided on 2026-12-24:
 - One running city is saved automatically.
 
 - [ ] T71 Larger and cleaner facilities sooner, and more to decide in the first ten years (with the former T38 and T50). Esther finds the first growth slow because upgrades come late. Cities stay dirty because at first they can only afford the cheapest class: in a test city after 40 years its own plants caused 67% of all fumes, factories 6% (measured before T31). Left alone, three test cities approved at most one project a year in years 6 to 10. Against it: in years 7 to 15 there is hardly any money, so either loans become normal for upgrades that pay for themselves, or something else has to wait. Measure first, on today's version, when upgrades are proposed and when they would pay.
+- [ ] T105 Better service in a dense city (Esther, `inbox/2026-12-29-111440-…`, city 1, year 163). A district is full of volunteer fire stations and still poorly covered. Larger ones should replace them, but there is no land: everything is built up, and the city cannot force owners to sell. To look into: extend or rebuild on the land the city has, as schools already grow upwards; larger ones on fewer plots; buy a plot when its owner sells or its building is worn out; several services in one building. With T71.
 - [ ] T6 Forecasts: demand per department, cost and return of each proposal, and the city's finances.
 - [ ] T75 The bill for neglect. After years of too little staff, Esther set a city of 500,000 back to 100%. The worst service came only then: it borrowed 6 billion for worn-out facilities, and the interest almost broke it. That this is dear is right, but the budget should show it coming: what the backlog of renewals would cost by now, next to what a cut saves. Check whether everything is renewed at once, so that works close many facilities in the same years. Repairs work better since T85, so measure again first. With T6.
 - [ ] T12 Who is for and against a proposal, and why, from the model's figures; where the interests of departments conflict. Needs T6.

@@ -354,6 +354,15 @@ const legend: Record<string, string> = {
   use: 'Darker means taller. <i class="home"></i> homes <i class="firm"></i> workshops, factories and builders <i class="shop"></i> with a shop, restaurant or hotel <i class="office"></i> mostly offices <i class="lab"></i> research <i class="civic"></i> public <i class="park"></i> park <i class="site"></i> building site. Dashed: large sites for public buildings, red where the city has bought land for one',
   rent: 'Rent per m²: pale is 5, strong is 35 or more a month', land: 'Land value per m²: pale is 20, strong is 1,500 or more', services: 'Quality of public services: strong is full quality, pale is out of reach. Letters mark facilities.', around: '<i class="good"></i> trees, parks, schools, hospitals, culture and views outweigh <i class="bad"></i> traffic noise, sirens and fumes. Both are equally strong at the same depth of colour', empty: 'Share of homes or premises standing empty: strong is all',
 }
+/** the project looked at on the budget day, and whether the player closed the layer that belongs to it */
+let considered = -1, plainly = false
+/** What the map shows: the layer chosen, or, while the projects of a budget are reviewed, the one that tells most about the project looked at. `kind`: the only public buildings with a sign, -1 for all, undefined for those without a shape of their own. */
+const lens = (): { layer: string; kind?: number; of?: Proposal } => {
+  const of = review && !board && !plainly && !$('day').hidden ? city?.proposals.find(p => p.id === considered) : undefined
+  if (!of) return { layer, kind: layer === 'services' ? +$<HTMLSelectElement>('kind').value : undefined }
+  const { kind } = of
+  return { layer: kind < KINDS.length ? 'services' : kind === STREET || kind === CROSSING || kind === BUS ? 'traffic' : kind === PRISON || kind === COURT ? 'crime' : '', kind, of }
+}
 /** a building's colour in the layer chosen; without one, the map shows the use and the 3D view what has no pattern yet in plain stone */
 const painter = (dark: boolean, ground: string, empty: string, civic: string, stone?: string) => {
   const homes = shades(dark ? '#6b5a1d' : '#ffe58a', dark ? '#ffd23f' : '#d99100'), firms = shades(dark ? '#5c2340' : '#f5a3bf', dark ? '#ff5c93' : '#b3124f'), shops = shades(dark ? '#1f4a5e' : '#8fd6ea', dark ? '#4cc9f0' : '#00708f')
@@ -361,7 +370,7 @@ const painter = (dark: boolean, ground: string, empty: string, civic: string, st
   const leafy = shades(empty, dark ? '#3b5a3a' : '#a9c795')
   const strong = shades(dark ? '#33313f' : '#f0ecf7', dark ? '#c9a2ff' : '#5b1fa8')
   const good = shades(ground, dark ? '#4cc9f0' : '#00708f'), bad = shades(ground, dark ? '#ff8a4c' : '#c2410c')
-  const plots = view?.use.length ?? 0, kind = +$<HTMLSelectElement>('kind').value
+  const plots = view?.use.length ?? 0, { layer, kind = -1 } = lens()
   const service = (p: number) => { if (kind >= 0) return view!.cover[kind * plots + p]; let q = 1; for (let k = 0; k < ESSENTIAL; k++) q = Math.min(q, view!.cover[k * plots + p]); return q }
   const owned = new Set(city?.facilities.flatMap(f => f.ready ? f.plots : [])), green = new Set(city?.facilities.flatMap(f => f.kind === PARK ? f.plots : []))
   const step = (x: number) => Math.max(0, Math.min(23, x * 23 | 0))
@@ -397,7 +406,8 @@ const draw = () => {
   dirty = false
   facts(); if (board === 'years') chart()
   if (!map) return
-  if (!flat()) { if (view && !board) scene?.update({ map, view, city: city && { ...city, proposals: city.proposals.map(q => { const c = plan.get(q.id)?.choice; return shown && q.sites.includes(shown) ? { ...q, pick: q.sites.indexOf(shown) } : typeof c === 'number' ? { ...q, pick: c } : q }) }, spot: shown, roads: layer === 'traffic' ? { cars, jam, bus: LINE } : undefined, layer: !!layer, kind: layer === 'services' ? +$<HTMLSelectElement>('kind').value : undefined, colour: painter(false, '#ffffff', '#ece9e1', '#f4f5f8', '#d9d2c4'), tag: t => tag(t).join('\n'), tile, plot: picked }); return }
+  const { layer, kind } = lens()
+  if (!flat()) { if (view && !board) scene?.update({ map, view, city: city && { ...city, proposals: city.proposals.map(q => { const c = plan.get(q.id)?.choice; return shown && q.sites.includes(shown) ? { ...q, pick: q.sites.indexOf(shown) } : typeof c === 'number' ? { ...q, pick: c } : q }) }, spot: shown, roads: layer === 'traffic' ? { cars, jam, bus: LINE } : undefined, layer: !!layer, kind, colour: painter(false, '#ffffff', '#ece9e1', '#f4f5f8', '#d9d2c4'), tag: t => tag(t).join('\n'), tile, plot: picked }); return }
   $('legend').innerHTML = about()
   const w = canvas.clientWidth, h = canvas.clientHeight, d = devicePixelRatio
   if (!w || !h) return
@@ -468,8 +478,7 @@ const draw = () => {
     ctx.fillStyle = back; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.strokeStyle = front; ctx.lineWidth = 1.5 / scale; ctx.stroke()
     ctx.fillStyle = front; ctx.font = `800 ${11 / scale}px Overpass, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(LETTER[k], x, y + .5 / scale)
   }
-  const kind = +$<HTMLSelectElement>('kind').value
-  for (const f of city?.facilities ?? []) if (layer !== 'services' || kind < 0 || kind === f.kind) badge(f.plots, f.kind, !f.ready ? '#4cc38a' : f.state < .75 ? '#e8893a' : civic, f.ready && f.state >= .75 ? ground : '#10251a')
+  for (const f of city?.facilities ?? []) if (kind === undefined || kind < 0 || kind === f.kind) badge(f.plots, f.kind, !f.ready ? '#4cc38a' : f.state < .75 ? '#e8893a' : civic, f.ready && f.state >= .75 ? ground : '#10251a')
   for (const q of city?.proposals ?? []) for (const s of shown && q.sites.includes(shown) ? [shown] : [q.sites[Number(plan.get(q.id)?.choice ?? q.pick)] ?? q.sites[q.pick]]) {
     if (s.links.length) {
       ctx.strokeStyle = dark ? '#ff5c93' : '#b3124f'; ctx.lineWidth = 14
@@ -543,12 +552,15 @@ const arrange = () => {
   if ($('flat').parentElement !== $(inside ? 'slot' : 'stage')) { if (inside) $('slot').append($('flat')); else $('stage').prepend($('flat')) }
   if ($('pick').parentElement !== $(inside ? 'facts' : 'side')) { if (inside) $('facts').prepend($('pick')); else $('side').append($('pick')) }
   $('flat').hidden = !flat(); $('view').hidden = !solid; $('help').hidden = !solid || !!board || !$('day').hidden
-  $('chip').hidden = !layer || !!board; $('chip').textContent = `Showing ${LAYER[layer] ?? ''} ×`
+  const { layer: l, kind, of } = lens(), what = of && l === 'services' ? `${SERVICE[KINDS[kind!].id]}: strong is well served, pale is out of reach` : LAYER[l] ?? ''
+  $('chip').hidden = !l || !!board; $('chip').textContent = `Showing ${what} ×`
   scene?.run(solid && !board); dirty = true
 }
 const LAYER: Record<string, string> = Object.fromEntries([...$('layers').querySelectorAll('input')].map(i => [i.value, i.labels![0].innerText.trim() || i.labels![0].textContent!.trim()]))
 const setLayer = (l: string) => { layer = l; $<HTMLInputElement>(`l-${l || 'none'}`).checked = true; arrange() }
-$('chip').onclick = () => setLayer('')
+$('chip').onclick = () => { if (lens().of) { plainly = true; arrange() } else setLayer('') }
+/** the map follows the project the player looks at */
+const consider = (id: number) => { if (id !== considered) { considered = id; arrange() } }
 const open = (t: Tab | '') => {
   const before = board
   board = t
@@ -725,7 +737,9 @@ const showDay = (on: boolean) => {
   if (!on) shown = undefined
   arrange()
 }
-const step = (to: boolean) => { review = to; if (!to) shown = undefined; showDay(true); daily(); $('day-main').scrollTop = 0; $('day-title').focus({ preventScroll: true }) }
+const step = (to: boolean) => { review = to; plainly = false; if (!to) shown = undefined; else if (!city?.proposals.some(p => p.id === considered)) considered = inOrder()[0]?.id ?? -1; showDay(true); daily(); $('day-main').scrollTop = 0; $('day-title').focus({ preventScroll: true }) }
+/** the projects as they are listed: by department, those for the same service next to each other, what is urgent first */
+const inOrder = () => [...city!.proposals].sort((a, b) => inCharge(a.kind) - inCharge(b.kind) || a.kind - b.kind || +b.urgent - +a.urgent)
 $('day-back').onclick = () => { step(false); $('day-open').focus() }
 $('day-open').onclick = () => step(true)
 const left = (but = -1) => leaves(city, plan, purse(), but)
@@ -767,6 +781,8 @@ const sum = () => {
     text('give-means', `Keeping today's service, with ${now}% ${what}, takes about ${keep}. ${x === undefined ? `${d === TRANSPORT ? `Streets get ${val('streets')}% of taxes.` : 'It gets what it needs, as far as the money lasts.'} Move the slider to fix an amount.` : x === now ? '' : EFFECT[d]?.[x > now ? 0 : 1] ?? ''}`)
     text(`n-${d}`, guess(costs(d) + (d === FINANCE ? f.w.pay * 12 : 0) + renewing(d) + building(d), `n-${d}`, sure(d)))
   }
+  const { all, top } = spending()
+  all.forEach((parts, d) => document.getElementById(`bar-${d}`)?.querySelectorAll('i').forEach((i, k) => { i.style.width = long(parts[k], top) }))
   text('n-income', guess(f.inc, 'n-income')); text('n-urgent', guess(f.urgent, 'n-income')); text('n-spend', guess(f.spend, 'n-spend', building()))
   // the reserve is a small difference between two large figures: an error in those weighs more
   const [worst, best] = range(f.end, 'end', f.inc * .3)
@@ -774,6 +790,11 @@ const sum = () => {
   const how = f.w.fromFund > 5000 ? f.w.lent > 5000 ? 'savings and loans' : 'savings' : 'loans'
   $('day-sum').innerHTML = (kept > 5000 ? `<dt>Put by for renewals</dt><dd>${million(kept)}</dd>` : '') + ([['Income', f.inc, f.inc], ['Expenses', -f.spend, f.spend - building()], [`From ${how}`, f.w.fromFund + f.w.lent, 0], [`Set aside, ${val('save')}% at most`, -f.aside, f.aside]] as [string, number, number][]).filter(([, x], i) => i < 2 || Math.abs(x) > 5000).map(([a, x, size], i) => `<dt>${a}</dt><dd>${x < 0 && blur() && size ? '−' : ''}${blur() && size ? span(Math.abs(x), ['n-income', 'n-spend', '', 'aside'][i], million, size).replace(' to ', x < 0 ? ' to −' : ' to ') : million(x)}</dd>`).join('') + (worst >= 0 || best < 0 ? '' : `<dt class="short"><b>Reserve</b>, from ${million(f.start.cash)} to anything from</dt><dd class="short"><b>${million(worst)} to ${million(best)}</b></dd>`) + (worst < 0 && best >= 0 ? '' : best < 0 ? `<dt class="short"><b>Missing</b>: the city would have to borrow, or departments do with less staff</dt><dd class="short"><b>${worst === best ? million(-f.end) : `${million(-best).replace(/ m$/, '')} to ${million(-worst)}`}</b></dd>` : `<dt><b>Reserve</b>, from ${million(f.start.cash)} to about</dt><dd><b>${worst === best ? million(f.end) : `${million(worst).replace(/ m$/, '')} to ${million(best)}`}</b></dd>`)
 }
+/** a bar with one part after another, on a scale all bars of a table share */
+const bar = (top: number, parts: [string, number][], id = '') => `<span class="bar" aria-hidden="true"${id && ` id="${id}"`}>${parts.map(([k, v]) => `<i class="${k}" style="width:${long(v, top)}"></i>`).join('')}</span>`
+const long = (v: number, top: number) => `${Math.max(0, Math.min(100, v / top * 100)).toFixed(1)}%`
+/** what each department costs and invests in the year ahead, and the longest bar */
+const spending = () => { const pay = left().pay * 12, all = DEPARTMENTS.map((_, d) => [costs(d) + (d === FINANCE ? pay : 0), renewing(d) + building(d)]); return { all, top: Math.max(1, ...all.map(([a, b]) => a + b)) } }
 /** the open line of the overview */
 let line = ''
 /** last year's crime, for the budget of Security */
@@ -783,9 +804,9 @@ const lawful = () => {
 }
 /** last year next to the year ahead; a line opens to show what it is made of, or what can be changed there */
 const overview = () => {
-  const c = city!, w = left(), on = document.activeElement as HTMLElement | null, was = on?.dataset.line
-  const row = (id: string, name: string, last: string, next: string, cell = '') => `<tr><th scope="row"><button data-line="${id}" aria-expanded="${line === id}">${name}</button></th><td>${last}</td><td${cell ? ` id="${cell}"` : ''}>${next}</td></tr>`
-  const part = (name: string, last: number, next: number, attrs = '', key = '') => Math.abs(last) < 5000 && Math.abs(next) < 5000 ? '' : `<tr class="part"${attrs}><th scope="row">${name}</th><td>${amount(last)}</td><td>${key ? guess(next, key) : amount(next)}</td></tr>`
+  const c = city!, w = left(), on = document.activeElement as HTMLElement | null, was = on?.dataset.line, { all, top } = spending()
+  const row = (id: string, name: string, last: string, next: string, cell = '', under = '') => `<tr><th scope="row"><button data-line="${id}" aria-expanded="${line === id}">${name}</button>${under}</th><td>${last}</td><td${cell ? ` id="${cell}"` : ''}>${next}</td></tr>`
+  const part = (name: string, last: number, next: number, attrs = '', key = '', colour = 'firm') => Math.abs(last) < 5000 && Math.abs(next) < 5000 ? '' : `<tr class="part"${attrs}><th scope="row">${name}${bar(top, [[colour, next]])}</th><td>${amount(last)}</td><td>${key ? guess(next, key) : amount(next)}</td></tr>`
   const slider = (id: string) => { const r = rules.find(x => x.id === id)!; return `<label for="d-${id}"><span>${id === 'urgent' ? 'At most' : r.label}</span><output id="do-${id}"></output><input id="d-${id}" data-rule="${id}" type="range" min="${r.min}" max="${r.max}" step="${r.step}" value="${val(id)}"></label>` }
   const more = (inside: string) => `<tr class="part"><td colspan="3" class="set">${inside}</td></tr>`
   /** what is worn out, and how the minister pays for it */
@@ -806,9 +827,9 @@ const overview = () => {
   let html = row('income', 'Taxes and other income', amount(over([INCOME])), '', 'n-income') + (line === 'income' ? more(TAXES.map(slider).join('') + '<p>An estimate, as if people and wages changed as last year.</p>') : '')
   DEPARTMENTS.forEach((name, d) => {
     const pay = d === FINANCE ? w.pay * 12 : 0, plans = chosen(d), next = costs(d) + pay + renewing(d) + plans.reduce((s, x) => s + x.s.price, 0)
-    html += row(`${d}`, name, amount(over([...COSTS, RENEWALS, BUILDING], d)), guess(next, `n-${d}`, sure(d)), `n-${d}`)
-    if (line === `${d}`) html += ((COSTS.map(i => part(ITEMS[i], over([i], d), item(i, d) + (i === REPAID ? pay : 0), '', given.has(d) && (i === STAFF || i === RUNNING || i === REPAIRS) ? '' : `n-${d}`)).join('') + part(ITEMS[RENEWALS], over([RENEWALS], d), renewing(d), '', given.has(d) ? '' : `n-${d}`) + part(ITEMS[BUILDING], over([BUILDING], d), 0)
-      + plans.map(({ p, s }) => part(`${TOPIC[p.kind]}: ${s.name}`, 0, s.price, ` data-of="${p.id}" data-site="${p.sites.indexOf(s)}"`)).join('')) || more('Nothing last year, and nothing planned.')) + (c.needs[d].staff + c.needs[d].streets > 5e3 / 12 ? more(dial(d)) : '')
+    html += row(`${d}`, name, amount(over([...COSTS, RENEWALS, BUILDING], d)), guess(next, `n-${d}`, sure(d)), `n-${d}`, bar(top, [['firm', all[d][0]], ['cash', all[d][1]]], `bar-${d}`))
+    if (line === `${d}`) html += ((COSTS.map(i => part(ITEMS[i], over([i], d), item(i, d) + (i === REPAID ? pay : 0), '', given.has(d) && (i === STAFF || i === RUNNING || i === REPAIRS) ? '' : `n-${d}`)).join('') + part(ITEMS[RENEWALS], over([RENEWALS], d), renewing(d), '', given.has(d) ? '' : `n-${d}`, 'cash') + part(ITEMS[BUILDING], over([BUILDING], d), 0)
+      + plans.map(({ p, s }) => part(`${TOPIC[p.kind]}: ${s.name}`, 0, s.price, ` data-of="${p.id}" data-site="${p.sites.indexOf(s)}"`, '', 'cash')).join('')) || more('Nothing last year, and nothing planned.')) + (c.needs[d].staff + c.needs[d].streets > 5e3 / 12 ? more(dial(d)) : '')
   })
   const { spent, names } = c.rushed
   html += row('urgent', 'Urgent matters', '', '', 'n-urgent') + (line === 'urgent' ? more(slider('urgent') + `<p>During the year ministers deal with failing services and heavy jams by themselves, up to this amount. What costs more waits for the next budget.</p><p>${names.length ? `Last year: ${million(spent)}, booked with the departments. ${names.map(esc).join(', ')}.` : 'Last year nothing was spent on this.'}</p>`) : '')
@@ -835,6 +856,7 @@ const daily = () => {
   for (const [id, c] of [...plan]) { const p = city.proposals.find(x => x.id === id); if (!p || c.choice !== 'later' && !c.save && !pays(p, p.sites[c.choice], left(id))) plan.delete(id) }
   $('day-title').textContent = review ? `Projects for year ${year()}` : `Budget for year ${year()}`
   overview()
+  if (review && !city.proposals.some(p => p.id === considered)) consider(inOrder()[0]?.id ?? -1)
   const goals = city.goals
   const choice = (p: Proposal, value: string, text: string, checked: boolean, extra = '', attrs = '', off = false) => `<label class="choice${off ? ' off' : ''}"${attrs}><input type="radio" id="c-${p.id}-${value}" name="c-${p.id}" value="${value}"${checked ? ' checked' : ''}${off ? ' disabled' : ''}><span>${text}${extra}</span></label>`
   const option = (p: Proposal, s: SiteInfo, i: number) => {
@@ -843,7 +865,7 @@ const daily = () => {
     return choice(p, `${i}`, `<b>${save && !full ? 'Save up for: ' : ''}${s.name}</b><b class="cost">${million(s.price)}</b>`, on, `<small>${advice(p, i)}${brings(s, p.kind)} ${note}</small>`, ` data-of="${p.id}" data-site="${i}"`, !able && (!save || full))
   }
   const was = document.activeElement?.id
-  $('day-projects').innerHTML = (failed.length ? `<p class="short" role="alert">No longer possible: ${failed.join(', ')}. Everything else is approved.</p>` : '') + (city.proposals.length ? [...city.proposals].sort((a, b) => +b.urgent - +a.urgent).map(p => `<fieldset><legend>${LETTER[p.kind]} · ${TOPIC[p.kind]}${p.urgent ? ' <em>urgent</em>' : ''}</legend><p>${why(p)}${instead(p)}</p>${p.sites.map((s, i) => option(p, s, i)).join('')}${choice(p, 'later', p.kind === BUS ? 'Not for five years' : 'Not for two years', plan.get(p.id)?.choice === 'later')}${choice(p, 'open', 'Leave it for the next budget', !plan.has(p.id))}</fieldset>`).join('') : '<p>The departments propose nothing new this year.</p>')
+  $('day-projects').innerHTML = (failed.length ? `<p class="short" role="alert">No longer possible: ${failed.join(', ')}. Everything else is approved.</p>` : '') + (city.proposals.length ? inOrder().map((p, i, all) => `${i && inCharge(all[i - 1].kind) === inCharge(p.kind) ? '' : `<h3>${DEPARTMENTS[inCharge(p.kind)]}</h3>`}<fieldset data-project="${p.id}"><legend>${LETTER[p.kind]} · ${TOPIC[p.kind]}${p.urgent ? ' <em>urgent</em>' : ''}</legend><p>${why(p)}${instead(p)}</p>${p.sites.map((s, i) => option(p, s, i)).join('')}${choice(p, 'later', p.kind === BUS ? 'Not for five years' : 'Not for two years', plan.get(p.id)?.choice === 'later')}${choice(p, 'open', 'Leave it for the next budget', !plan.has(p.id))}</fieldset>`).join('') : '<p>The departments propose nothing new this year.</p>')
   if (was?.startsWith('c-')) $(was)?.focus({ preventScroll: true })
   $<HTMLButtonElement>('day-accept').disabled = false
   sum()
@@ -894,6 +916,7 @@ for (const type of ['pointerover', 'focusin', 'change']) for (const box of ['pro
   if (type === 'change') visit(to)
   else if (to !== shown) { shown = to; dirty = true }
 })
+for (const type of ['pointerover', 'focusin']) $('day-projects').addEventListener(type, e => { const f = (e.target as HTMLElement).closest<HTMLElement>('[data-project]'); if (f) consider(+f.dataset.project!) })
 $('day').addEventListener('pointerleave', () => { if (shown) { shown = undefined; dirty = true } })
 
 const news = (c: PublicInfo) => {
@@ -936,9 +959,8 @@ const ledger = (id: string, months: number) => {
   const cell = (v: number, empty = '–') => `<td>${Math.abs(v) < 5000 ? empty : small(Math.abs(v))}</td>`
   // bars compare the departments, and in an open line what it is made of
   const top = Math.max(1, ...DEPARTMENTS.map((_, d) => -sum(d, GROUPS[1]) - sum(d, GROUPS[2])))
-  const bar = (...parts: [string, number][]) => `<span class="bar" aria-hidden="true">${parts.map(([k, v]) => `<i class="${k}" style="width:${Math.max(0, Math.min(100, v / top * 100)).toFixed(1)}%"></i>`).join('')}</span>`
-  const row = (d: number, name: string) => `<tr${d < 0 ? ' class="all"' : ''}><th scope="row"><button data-desk="${d}" aria-expanded="${d === desk}">${name}</button>${d < 0 ? '' : bar(['firm', -sum(d, GROUPS[1])], ['cash', -sum(d, GROUPS[2])])}</th>${GROUPS.map(g => cell(sum(d, g))).join('')}</tr>`
-    + (d !== desk ? '' : ITEMS.map((item, i) => { const v = sum(d, [i]), at = GROUPS.findIndex(g => g.includes(i)); return Math.abs(v) < 5000 ? '' : `<tr class="part"><th scope="row">${item}${at < 0 ? ', not counted as income' : ''}${d < 0 || v > 0 ? '' : bar([at === 2 ? 'cash' : 'firm', -v])}</th>${GROUPS.map((_, c) => cell(c === Math.max(0, at) ? v : 0, '')).join('')}</tr>` }).join('')
+  const row = (d: number, name: string) => `<tr${d < 0 ? ' class="all"' : ''}><th scope="row"><button data-desk="${d}" aria-expanded="${d === desk}">${name}</button>${d < 0 ? '' : bar(top, [['firm', -sum(d, GROUPS[1])], ['cash', -sum(d, GROUPS[2])]])}</th>${GROUPS.map(g => cell(sum(d, g))).join('')}</tr>`
+    + (d !== desk ? '' : ITEMS.map((item, i) => { const v = sum(d, [i]), at = GROUPS.findIndex(g => g.includes(i)); return Math.abs(v) < 5000 ? '' : `<tr class="part"><th scope="row">${item}${at < 0 ? ', not counted as income' : ''}${d < 0 || v > 0 ? '' : bar(top, [[at === 2 ? 'cash' : 'firm', -v]])}</th>${GROUPS.map((_, c) => cell(c === Math.max(0, at) ? v : 0, '')).join('')}</tr>` }).join('')
       + (x && d <= FINANCE ? `<tr class="part"><th colspan="4">Savings: ${million(x.fund)}, on top of ${million(x.cityCash)} in reserve.</th></tr>` : ''))
   const box = $(id), on = document.activeElement as HTMLElement | null, was = on && box.contains(on) ? on.dataset.desk : undefined
   box.innerHTML = DEPARTMENTS.map((name, d) => row(d, name)).join('') + row(-1, 'Whole city')
