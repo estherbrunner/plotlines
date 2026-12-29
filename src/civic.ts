@@ -30,6 +30,8 @@ export const civicOf = (kind: number, size: number, areas: number[], seed: numbe
   const built = areas.reduce((s, a, i) => { const role = roleOf(p, part[i]); return s + (OPEN.has(role) || LOW.has(role) ? 0 : a * cover(a)) }, 0), floors = clamp(Math.round(p.room * size / Math.max(1, built)), p.id === 'fire' || p.trade === 'primary' ? 1 : 2, p.most)
   return areas.map((_, i) => ({ id: p.id, trade: p.trade, floors, civic: { part: part[i], of: areas.length, size, seed } }))
 }
+/** whether a kind of public building can be told by its shape */
+export const shaped = (kind: number) => !!PROGRAMS[kind]
 const cover = (area: number) => clamp(.55 - area / 40000, .22, .5)
 const roleOf = (p: Program, part: number) => part ? p.parts[(part - 1) % p.parts.length] : 'main'
 

@@ -9,7 +9,7 @@ import { footprint } from './footprint.ts'
 import { HALF, LANE } from './streets.ts'
 import { forget } from './building-scene.ts'
 import { CityBuildings, LEVEL, LIFT, patternOf, type Built } from './city-buildings.ts'
-import { civicOf } from './civic.ts'
+import { civicOf, shaped } from './civic.ts'
 import { slide } from './solid.ts'
 import type { FromLand, LandData, ToLand } from './land-worker.ts'
 import type { FromWorker, View } from './worker.ts'
@@ -18,7 +18,7 @@ import type { Setup } from './terrain.ts'
 
 export type Mapping = Extract<FromWorker, { type: 'map' }>
 /** what the city looks like now; `colour` gives a building's colour in the map layer chosen, `tag` the text on a tile next to the city */
-export interface Look { map: Mapping; view: View; city?: PublicInfo; /** in the traffic layer: cars a day on a street, and the colour that says how much they are held up */ roads?: { bus: string; cars: (e: number) => number; jam: (e: number) => string }; colour: (p: number) => string; tag: (t: number) => string; tile: number; plot: number; /** the proposed site to point out */ spot?: SiteInfo; /** a map layer colours the buildings, else they look as they are */ layer: boolean }
+export interface Look { map: Mapping; view: View; city?: PublicInfo; /** in the traffic layer: cars a day on a street, and the colour that says how much they are held up */ roads?: { bus: string; cars: (e: number) => number; jam: (e: number) => string }; colour: (p: number) => string; tag: (t: number) => string; tile: number; plot: number; /** the proposed site to point out */ spot?: SiteInfo; /** a map layer colours the buildings, else they look as they are */ layer: boolean; /** in the layer of public services: the kind chosen, or -1 for all */ kind?: number }
 
 const FLOOR = 3.1, DECK = 3.5
 /** height in metres of each kind of public building, and of each landmark */
@@ -588,10 +588,12 @@ export class CityScene {
     if (!this.fences.parent) this.land.scene.add(this.fences)
   }
   framed = ''
-  label({ map: m, view: v, city, tag, tile, plot, spot }: Look) {
+  /** Letters stand over public buildings in the layer of public services, for the kind chosen there. Otherwise only over those that cannot be told by their shape yet, that are being built, or that are worn. */
+  label({ map: m, view: v, city, tag, tile, plot, spot, kind }: Look) {
     this.tagged = 0; this.point(m, spot); this.fence(m, v.held)
     const s = this.shift, mid = (p: number) => [(m.poly[p * 8] + m.poly[p * 8 + 4]) / 2 - s, (m.poly[p * 8 + 1] + m.poly[p * 8 + 5]) / 2 - s]
     for (const f of city?.facilities ?? []) {
+      if (kind === undefined ? shaped(f.kind) && f.ready && f.state >= .75 : kind >= 0 && kind !== f.kind) continue
       const [x, z] = mid(f.plots[0])
       this.sprite(this.glyph(LETTERS[f.kind], !f.ready ? '#4cc38a' : f.state < .75 ? '#e8893a' : '#2b303b', f.ready && f.state >= .75 ? '#ffffff' : '#10251a'), x, this.land.heightAt(x, z) + (f.kind === LANDMARK ? PRIDE[f.mark] : TALL[f.kind]) + 24, z)
     }

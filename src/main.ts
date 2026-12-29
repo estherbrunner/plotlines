@@ -397,7 +397,7 @@ const draw = () => {
   dirty = false
   facts(); if (board === 'years') chart()
   if (!map) return
-  if (!flat()) { if (view && !board) scene?.update({ map, view, city: city && { ...city, proposals: city.proposals.map(q => { const c = plan.get(q.id)?.choice; return shown && q.sites.includes(shown) ? { ...q, pick: q.sites.indexOf(shown) } : typeof c === 'number' ? { ...q, pick: c } : q }) }, spot: shown, roads: layer === 'traffic' ? { cars, jam, bus: LINE } : undefined, layer: !!layer, colour: painter(false, '#ffffff', '#ece9e1', '#f4f5f8', '#d9d2c4'), tag: t => tag(t).join('\n'), tile, plot: picked }); return }
+  if (!flat()) { if (view && !board) scene?.update({ map, view, city: city && { ...city, proposals: city.proposals.map(q => { const c = plan.get(q.id)?.choice; return shown && q.sites.includes(shown) ? { ...q, pick: q.sites.indexOf(shown) } : typeof c === 'number' ? { ...q, pick: c } : q }) }, spot: shown, roads: layer === 'traffic' ? { cars, jam, bus: LINE } : undefined, layer: !!layer, kind: layer === 'services' ? +$<HTMLSelectElement>('kind').value : undefined, colour: painter(false, '#ffffff', '#ece9e1', '#f4f5f8', '#d9d2c4'), tag: t => tag(t).join('\n'), tile, plot: picked }); return }
   $('legend').innerHTML = about()
   const w = canvas.clientWidth, h = canvas.clientHeight, d = devicePixelRatio
   if (!w || !h) return

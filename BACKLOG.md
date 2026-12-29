@@ -22,6 +22,10 @@ None open.
   - The signs over public buildings and land for sale were made anew every month, and the graphics library kept all the old ones, about 0.6 MB a month in a city of 167,000. Now they are reused, and memory stays the same.
   - Look at: open the saved city of year 150 and let it run on.
 
+- [ ] T103 Fewer letter signs in 3D (Esther, 2026-12-29): a public building should be known by its shape.
+  - Schools, universities, hospitals, police, fire stations, courts and prisons have none any more, unless they are being built (green) or worn (orange). Utilities, bus depots, parks and landmarks keep theirs until they have a shape of their own (T84, step 3c), proposals keep theirs too.
+  - The map layer of public services shows the signs of the service chosen there, in 3D as on the flat map; other layers follow the first rule.
+
 ## Next
 
 1. T71: larger and cleaner facilities sooner, and more to decide early.
@@ -37,7 +41,7 @@ T92 (trees) fits in whenever a small graphics task does.
   - Step 3: patterns for the rest, in parts that can be tested one by one. Until then they stay plain.
     - 3a, offices, research, shops and hotels, is done: Esther recognises offices and shops, and stepped blocks convince (2026-12-28). Hotels are drawn but hardly ever appear, see T97.
     - 3b, schools, universities, hospitals, police, fire stations, courts and prisons, is done: Esther finds them quite recognisable (2026-12-29).
-    - 3c: plants for power, water, waste and sewage, bus depots, parks and landmarks.
+    - 3c: plants for power, water, waste and sewage, bus depots, parks and landmarks. Then their letter signs go as well (T103).
 - [ ] T92 Trees of one kind. In the woods and on open land they are smooth balls and cones up to 25 m high, in gardens leafy ones of about 6 m (`inbox/2026-12-28-144407-…`). Esther prefers the garden trees, but wants to keep the trees that are typical of each climate zone. Draw the wild ones with leaves in the same way, one shape per typical tree (broad crowns, firs, cypresses, palms), at sizes that go with the houses, and let gardens use some of them. Watch the speed: there are many more of them, so from afar they stay simple, in the same colours and outlines. Some also stand in the street (`inbox/2026-12-28-145255-…`).
 - [ ] T4 `npm run shots`: pictures of fixed scenes (lands, seasons, near and far, map layers) in a headless browser, before and after side by side. The scripts that made the pictures for T84 are a start.
 - [ ] T9 Visual clues in the city: decay, vacancy, wealth, jams, missing services. Start with two or three pictures to choose from. After T84, step 2, because the clues sit on the new walls and roofs.
