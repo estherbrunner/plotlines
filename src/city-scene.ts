@@ -36,17 +36,21 @@ interface Role { h: number; park: boolean; ready: boolean; civic?: NonNullable<R
 const quad = (q: ArrayLike<number>, p: number) => Math.abs([0, 1, 2, 3].reduce((a, k) => { const i = p * 8 + k * 2, j = p * 8 + (k + 1) % 4 * 2; return a + q[i] * q[j + 1] - q[j] * q[i + 1] }, 0)) / 2
 
 /** where the ways of a park lead from one of its plots to the next: the middle of what two of their edges share */
-const gatesOf = (q: ArrayLike<number>, plots: number[], shift: number) => plots.map(p => {
-  const out: [number, number][] = [], at = (p: number, k: number) => [q[p * 8 + k % 4 * 2], q[p * 8 + k % 4 * 2 + 1]]
-  for (let k = 0; k < 4; k++) {
-    const [a, b] = [at(p, k), at(p, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]
-    for (const o of plots) if (o !== p) for (let j = 0; j < 4; j++) {
-      const [s, t] = [at(o, j), at(o, j + 1)].map(c => [(c[0] - a[0]) * u[0] + (c[1] - a[1]) * u[1], Math.abs((c[0] - a[0]) * u[1] - (c[1] - a[1]) * u[0])]), from = Math.max(0, Math.min(s[0], t[0])), to = Math.min(l, Math.max(s[0], t[0]))
-      if (Math.max(s[1], t[1]) < BESIDE && to - from > 6) out.push([a[0] + u[0] * (from + to) / 2 - shift, a[1] + u[1] * (from + to) / 2 - shift])
+const gatesOf = (q: ArrayLike<number>, plots: number[], shift: number) => {
+  const out = plots.map(() => [] as [number, number][]), at = (p: number, k: number) => [q[p * 8 + k % 4 * 2], q[p * 8 + k % 4 * 2 + 1]]
+  // each pair once, halfway between their edges, so that the trails of both end in the same place
+  plots.forEach((p, i) => plots.forEach((o, n) => {
+    if (n <= i) return
+    for (let k = 0; k < 4; k++) for (let j = 0; j < 4; j++) {
+      const [a, b] = [at(p, k), at(p, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]
+      const [s, t] = [at(o, j), at(o, j + 1)].map(c => [(c[0] - a[0]) * u[0] + (c[1] - a[1]) * u[1], (c[0] - a[0]) * u[1] - (c[1] - a[1]) * u[0]]), from = Math.max(0, Math.min(s[0], t[0])), to = Math.min(l, Math.max(s[0], t[0]))
+      if (Math.max(Math.abs(s[1]), Math.abs(t[1])) >= BESIDE || to - from <= 6) continue
+      const mid = (from + to) / 2, off = (s[1] + (t[1] - s[1]) * (mid - s[0]) / (t[0] - s[0])) / 2, gate: [number, number] = [a[0] + u[0] * mid + u[1] * off - shift, a[1] + u[1] * mid - u[0] * off - shift]
+      out[i].push(gate); out[n].push(gate)
     }
-  }
+  }))
   return out
-})
+}
 /** plots of a park no further apart than so many metres are one */
 const BESIDE = 4
 

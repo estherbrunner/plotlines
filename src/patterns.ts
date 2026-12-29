@@ -84,9 +84,9 @@ export class Lot {
     return [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].every(([x, z]) => this.holds(x, z, margin)) && !this.taken.some(t => x0 < t[2] && x1 > t[0] && z0 < t[3] && z1 > t[1])
   }
 
-  /** covers part of the plot, following the ground and ending at the plot's edge */
-  lay(kind: number, tint: Rgb, x0: number, z0: number, x1: number, z1: number, lift: number) {
-    const { far } = this.kit, cell = far ? 15 : 5
+  /** covers part of the plot, following the ground and ending at the plot's edge; `cell`: pieces up to this size may ignore how the ground bends */
+  lay(kind: number, tint: Rgb, x0: number, z0: number, x1: number, z1: number, lift: number, cell = this.kit.far ? 15 : 5) {
+    const { far } = this.kit
     if (far && (x1 - x0) * (z1 - z0) < 8) return
     const [xs, zs] = [0, 1].map(k => this.corners.map(c => c[k])); x0 = Math.max(x0, Math.min(...xs)); x1 = Math.min(x1, Math.max(...xs)); z0 = Math.max(z0, Math.min(...zs)); z1 = Math.min(z1, Math.max(...zs))
     if (x1 <= x0 || z1 <= z0) return

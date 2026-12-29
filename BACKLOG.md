@@ -8,13 +8,9 @@ None open.
 
 ## Ready to test
 
-- [ ] T108 Enough parks in a large city, and nicer ones.
-  - Up to six parks are proposed at once, each for another district: one, and one more for every 15,000 people without. The recommended size is the one that fits the people around it. A crowded park can get neighbouring plots.
-  - Parks no longer wait for a full purse: a month of income has to be left, or the savings pay.
-  - Measured in four cities of 70,000 to 90,000 people: after seven years parks reach 80 to 90% of the people in three of them and 36% in the fourth, which put them off longer, instead of 9 to 13%. Well-being is a little higher, other services about the same.
-  - Over 100 years twelve cities of the full check have 7% more people in all, and ten are better off. The dry coast fell from 122,000 to 87,000 people, and with T109 it is back at 123,000, so this was probably chance.
-  - Parks have trails that lead on from plot to plot, benches, lamps, flower beds and trees, and the larger ones ponds, fountains, playgrounds and ball courts. Their K is gone in the standard view.
-  - Look at: park service in the city of almost a million over some ten years, whether six park projects in one budget are too many to read, and the parks from close by.
+- [ ] T111 Whole footpaths in parks (`inbox/2026-12-29-174802-…`, city 7, year 90).
+  - The paths of neighbouring plots meet in the same place. On small plots a path leads around the flowers instead of into them. The lawn no longer covers a path where the ground bends.
+  - Look at: parks of several plots, on flat and on uneven ground.
 - [ ] T109 Several buildings of a service at once in a very large city.
   - Where even one and a half of the largest projects would not close the gap, a minister proposes a bundle, for example “6 police headquarters”, each in the district that lacks most after those before it. One building, half of the bundle and all of it can be chosen, or saved up for. The map shows every place.
   - A bundle has at most a quarter as many buildings as the city has of that service, and no more than 12. So it starts with eight of a kind, and smaller cities work as before.
