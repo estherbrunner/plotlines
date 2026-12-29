@@ -12,7 +12,7 @@ None open.
   - A fixed amount now includes money for renewals. The minister puts it by, nobody else may use it, and renews what is worn without asking. For what already works badly they spend up to 10% ahead and make do with less staff afterwards. What is still too expensive comes to the next budget.
   - Facilities that open during the year bring the money for their staff with them.
   - The budget says what is due for renewal within a year, and what is put by for it.
-  - Bars in the departments table under Cash flow show costs and investments. Esther finds them helpful (2026-12-29); at 80% of the staff for police, firefighters, education and health, well-being drops and most people stay, as expected. She may still test Utilities, or all departments at once.
+  - Bars in the departments table under Cash flow show costs and investments. Esther finds them helpful (2026-12-29); at 80% of the staff for police, firefighters, education and health, well-being drops and most people stay, as expected. With less for Utilities, people start to leave only once the plants are worn and service is noticeably worse (Esther, 2026-12-29).
   - A new pace, 2 months a second: a year lasts 6 seconds instead of 3.
   - `verify` has two more cities, whose mayor accepts every yearly budget, one of them with fixed amounts.
   - Look at: fix the amount for Utilities or Education at 100%, for another department at 80%, and see after 10 to 20 years what was renewed. Departments without a fixed amount work as before.
