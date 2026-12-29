@@ -2,14 +2,14 @@
 import { DEPARTMENTS, RENEWALS, REPAIRS, RUNNING, STAFF, TRANSPORT } from './accounts.ts'
 import { TERM, annuity } from './bank.ts'
 import { city as tell, type PublicInfo, type SiteInfo } from './info.ts'
-import { ESSENTIAL, STREET } from './services.ts'
+import { ESSENTIAL, INVEST, STREET } from './services.ts'
 import type { Sim, Stats } from './sim.ts'
 
 export type Proposal = PublicInfo['proposals'][number]
 /** what was chosen for each proposal, in the order it was chosen */
 export type Choices = Map<number, { choice: number | 'later'; save: boolean }>
 /** what there is to pay with, less what was already chosen, and a month's income */
-export interface Purse { cash: number; fund: number; lent: number; spent: number; income: number }
+export interface Purse { /** what it owes the banks */ debt?: number; cash: number; fund: number; lent: number; spent: number; income: number }
 const saved = (s: SiteInfo, w: Purse) => Math.min(s.fund, w.fund), lends = (p: Proposal, w: Purse) => Math.max(0, p.credit - w.lent)
 export const pays = (p: Proposal, s: SiteInfo, w: Purse) => !s.gone && s.price <= w.cash + lends(p, w) + saved(s, w)
 /** How a project is paid for, as in `build` of `services.ts`: a loan leaves a third of a month's income in the purse. */
@@ -28,14 +28,19 @@ export const left = (city: PublicInfo | undefined, plan: Choices, start: Purse, 
 }
 /** whether another choice builds on the same ground */
 export const clash = (city: PublicInfo | undefined, plan: Choices, p: Proposal, s: SiteInfo) => [...plan].some(([id, c]) => id !== p.id && c.choice !== 'later' && !c.save && city?.proposals.find(q => q.id === id)?.sites[c.choice].plots.some(x => s.plots.includes(x)))
-/** What the ministers recommend, as far as the reserve allows: without loans, except for what is urgent, and with some money left, as they do on their own in `decide` of `services.ts`. */
+/** months of income the city should not owe more than, unless something urgent cannot be had for less */
+const HEAVY = 8
+/** What the ministers recommend, as far as the reserve allows: with a small loan at most, except for what is urgent, and with some money left, as they do on their own in `decide` of `services.ts`. */
 export const recommend = (city: PublicInfo, plan: Choices, start: Purse) => {
   const list = [...city.proposals].sort((a, b) => +b.urgent - +a.urgent || +(b.kind < ESSENTIAL) - +(a.kind < ESSENTIAL))
   for (const p of list) {
     if (p.doubt || p.kind < ESSENTIAL && p.topic !== 'renew' && list.some(q => q !== p && q.kind === p.kind && q.topic !== 'renew' && plan.has(q.id))) continue
     const w = left(city, plan, start), keep = (p.topic === 'replace' ? .4 : p.kind < ESSENTIAL || p.kind >= STREET ? .7 : 2) * w.income
-    const fits = (s: SiteInfo) => !s.gone && !clash(city, plan, p, s) && (p.urgent ? pays(p, s, w) : s.price <= w.cash - keep + saved(s, w))
-    const i = [p.pick, ...p.urgent ? p.sites.map((_, k) => k).filter(k => p.sites[k].price < p.sites[p.pick].price).sort((a, b) => p.sites[b].price - p.sites[a].price) : []].find(k => fits(p.sites[k]))
+    const may = (s: SiteInfo) => !s.gone && !clash(city, plan, p, s), loan = (most: number) => Math.min(lends(p, w), Math.max(0, most * w.income - (w.debt ?? 0) - w.lent))
+    const fits = (s: SiteInfo) => may(s) && s.price <= (p.urgent ? w.cash + loan(HEAVY) : w.cash - keep + (p.kind < ESSENTIAL && p.topic !== 'replace' ? loan(INVEST) : 0)) + saved(s, w)
+    const cheaper = p.urgent ? p.sites.map((_, k) => k).filter(k => p.sites[k].price < p.sites[p.pick].price).sort((a, b) => p.sites[b].price - p.sites[a].price) : [], all = [p.pick, ...cheaper]
+    // what is urgent may cost a city in debt more than that, but then as little as possible
+    const i = all.find(k => fits(p.sites[k])) ?? (p.urgent ? all.reverse().find(k => may(p.sites[k]) && pays(p, p.sites[k], w)) : undefined)
     if (i !== undefined) plan.set(p.id, { choice: i, save: false })
   }
 }
@@ -51,7 +56,7 @@ export const amounts = (city: PublicInfo, given: ReadonlyMap<number, number>, mo
 export const newYear = (sim: Sim, part?: number) => {
   if (sim.month % 12) return
   const city = tell(sim), plan: Choices = new Map(), more = (1 + growth(sim.history)) / 2
-  recommend(city, plan, { cash: sim.cityCash, fund: sim.fund, lent: 0, spent: 0, income: sim.cityIncome })
+  recommend(city, plan, { debt: sim.bank.debt, cash: sim.cityCash, fund: sim.fund, lent: 0, spent: 0, income: sim.cityIncome })
   if (part) sim.policy.amounts = amounts(city, new Map(DEPARTMENTS.map((_, d) => [d, part])), more)
   for (const [id, c] of plan) sim.services.answer(id, c.choice, c.save)
 }
