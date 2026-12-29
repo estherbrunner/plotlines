@@ -77,6 +77,44 @@
      "deepestFall": 0.085,
      "worstUnemployment": 0.028
     }
+   },
+   "budgets": {
+    "name": "budgets",
+    "print": "50505774",
+    "errors": [],
+    "figures": {
+     "pop": 25248,
+     "unemployment": 0.00049868,
+     "vacancy": 0.023698,
+     "rent": 17.482,
+     "wage": 5351.1,
+     "land": 358.89,
+     "wellbeing": 0.3545,
+     "commute": 6.7311,
+     "cityCash": 2604300,
+     "facilities": 18.8,
+     "deepestFall": 0.081,
+     "worstUnemployment": 0.014
+    }
+   },
+   "amounts": {
+    "name": "amounts",
+    "print": "7c5f7caa",
+    "errors": [],
+    "figures": {
+     "pop": 22826,
+     "unemployment": 0.00034899,
+     "vacancy": 0.014058,
+     "rent": 18.171,
+     "wage": 5149.2,
+     "land": 351.94,
+     "wellbeing": 0.41896,
+     "commute": 6.7638,
+     "cityCash": 4037000,
+     "facilities": 17,
+     "deepestFall": 0.085,
+     "worstUnemployment": 0.022
+    }
    }
   }
  },
@@ -157,6 +195,44 @@
      "facilities": 104.75,
      "deepestFall": 0.085,
      "worstUnemployment": 0.051
+    }
+   },
+   "budgets": {
+    "name": "budgets",
+    "print": "2d2eaa51",
+    "errors": [],
+    "figures": {
+     "pop": 139300,
+     "unemployment": 0.00034085,
+     "vacancy": 0.023456,
+     "rent": 21.747,
+     "wage": 5903.5,
+     "land": 1124.2,
+     "wellbeing": 0.52583,
+     "commute": 8.7107,
+     "cityCash": 105000000,
+     "facilities": 96.1,
+     "deepestFall": 0.081,
+     "worstUnemployment": 0.053
+    }
+   },
+   "amounts": {
+    "name": "amounts",
+    "print": "3b7a7647",
+    "errors": [],
+    "figures": {
+     "pop": 109740,
+     "unemployment": 0.004069,
+     "vacancy": 0.03549,
+     "rent": 24.954,
+     "wage": 5906.7,
+     "land": 2294.7,
+     "wellbeing": 0.42689,
+     "commute": 8.2544,
+     "cityCash": 191620000,
+     "facilities": 83.6,
+     "deepestFall": 0.085,
+     "worstUnemployment": 0.047
     }
    },
    "hilly 4": {

@@ -6,10 +6,11 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { Sim, defaultOptions, type Stats } from './sim.ts'
 import { groundOf } from './ground.ts'
 import { BLOCK } from './map.ts'
+import { newYear } from './mayor.ts'
 import { FINANCE, REPAID } from './accounts.ts'
 import { defaultSetup, makeLand, type Setup } from './terrain.ts'
 
-interface City { name: string; seed: number; people: number; tiles: number; years: number; /** in year 30 everything the city owns is worn out, and it owes a year's income */ trial?: boolean; land: Partial<Setup> }
+interface City { name: string; seed: number; people: number; tiles: number; years: number; /** in year 30 everything the city owns is worn out, and it owes a year's income */ trial?: boolean; /** a mayor accepts every yearly budget as prepared, instead of the city deciding by itself */ mayor?: boolean; /** and gives every department a fixed amount, for this part of the staff it asks for */ part?: number; land: Partial<Setup> }
 interface Outcome { name: string; print: string; errors: string[]; figures: Record<string, number>; seconds: number }
 
 const SIDE = 66
@@ -18,6 +19,8 @@ const lands: Omit<City, 'years'>[] = [
   { name: 'hilly', seed: 1, people: 10000, tiles: 3, land: {} },
   { name: 'mountains', seed: 2, people: 10000, tiles: 3, land: { relief: .8, climate: 'continental' } },
   { name: 'coast', seed: 3, people: 10000, tiles: 3, land: { relief: .2, coast: 'south' } },
+  { name: 'budgets', seed: 1, people: 10000, tiles: 3, mayor: true, land: { relief: .2 } },
+  { name: 'amounts', seed: 3, people: 10000, tiles: 3, mayor: true, part: 100, land: { relief: .2, coast: 'south' } },
 ]
 const more: (Omit<City, 'years'> & { years?: number })[] = [
   { name: 'hilly 4', seed: 4, people: 10000, tiles: 3, land: {} },
@@ -38,11 +41,13 @@ const run = (c: City): Outcome => {
   const t = performance.now(), errors: string[] = [], setup = { ...defaultSetup(), seed: c.seed, ...c.land }
   const s = new Sim({ ...defaultOptions(), seed: c.seed, people: c.people, side: SIDE, tiles: c.tiles }, groundOf(makeLand(setup), SIDE * BLOCK))
   s.policy.expand = 50
+  if (c.mayor) { s.policy.wait = 0; s.policy.urgent = .05 }
   let peak = 0, low = 1, lowYear = 0, idle = 0, last: Stats[] = []
   try {
     for (let m = 0; m < c.years * 12; m++) {
       if (c.trial && m === 360) { for (const f of s.services.list) f.renewed = m - 720; s.fromOutside(-s.cityCash - s.fund); s.accounts.add(FINANCE, REPAID, -s.cityCash - s.fund); s.cityCash = s.fund = 0; s.bank.owe(12 * s.cityIncome) }
       s.step()
+      if (c.mayor) newYear(s, c.part)
       const x = s.history.at(-1)!, bad = Object.entries(x).filter(([, v]) => !Number.isFinite(v)).map(([k]) => k), year = 1 + (m / 12 | 0)
       if (bad.length) { errors.push(`year ${year}: not a number: ${bad.join(', ')}`); break }
       if (Math.abs(x.ledger) > 1) { errors.push(`year ${year}: ${x.ledger} of money appeared or vanished`); break }
@@ -67,8 +72,8 @@ if (!isMainThread) parentPort!.postMessage(run(workerData as City))
 else {
   const args = process.argv.slice(2), mode = args.includes('full') ? 'full' : 'quick', years = mode === 'full' ? 100 : 25
   const cities: City[] = (mode === 'full' ? [...lands, ...more] : lands).map(c => ({ years, ...c }))
-  // one city twice: the same seed must give the same city
-  const jobs = [...cities, { ...cities[1], name: 'again', years: Math.min(years, 25) }, { ...cities[1], name: 'again', years: Math.min(years, 25) }]
+  // one city twice: the same seed must give the same city. After 25 years the second one of the quick cities is there already
+  const again = { ...cities[1], name: 'again', years: 25 }, jobs = years === 25 ? [...cities, again] : [...cities, again, again]
   const out: Outcome[] = [], t = performance.now()
   let next = 0
   const work = async () => {
@@ -81,7 +86,7 @@ else {
     }
   }
   await Promise.all(Array.from({ length: Math.max(1, Math.min(jobs.length, availableParallelism() - 2)) }, work))
-  const [a, b] = out.splice(cities.length), FILE = 'verify.json'
+  const twice = out.splice(cities.length), [a, b = out[1]] = twice, FILE = 'verify.json'
   const saved = existsSync(FILE) ? JSON.parse(readFileSync(FILE, 'utf8')) : {}, before: Record<string, Outcome> = saved[mode]?.cities ?? {}
   const show = (k: string, x: number) => SHARES.has(k) || k === 'deepestFall' || k === 'worstUnemployment' ? x.toFixed(2) : Math.abs(x) >= 1e6 ? `${(x / 1e6).toFixed(1)}M` : Math.abs(x) >= 1000 ? `${(x / 1000).toFixed(1)}k` : x.toFixed(1)
   let changed = 0, failed = 0

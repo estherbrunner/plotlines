@@ -8,23 +8,21 @@ None open.
 
 ## Ready to test
 
-- [ ] T101 The camera stays outside of buildings (Esther, `inbox/2026-12-29-001624-…`: it flew through a hospital).
-  - It knew only one plain box per plot. Now it knows the real outlines, with wings, towers, terraces and roofs, of homes, offices and factories too. It stops at walls and slides along them, and passes over roofs.
-  - Trees, lamps and cars do not stop it.
-  - Look at: flying close to hospitals and schools, and between wings.
-
-- [ ] T52 Autosave: a reload no longer ends the city, and neither do most merges.
-  - The browser keeps one city, with its twin, charts, rules, camera and an open budget. It is saved every 20 seconds, when the window is hidden, and before Vite reloads the page.
-  - If a merge changed the game too much, a message says so and offers a new city. Merges that only change graphics or texts never do that.
-  - With two windows, only the first one saves; the other says so at the top.
-  - Look at: reload the page at any time, also on budget day, and restart the browser. Opening takes about as long as founding a city.
+- [ ] T11 The rest of the budget day: ministers spend their amount by themselves.
+  - A fixed amount now includes money for renewals. The minister puts it by, nobody else may use it, and renews what is worn without asking. For what already works badly they spend up to 10% ahead and make do with less staff afterwards. What is still too expensive comes to the next budget.
+  - Facilities that open during the year bring the money for their staff with them.
+  - The budget says what is due for renewal within a year, and what is put by for it.
+  - Bars in the departments table under Finance and budget show costs and investments.
+  - A new pace, 2 months a second: a year lasts 6 seconds instead of 3.
+  - `verify` has two more cities, whose mayor accepts every yearly budget, one of them with fixed amounts.
+  - Look at: fix the amount for Utilities or Education at 100%, for another department at 80%, and see after 10 to 20 years what was renewed. Departments without a fixed amount work as before.
+  - Found on the way, for T71: a mayor who accepts everything owes 11 to 15 months of income by year 15, also without fixed amounts; with 75 to 80% for all departments less, and nothing is worn, but services are worse.
 
 ## Next
 
-1. T11: the rest of the budget day.
-2. T71: larger and cleaner facilities sooner, and more to decide early.
-3. T93: homes above shops, with T95: no huge gardens behind offices, and T97: hotels in buildings of their own.
-4. T100: no awkward gaps between plots, with T95 or right after it.
+1. T71: larger and cleaner facilities sooner, and more to decide early.
+2. T93: homes above shops, with T95: no huge gardens behind offices, and T97: hotels in buildings of their own.
+3. T100: no awkward gaps between plots, with T95 or right after it.
 
 T92 (trees) fits in whenever a small graphics task does.
 
@@ -56,11 +54,6 @@ Decided on 2026-12-24:
 - Crises are rare but dangerous, about one a decade. A city with a reserve gets through.
 - One running city is saved automatically.
 
-- [ ] T11 The rest of the budget day. The page, the projects, 5% for urgent matters and an amount for each department are done and liked. In steps:
-  1. Ministers spend their amount by themselves, renewals included, and cut service when it runs out.
-  2. The pace: a year lasts 3 seconds at 4 months a second, too short between two budgets.
-  3. An automatic mayor for `verify` goes through the same budget.
-  4. Bars in the departments table, which Esther misses since its lines open in place (T5).
 - [ ] T71 Larger and cleaner facilities sooner, and more to decide in the first ten years (with the former T38 and T50). Esther finds the first growth slow because upgrades come late. Cities stay dirty because at first they can only afford the cheapest class: in a test city after 40 years its own plants caused 67% of all fumes, factories 6% (measured before T31). Left alone, three test cities approved at most one project a year in years 6 to 10. Against it: in years 7 to 15 there is hardly any money, so either loans become normal for upgrades that pay for themselves, or something else has to wait. Measure first, on today's version, when upgrades are proposed and when they would pay.
 - [ ] T6 Forecasts: demand per department, cost and return of each proposal, and the city's finances.
 - [ ] T75 The bill for neglect. After years of too little staff, Esther set a city of 500,000 back to 100%. The worst service came only then: it borrowed 6 billion for worn-out facilities, and the interest almost broke it. That this is dear is right, but the budget should show it coming: what the backlog of renewals would cost by now, next to what a cut saves. Check whether everything is renewed at once, so that works close many facilities in the same years. Repairs work better since T85, so measure again first. With T6.

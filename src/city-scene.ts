@@ -12,7 +12,8 @@ import { CityBuildings, LEVEL, LIFT, patternOf, type Built } from './city-buildi
 import { civicOf } from './civic.ts'
 import { slide } from './solid.ts'
 import type { FromLand, LandData, ToLand } from './land-worker.ts'
-import type { FromWorker, PublicInfo, SiteInfo, View } from './worker.ts'
+import type { FromWorker, View } from './worker.ts'
+import type { PublicInfo, SiteInfo } from './info.ts'
 import type { Setup } from './terrain.ts'
 
 export type Mapping = Extract<FromWorker, { type: 'map' }>

@@ -1,4 +1,4 @@
-import { BUILDING, DEPARTMENTS, FINANCE, LEAST, allot, divide, INCOME, PLANNING, RENEWALS, CULTURE, SECURITY, SOCIAL, TRANSPORT, UTILITIES, inCharge } from './accounts.ts'
+import { BUILDING, DEPARTMENTS, FINANCE, LEAST, allot, divide, INCOME, PLANNING, RENEWALS, REPAIRS, RUNNING, STAFF, ITEMS, CULTURE, SECURITY, SOCIAL, TRANSPORT, UTILITIES, inCharge } from './accounts.ts'
 import { WIDENINGS } from './streets.ts'
 import { FUMES, LAWYER, NOISE, type Sim } from './sim.ts'
 import { Rng, unit } from './rng.ts'
@@ -120,7 +120,9 @@ const PLANNERS = .015
 /** months a proposal comes later if nobody worked in Finance; urgent ones a quarter of that */
 const DITHER = 24
 /** years a facility of each class serves before it is worn out, and a landmark */
-const LIFE = [28, 38, 48], LANDMARK_LIFE = 40
+const LIFE = [28, 38, 48], LANDMARK_LIFE = 40, /** share of it after which a renewal is proposed */ DUE = .72
+/** how many months of what renewals cost in the long run a department may put by, and the part of a year's amount it may spend ahead */
+const HOARD = 60, ADVANCE = .1
 /** below this quality a home counts as not covered */
 export const COVERED = .3
 /** a large site suits a building that would really take between so many times less and more; what the room around it is worth, as a share of what it costs to build; and what the city gets for a large plot, against the land around it */
@@ -181,7 +183,7 @@ export class Services {
   sim: Sim; list: Facility[] = []; proposals: Proposal[] = []
   /** quality per kind and junction at [kind * nodes + node], and effects of streets and facilities on the homes there */
   cover: Float32Array; /** what cover would be with all staff in place and nothing worn: distance and room only */ served: Float32Array; ext: Float32Array
-  residents: Float64Array; /** per kind: who uses it at each junction. Everybody, except for schools */ users: Float64Array[]; without: Uint8Array; running = 0; keep = 0; /** the same per department */ runs = new Float64Array(DEPARTMENTS.length); keeps = new Float64Array(DEPARTMENTS.length); provision = 0; retry = new Float64Array(COURT + 1); nextId = 1; mean = new Float64Array(K).fill(1); uncovered = 0
+  residents: Float64Array; /** per kind: who uses it at each junction. Everybody, except for schools */ users: Float64Array[]; without: Uint8Array; running = 0; keep = 0; /** the same per department */ runs = new Float64Array(DEPARTMENTS.length); keeps = new Float64Array(DEPARTMENTS.length); /** what renewals cost it a month in the long run, and those due within a year */ gives = new Float64Array(DEPARTMENTS.length); worn = new Float64Array(DEPARTMENTS.length); provision = 0; retry = new Float64Array(COURT + 1); nextId = 1; mean = new Float64Array(K).fill(1); uncovered = 0
   /** share of the wanted staff the budget pays for */
   /** per department: the part of the staff it asks for that the budget pays */ funded = new Float64Array(DEPARTMENTS.length).fill(1); nodePlots: number[][]; homes = 0; growth = .02
   log: { month: number; text: string }[] = []
@@ -401,16 +403,18 @@ export class Services {
     }
     // energy and material cost what they cost in this city, and old buildings need ever more repairs
     let run = 0, keep = 0, provision = 0, fame = 0, draw = 0
-    const runs = this.runs.fill(0), keeps = this.keeps.fill(0)
+    const runs = this.runs.fill(0), keeps = this.keeps.fill(0), gives = this.gives.fill(0), worn = this.worn.fill(0), begun = this.sim.month - this.sim.month % 12
+    this.added.fill(0)
     for (const f of this.list) if (f.opens <= this.sim.month) {
       const v = this.value(f), age = this.sim.o.ageing ? this.age(f) / this.life(f) : 0, good = this.condition(f), d = inCharge(f.kind), ran = run, kept = keep
-      keep += v * UPKEEP * (1 + 1.5 * Math.min(1.5, age) ** 2); if (this.sim.o.ageing) provision += v * .65 / this.life(f) / 12
+      keep += v * UPKEEP * (1 + 1.5 * Math.min(1.5, age) ** 2); if (this.sim.o.ageing) { const x = v * .65 / this.life(f) / 12; provision += x; gives[d] += x / DUE; if (!f.closes && f.works <= this.sim.month && this.age(f) + 1 >= this.life(f) * DUE) worn[d] += v * .65 }
       if (f.mark >= 0) { run += LANDMARKS[f.mark].running * f.size * this.sim.level; draw += LANDMARKS[f.mark].draw * f.size * good * f.quality; fame += good * f.size * f.quality }
       else if (f.kind === BUS) run += this.busesAt(f) * BUS_RUNNING * this.sim.level
       else if (f.kind === PRISON) run += JAIL.running * CLASSES[f.level].running * f.load / 1000 * this.sim.level
       else if (f.kind === COURT) run += LAW.running * CLASSES[f.level].running * f.load / 1000 * this.sim.level
       else run += KINDS[f.kind].running * CLASSES[f.level].running * Math.min(f.load, this.room(f.kind, f.size)) / 1000 * this.expect * this.sim.level
       runs[d] += run - ran; keeps[d] += keep - kept
+      if (f.opens >= begun && f.opens) this.added[d] += run - ran + keep - kept + v * .65 / this.life(f) / 12 / DUE
     }
     // whoever is accused gets a lawyer, wherever the court is
     const lawyers = duty * this.sim.crime.solved * this.sim.level; run += lawyers; runs[SECURITY] += lawyers
@@ -504,9 +508,11 @@ export class Services {
     const asked = new Float64Array(DEPARTMENTS.length), of = new Map([...want.keys()].map(f => [f, this.payer(f)]))
     for (const [f, x] of want) asked[of.get(f)!] += x
     this.asked = asked
-    const { amounts } = P, pay = amounts && this.pay()
+    const { amounts } = P, pay = amounts && this.pay(), begun = sim.month - sim.month % 12
+    this.crews.fill(0)
+    if (pay) for (const f of this.list) if (f.firm >= 0 && f.opens - 6 >= begun) this.crews[inCharge(f.kind)] += want.get(f.firm)! * pay[inCharge(f.kind)]
     // Transport's amount is for the streets, see `streetMoney`: drivers come first
-    this.funded = amounts ? allot(asked, plan, Array.from(asked, (x, d) => amounts[d] == null || !x || d === TRANSPORT ? -1 : clamp((amounts[d]! - this.runs[d] - this.keeps[d]) / (x * pay![d]), LEAST[d], MOST))) : divide(asked, plan)
+    this.funded = amounts ? allot(asked, plan, Array.from(asked, (x, d) => amounts[d] == null || !x || d === TRANSPORT ? -1 : clamp(this.forService(d) / (x * pay![d]), LEAST[d], MOST))) : divide(asked, plan)
     for (const [f, x] of want) { const share = this.funded[of.get(f)!]; sim.fTarget[f] += Math.max(-.05 * sim.fTarget[f] - .1, Math.min(Math.max(.1 * sim.fTarget[f] + 1, .15 * x), x * share - sim.fTarget[f])) }
   }
 
@@ -517,10 +523,41 @@ export class Services {
     for (let f = 0; f < sim.fTop; f++) if (sim.fSector[f] === 3 && sim.fL[f] > 0) { const k = d.get(f) ?? (f === this.social ? SOCIAL : f === this.planners ? PLANNING : FINANCE); w[k] += sim.fWage[f] * sim.fL[f]; n[k] += sim.fL[f] }
     return w.map((x, k) => n[k] ? x / n[k] : sim.meanWageNow)
   }
+  /** What each department with a fixed amount has not spent of it yet, or, below zero, spent ahead. It lies in the city's purse, but nobody else may use it for projects. */ pots = new Float64Array(DEPARTMENTS.length)
+  /** What facilities cost a month that opened since the last budget day, and their staff. The budget could not know of that, so it comes on top of a fixed amount until the next one. */ added = new Float64Array(DEPARTMENTS.length); crews = new Float64Array(DEPARTMENTS.length)
+  /** a department's fixed amount a month, if it has one */
+  amount(d: number) { const a = this.sim.policy.amounts?.[d]; return a == null ? undefined : a + this.added[d] + this.crews[d] }
+  /** What a department's amount leaves a month for staff, and for streets, once energy, repairs and renewals are set aside. What it spent ahead comes back within about a year. */
+  forService(d: number) { return this.amount(d)! - this.runs[d] - this.keeps[d] - this.gives[d] + Math.min(0, this.pots[d]) / 12 }
+  /** ends the month for the departments with a fixed amount; what they cannot use within some years goes back to the city */
+  settle() {
+    const { sim } = this, { now } = sim.accounts, spent = (d: number, i: number) => now[d * ITEMS.length + i]
+    this.pots.forEach((x, d) => { const a = this.amount(d); this.pots[d] = a === undefined ? 0 : Math.min(Math.max(x + a + spent(d, STAFF) + spent(d, RUNNING) + spent(d, REPAIRS), -ADVANCE * 12 * a), Math.max(this.worn[d], this.gives[d] * HOARD)) })
+    // when the city could not pay its bills, they lost some of it too
+    const { held } = sim, there = Math.max(0, sim.cityCash)
+    if (held > there) this.pots.forEach((x, d) => { if (x > 0) this.pots[d] = x * there / held })
+  }
+  /** Ministers with a fixed amount renew what is worn by themselves. For what already works badly they spend ahead, at the expense of their service; what is still too expensive waits for the budget day. */
+  upkeep() {
+    const { sim } = this
+    if (!sim.policy.amounts) return
+    for (const p of this.proposals.filter(x => x.topic === 'renew').sort((a, b) => a.state - b.state)) {
+      const d = inCharge(p.kind), a = this.amount(d)
+      if (a === undefined) continue
+      const pot = this.pots[d], have = pot + (p.state < .8 ? Math.min(ADVANCE * 12 * a, Math.max(0, sim.free - .3 * sim.cityIncome)) : 0)
+      for (const i of p.state < .8 ? [p.pick, 1, 0] : [p.pick]) {
+        const price = this.today(p.kind, p.sites[i])?.price ?? Infinity
+        if (price > have) continue
+        this.pots[d] = pot - price
+        if (this.answer(p.id, i)) break
+        this.pots[d] = pot
+      }
+    }
+  }
   /** what is left of Transport's amount for the streets */
-  streetMoney(amount: number) { return Math.max(0, amount - this.runs[TRANSPORT] - this.keeps[TRANSPORT] - this.asked[TRANSPORT] * this.funded[TRANSPORT] * this.pay()[TRANSPORT]) }
+  streetMoney() { return Math.max(0, this.forService(TRANSPORT) - this.asked[TRANSPORT] * this.funded[TRANSPORT] * this.pay()[TRANSPORT]) }
   /** what each department needs a month for all it asks for */
-  needs() { const pay = this.pay(); return DEPARTMENTS.map((_, d) => ({ staff: this.asked[d] * pay[d], running: this.runs[d], repairs: this.keeps[d], streets: d === TRANSPORT ? this.sim.streetNeed : 0 })) }
+  needs() { const pay = this.pay(); return DEPARTMENTS.map((_, d) => ({ staff: this.asked[d] * pay[d], running: this.runs[d], repairs: this.keeps[d], renewals: this.gives[d], /** what is due for renewal within a year */ worn: this.worn[d], /** what it has not spent of its amount, or, below zero, spent ahead */ pot: this.pots[d], streets: d === TRANSPORT ? this.sim.streetNeed : 0 })) }
 
   /** how a household feels about its services; every kind it lacks altogether hurts extra */
   feel(h: number, n: number) {
@@ -682,7 +719,7 @@ export class Services {
     const { sim } = this, [g, ...rest] = this.goals
     if (!g) return
     if (sim.month % 6 === 0) for (const w of rest) { const now = this.renewed(w); if (now) w.site = now; else this.forget(w) }
-    const have = () => sim.fund + Math.max(0, sim.cityCash - .3 * sim.cityIncome)
+    const have = () => sim.fund + Math.max(0, sim.free - .3 * sim.cityIncome)
     if (sim.month % 6 && have() < g.site.price) return
     const now = this.modest(g) ?? this.renewed(g)
     if (!now) { this.forget(g); return }
@@ -708,7 +745,7 @@ export class Services {
   renewals() {
     const { month } = this.sim
     for (const f of this.list) {
-      if (f.opens > month || f.works > month || f.ask > month || f.closes || this.age(f) < this.life(f) * .72 || this.spoken(f) && this.condition(f) > .6 || this.proposals.some(p => p.sites[0].of === f)) continue
+      if (f.opens > month || f.works > month || f.ask > month || f.closes || this.age(f) < this.life(f) * DUE || this.spoken(f) && this.condition(f) > .6 || this.proposals.some(p => p.sites[0].of === f)) continue
       const deeds: Deed[] = f.mark < 0 && f.kind < PARK && f.level < 2 ? ['patch', 'renew', 'cleaner'] : ['patch', 'renew'], sites = deeds.map(d => this.site(f, d))
       const e = spec(f.kind), clean = f.mark < 0 && deeds.length > 2 && sites[2].price < sites[1].price * 1.5 && e.effect < -.2
       this.offer({ id: this.nextId++, kind: f.kind, topic: 'renew', state: this.condition(f), month, far: 0, pop: Math.round(f.load), cap: Math.round(f.kind === PRISON || f.kind === COURT ? this.jailRoom(f.size, f.kind) : f.kind < K ? this.room(f.kind, f.size) : 0), sites, pick: clean ? 2 : 1 })
@@ -855,7 +892,7 @@ export class Services {
     for (const g of this.goals) {
       const { plots } = g.site
       if (g.site.what === 'depot' || !settles(g.site) || plots.some(p => this.bought.has(p) || sim.bCls[p] >= 0 || sim.bBusy[p] || sim.bPub[p] || !sim.ready[p])) continue
-      const each = plots.map(p => sim.worth(p) * 1.1), price = each.reduce((a, x) => a + x, 0), spare = sim.bank.debt ? 0 : sim.cityCash - 2 * sim.cityIncome - sim.saving
+      const each = plots.map(p => sim.worth(p) * 1.1), price = each.reduce((a, x) => a + x, 0), spare = sim.bank.debt ? 0 : sim.free - 2 * sim.cityIncome - sim.saving
       const pot = price <= sim.fund ? 'fund' : price <= spare ? 'cityCash' : undefined
       // the first on the list comes first
       if (!pot) break
@@ -1176,7 +1213,7 @@ export class Services {
   /** `fund`: how much of the savings may be used, for whatever the purse cannot pay; a loan covers the rest */
   build(k: number, s: Site, free = false, fund = 0, credit = this.credit(k)) {
     const { sim } = this, { month } = sim
-    if (!free) { const x = Math.min(fund, sim.fund, Math.max(0, s.price - Math.max(0, sim.cityCash - .3 * sim.cityIncome))); sim.fund -= x; sim.cityCash += x; sim.bank.borrow(Math.min(credit, s.price + .3 * sim.cityIncome - sim.cityCash)); sim.cityCash -= s.price; sim.pool += s.price - s.land; sim.accounts.add(inCharge(k), s.what === 'patch' || s.what === 'renew' || s.what === 'cleaner' ? RENEWALS : BUILDING, -s.price) }
+    if (!free) { const x = Math.min(fund, sim.fund, Math.max(0, s.price - Math.max(0, sim.free - .3 * sim.cityIncome))); sim.fund -= x; sim.cityCash += x; sim.bank.borrow(Math.min(credit, s.price + .3 * sim.cityIncome - sim.free)); sim.cityCash -= s.price; sim.pool += s.price - s.land; sim.accounts.add(inCharge(k), s.what === 'patch' || s.what === 'renew' || s.what === 'cleaner' ? RENEWALS : BUILDING, -s.price) }
     if (s.what === 'bridge' || s.what === 'tunnel') { this.spans.push({ crossing: sim.map.crossing[s.links![0]], opens: month + (s.what === 'tunnel' ? 36 : 24) }); return }
     if (s.what === 'widen') { for (const e of s.links!) { sim.traffic.lanes[e]++; sim.traffic.lanes[e ^ 1]++ } return }
     if (s.what === 'line') { sim.buses.open(s.bus!.stops, month + 6, s.bus!.every); return }
@@ -1241,7 +1278,7 @@ export class Services {
     if (!now) { drop(); return false }
     s = now
     const fund = this.fundFor(p, s)
-    if (s.price > sim.cityCash + this.credit(p.kind, this.dire(p)) + fund) return false
+    if (s.price > sim.free + this.credit(p.kind, this.dire(p)) + fund) return false
     this.build(p.kind, s, false, fund, this.credit(p.kind, this.dire(p)))
     if (p.kind === this.pressing.kind) this.pressing.until = 0
     const f = s.of
@@ -1380,13 +1417,14 @@ export class Services {
   decide() {
     this.shed(); this.mark(); this.secure(); this.reach(); this.mark(); this.tidy()
     const { sim } = this, { policy: P } = sim
-    if (P.renew) for (const p of this.proposals.filter(x => x.topic === 'renew')) if (p.sites[p.pick].price < sim.cityCash - sim.cityIncome + this.fundFor(p, p.sites[p.pick])) this.answer(p.id, p.pick)
+    this.upkeep()
+    if (P.renew) for (const p of this.proposals.filter(x => x.topic === 'renew' && P.amounts?.[inCharge(x.kind)] == null)) if (p.sites[p.pick].price < sim.free - sim.cityIncome + this.fundFor(p, p.sites[p.pick])) this.answer(p.id, p.pick)
     if (!P.wait) this.rush()
     // an offer nobody could pay for goes out of date
-    if (!P.wait) { this.proposals = this.proposals.filter(p => sim.month - p.month < (p.topic === 'replace' ? 36 : 12) || p.sites.some(s => s.price <= sim.cityCash + this.credit(p.kind, this.dire(p)) + this.fundFor(p, s))); return }
+    if (!P.wait) { this.proposals = this.proposals.filter(p => sim.month - p.month < (p.topic === 'replace' ? 36 : 12) || p.sites.some(s => s.price <= sim.free + this.credit(p.kind, this.dire(p)) + this.fundFor(p, s))); return }
     for (const p of [...this.proposals].sort((a, b) => +luxury(a.kind) - +luxury(b.kind))) {
       if (sim.month - p.month < P.wait) continue
-      const reserve = sim.cityCash - (p.topic === 'replace' ? .4 : !luxury(p.kind) ? .7 : p.kind === PARK && this.bare ? 1 : 2) * sim.cityIncome - (!luxury(p.kind) || p.kind === PARK && this.bare ? 0 : sim.saving)
+      const reserve = sim.free - (p.topic === 'replace' ? .4 : !luxury(p.kind) ? .7 : p.kind === PARK && this.bare ? 1 : 2) * sim.cityIncome - (!luxury(p.kind) || p.kind === PARK && this.bare ? 0 : sim.saving)
       let i = p.pick
       // it settles for something smaller only where people already go without, or the roof is coming down; otherwise it saves up
       const urgent = p.topic === 'replace' ? false : p.topic === 'renew' ? p.state < .8 : p.kind < PARK && (p.far > p.pop * (sim.o.fair ? .05 : .15) || p.pop > p.cap)
@@ -1394,7 +1432,7 @@ export class Services {
       // a jam at a bridge keeps the whole city from work within months
       // left to itself it borrows for renewals before a service fails, but saves up for new buildings
       const jam = this.jammed(p), dire = this.dire(p)
-      const spare = jam ? sim.cityCash + Math.min(this.credit(p.kind, true), JAM_LOAN * sim.cityIncome) : dire ? sim.cityCash - .1 * sim.cityIncome + (p.topic === 'renew' ? this.credit(p.kind, true) : 0) : reserve
+      const spare = jam ? sim.free + Math.min(this.credit(p.kind, true), JAM_LOAN * sim.cityIncome) : dire ? sim.free - .1 * sim.cityIncome + (p.topic === 'renew' ? this.credit(p.kind, true) : 0) : reserve
       while (i >= 0 && p.sites[i].price > spare + this.fundFor(p, p.sites[i])) i = urgent || p.kind >= PARK ? i - 1 : -1
       if (i >= 0) this.answer(p.id, i)
       // a good investment it cannot pay for yet becomes what it saves for

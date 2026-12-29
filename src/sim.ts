@@ -276,7 +276,8 @@ export class Sim {
   /** what the city has set aside, on top of its purse */
   fund = 0
   bank = new Bank(this)
-  cityCash = 0; cityIncome = 0; cityPlan = 0; cityNet = 0; /** what streets as good as usual cost a month, and what Social security pays out */ streetNeed = 0; benefits = 0; open!: Uint8Array; nodeOpen!: Uint8Array; openTiles = 0; service = 1; quality = 1
+  cityCash = 0; /** what departments keep of it for their own renewals, and what is left for everything else */ get held() { let x = 0; for (const p of this.services.pots) if (p > 0) x += p; return x } get free() { return this.cityCash - this.held }
+  cityIncome = 0; cityPlan = 0; cityNet = 0; /** what streets as good as usual cost a month, and what Social security pays out */ streetNeed = 0; benefits = 0; open!: Uint8Array; nodeOpen!: Uint8Array; openTiles = 0; service = 1; quality = 1
   outsideNet = 0; ledger0 = 0
   uid = 1
   history: Stats[] = []; last?: Stats; timing: Record<string, number> = {}
@@ -405,8 +406,8 @@ export class Sim {
   /** land is an investment too: savings that are not meant for something else may pay for it */
   buyTile(t: number, fund = this.services.goal ? 0 : this.fund) {
     const price = this.tilePrices()[t]
-    if (!(price <= this.cityCash + fund)) return false
-    const x = Math.min(fund, Math.max(0, price - Math.max(0, this.cityCash - .3 * this.cityIncome)))
+    if (!(price <= this.free + fund)) return false
+    const x = Math.min(fund, Math.max(0, price - Math.max(0, this.free - .3 * this.cityIncome)))
     this.fund -= x; this.cityCash += x - price; this.fromOutside(-price); this.accounts.add(PLANNING, BUILDING, -price); this.begun += price
     this.bought = this.month; this.open[t] = 1; this.openTiles++
     const { map: m } = this, old = Array.from({ length: m.nodes }, (_, k) => k).filter(k => this.nodeOpen[k])
@@ -571,7 +572,7 @@ export class Sim {
       const b = w.b && m.version !== w.b.version ? this.sprout(w.n, own, judge)?.b : w.b
       if (w.n >= 0 && !b) continue
       const lost = b ? b.gone.reduce((s, p) => s + this.worth(p), 0) : 0, share = Math.min(CHARGE * w.price, w.land * .3)
-      if (this.cityCash - w.price + share < .3 * this.cityIncome) break
+      if (this.free - w.price + share < .3 * this.cityIncome) break
       this.cityCash -= w.price - share; this.fromOutside(share); this.pool += w.price - lost; this.accounts.add(PLANNING, BUILDING, share - w.price); this.begun += w.price
       const before = ready
       if (b) w.e = this.branch(b); else this.openStreet(w.e)
@@ -621,9 +622,9 @@ export class Sim {
     if (!P.expand || this.month < 24 || this.month % 3) return
     const at = this.frontier(), prices = this.tilePrices(at), years = this.tileYears(at, prices), best = Math.min(...years)
     // a full city needs land more than a larger hospital, but not more than a power plant that fails
-    const fund = this.services.pressing.until > this.month || this.services.goal && this.month - this.bought < 36 ? 0 : this.fund, pays = (t: number) => this.cityCash + fund - prices[t] > .4 * this.cityIncome
+    const fund = this.services.pressing.until > this.month || this.services.goal && this.month - this.bought < 36 ? 0 : this.fund, pays = (t: number) => this.free + fund - prices[t] > .4 * this.cityIncome
     // Land between what it owns already is dearer, but keeps ways short: rather save for it for a while than grow in long arms where land is cheap. Not for ever, though: prices rise too.
-    const have = this.cityCash + fund - .4 * this.cityIncome, wait = (k: number) => Math.max(0, prices[k] - have) / Math.max(1, P.save * this.cityIncome) / 12
+    const have = this.free + fund - .4 * this.cityIncome, wait = (k: number) => Math.max(0, prices[k] - have) / Math.max(1, P.save * this.cityIncome) / 12
     const score = (k: number) => years[k] / (1 + ROUNDS * (this.neighbours(k).filter(q => this.open[q]).length - 1)) + wait(k) * 2, late = this.aimed > 0 && this.month - this.aimed > PATIENT
     let t = years.indexOf(best)
     years.forEach((y, k) => { if (y < P.expand && (late ? pays(k) && (!pays(t) || score(k) < score(t)) : wait(k) < PATIENT / 12 && (wait(t) >= PATIENT / 12 || score(k) < score(t)))) t = k })
@@ -2014,7 +2015,7 @@ export class Sim {
     }
     // the city's books
     const st = this.last, extra = P.works && st && this.cityCash > this.cityIncome * 3 ? P.works * Math.max(0, st.unemployment - .04) * st.workers * st.wage : 0
-    const { bank } = this, fixed = P.amounts?.[TRANSPORT], forStreets = fixed == null ? Math.max(0, this.cityIncome * P.streets) : S.streetMoney(fixed), wanted = forStreets + extra, wear = S.keep, bill = bank.due
+    const { bank } = this, fixed = P.amounts?.[TRANSPORT], forStreets = fixed == null ? Math.max(0, this.cityIncome * P.streets) : S.streetMoney(), wanted = forStreets + extra, wear = S.keep, bill = bank.due
     // what cannot wait: support, energy and material, and interest on wages paid from an empty purse
     const owed = Math.min(0, this.cityCash) * i12
     this.cityCash += tax - support - S.running + owed; this.fromOutside(owed - S.running); this.c.imports += S.running
@@ -2062,7 +2063,7 @@ export class Sim {
     {
       // when an essential service cannot wait and the executive decides by itself, everything else does
       const pressing = P.wait && S.pressing.until > this.month ? S.pressing.price * 1.05 - this.fund : 0, room = Math.max(3 * inc, S.goal ? S.goal.site.price * 1.1 : 0) - this.fund
-      const x = Math.max(0, Math.min(this.cityCash - .3 * inc, Math.max(pressing, Math.min(P.save * inc, room))))
+      const x = Math.max(0, Math.min(this.free - .3 * inc, Math.max(pressing, Math.min(P.save * inc, room))))
       this.fund += x; this.cityCash -= x
     }
   }
@@ -2314,6 +2315,7 @@ export class Sim {
     run('crime', () => this.crime.step())
     run('money', () => this.pay())
     run('building', () => { this.land(); this.streetworks(); this.expansion() })
+    this.services.settle()
     this.accounts.close(this.cityCash + this.fund)
     run('stats', () => this.record(net))
     this.month++
