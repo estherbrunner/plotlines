@@ -122,8 +122,8 @@ const box = (a: Point, b: Point, deep: number, from = 0): Point[] => { const l =
 export const homely = (p: Piece) => fronts(p).some(f => { for (let d = 0; d + HOUSE.wide <= f.long + .1; d += 2) if (within(p, box(along(p, f, d), along(p, f, Math.min(f.long, d + HOUSE.wide)), HOUSE.deep, .8))) return true; return false })
 /** corners sharper than this are left to nobody, and buyers like all of theirs between the other two; degrees */
 const SHARP = 30, FROM = 75, TO = 105
-/** a passage narrower than this is none, metres */
-const NECK = 9.9
+/** land that is left over is nowhere narrower than this, so that somebody can build on it; only room for a lane may be kept free, metres */
+const NECK = 20, SPARED = [LANE_WIDE - .2, LANE_WIDE + .4]
 /** the angle inside at a corner, degrees */
 const angle = ({ at }: Piece, k: number) => { const N = at.length, a = at[(k + N - 1) % N], b = at[k], c = at[(k + 1) % N], ux = b[0] - a[0], uy = b[1] - a[1], vx = c[0] - b[0], vy = c[1] - b[1]; return 180 - Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) * 180 / Math.PI }
 /** is it a corner between streets only, which no buyer can change? */
@@ -133,10 +133,12 @@ export const corners = (p: Piece) => { let n = 0; for (let k = 0; k < p.at.lengt
 /** corners buyers do not like */
 export const skewed = (p: Piece) => { let n = 0; for (let k = 0; k < p.at.length; k++) if (!given(p, k)) { const a = angle(p, k); if (a < FROM - .5 || a > TO + .5) n++ } return n }
 export const sharp = (p: Piece) => { let n = 0; for (let k = 0; k < p.at.length; k++) if (!given(p, k) && angle(p, k) < SHARP) n++; return n }
-/** places where it is narrower than a lane */
-export const necks = (p: Piece) => {
+/** places narrower than `least` */
+export const necks = (p: Piece, least = LANE_WIDE - .1) => narrow(p, least)[0]
+/** how many places are narrower than `least`, without those just as wide as a lane; and how many of those */
+const narrow = (p: Piece, least = NECK): [number, number] => {
   const { at } = p, N = at.length
-  let n = 0
+  let n = 0, spared = 0
   for (let k = 0; k < N; k++) {
     const v = at[k], free = given(p, k), h = (k + N - 1) % N, reflex = angle(p, k) > 185
     for (let j = 0; j < N; j++) {
@@ -148,10 +150,12 @@ export const necks = (p: Piece) => {
       else if (reflex && t <= .05 && j > k && j !== (k + 1) % N && angle(p, j) > 185) q = a
       else continue
       const d = dist(v, q)
-      if (d > .05 && d < NECK && inside(p, (v[0] + q[0]) / 2, (v[1] + q[1]) / 2)) n++
+      // where two plots meet in a point, nothing is left between them
+      if (d < .3) n++
+      else if (d < least && inside(p, (v[0] + q[0]) / 2, (v[1] + q[1]) / 2)) { if (d > SPARED[0] && d < SPARED[1]) spared++; else n++ }
     }
   }
-  return n
+  return [n, spared]
 }
 
 /** A strip as wide as a lane, that starts at the end of a front and follows the plot next door: its side there from `a` in direction `d`, the other one from `b`. */
@@ -176,6 +180,7 @@ const strips = (p: Piece, any = false): Strip[] => {
       const s = p.at[e], t = p.at[(e + 1) % N], L = dist(s, t) || 1, d: Point = end ? [(t[0] - s[0]) / L, (t[1] - s[1]) / L] : [(s[0] - t[0]) / L, (s[1] - t[1]) / L], m: Point = end ? [-d[1], d[0]] : [d[1], -d[0]]
       const q = along(p, f, end ? f.long - LANE_WIDE : LANE_WIDE), l = dist(o, q) || 1, u: Point = [(q[0] - o[0]) / l, (q[1] - o[1]) / l]
       if (m[0] * u[0] + m[1] * u[1] < .8 || L < 8) continue
+      const left = f.long - LANE_WIDE; if (left > .6 && left < HOUSE.wide) continue
       add(o, d, m, u); if (any && out.length) return out
     }
     // where nobody has built yet there is nothing to follow
@@ -199,11 +204,11 @@ const sound = (whole: Piece, parts: Piece[]) => Math.abs(parts.reduce((a, q) => 
 export interface Wish { wide: number; deep: number; kind: string }
 export interface Sale { plot: Piece; /** m² it got beyond its wish */ extra: number; rest: Piece[]; score: number }
 /** how much a buyer likes a plot; 0 would be perfect */
-const liking = (plot: Piece, wish: Wish) => { const m = wish.wide * wish.deep, a = area(plot); return -.32 * skewed(plot) - .16 * Math.max(0, corners(plot) - 4) - .5 * Math.abs(a - m) / m - .8 * (jagged(plot) - 1) - .7 * sharp(plot) - .5 * Math.min(2, necks(plot)) }
+const liking = (plot: Piece, wish: Wish) => { const m = wish.wide * wish.deep, a = area(plot); return -.32 * skewed(plot) - .16 * Math.max(0, corners(plot) - 4) - .5 * Math.abs(a - m) / m - .8 * (jagged(plot) - 1) - 1.5 * sharp(plot) - .5 * Math.min(2, necks(plot)) }
 type Line = { o: Point; n: Point }
 /** The best plot for a buyer in a piece of land: at the end of a front, or a lane's width away from it. Its sides meet corners and edges that are there, or stand at right angles. Nothing if every cut would leave land that is of no use. */
 export const sell = (p: Piece, wish: Wish, next: () => number = () => .5): Sale | undefined => {
-  const N = p.at.length, tries: { plot: Piece; others: Piece[]; hope: number }[] = [], was = { sharp: sharp(p), necks: necks(p) }
+  const N = p.at.length, tries: { plot: Piece; others: Piece[]; hope: number }[] = [], was = narrow(p)
   for (const f of fronts(p)) if (f.long >= HOUSE.wide) for (const end of [false, true]) for (const skip of [0, LANE_WIDE]) {
     const room = f.long - skip; if (room < HOUSE.wide || skip && !reaches(p)) continue
     const at = (d: number) => along(p, f, end ? f.long - d : d), o = at(skip), s = end ? -1 : 1
@@ -252,7 +257,8 @@ export const sell = (p: Piece, wish: Wish, next: () => number = () => .5): Sale 
     let plot = first, fine = true
     const rest: Piece[] = [], bits = join(others)
     for (const q of bits) {
-      if (sharp(q) <= 0 && useful(q) && necks(q) <= was.necks) { rest.push(q); continue }
+      const [tight, spared] = narrow(q)
+      if (!sharp(q) && useful(q) && tight <= was[0] && (spared <= was[1] || openUp(q))) { rest.push(q); continue }
       // nobody else could use it, so it goes with the plot
       const one = area(q) < wish.wide * wish.deep * .9 + 200 ? join([plot, q]) : []
       if (one.length !== 1) { fine = false; break }
@@ -264,10 +270,12 @@ export const sell = (p: Piece, wish: Wish, next: () => number = () => .5): Sale 
   }
   return best
 }
+/** a lane, the corners `a` and `b` of its mouth and its direction, and the land beside it */
+export interface Opening { lane: Piece; rest: Piece[]; a: Point; b: Point; d: Point }
 /** Opens the land inside a block with a dead-end lane along a plot that is there. It can go on later, from its end or its side. */
-export const openUp = (p: Piece): { lane: Piece; rest: Piece[] } | undefined => {
-  const wasNecks = necks(p), wasSharp = sharp(p)
-  let best: { lane: Piece; rest: Piece[] } | undefined, top = -Infinity
+export const openUp = (p: Piece): Opening | undefined => {
+  const wasNecks = narrow(p)[0], wasSharp = sharp(p)
+  let best: Opening | undefined, top = -Infinity
   for (const { a, b, d, m, far, gain } of strips(p).slice(0, 6)) {
     // to the end, or with room for a plot there, or as far as the plots beside it
     const ends = new Set<number>([Infinity]); if (far - 22 >= 20) ends.add(far - 22)
@@ -284,9 +292,9 @@ export const openUp = (p: Piece): { lane: Piece; rest: Piece[] } | undefined => 
         q.at.forEach((c, k) => { const e = q.at[(k + 1) % q.at.length], L = dist(c, e) || 1, cuts = q.by[k] !== LAND ? [] : way.at.map(w => ({ w, t: ((w[0] - c[0]) * (e[0] - c[0]) + (w[1] - c[1]) * (e[1] - c[1])) / L, o: Math.abs((w[0] - c[0]) * (e[1] - c[1]) - (w[1] - c[1]) * (e[0] - c[0])) / L })).filter(w => w.o < .05 && w.t > .05 && w.t < L - .05).sort((a, b) => a.t - b.t).map(w => w.w); for (const x of [c, ...cuts]) { at.push(x); by.push(q.by[k]) } })
         q.at = at; q.by = by.map((x, k) => { const c = at[k], e = at[(k + 1) % at.length]; return x === LAND && on([(c[0] + e[0]) / 2, (c[1] + e[1]) / 2]) ? LANE : x })
       }
-      if (!rest.length || !rest.every(q => q.by.some(x => x !== LAND) && (homely(q) || useful(q)) && sharp(q) <= wasSharp && necks(q) <= wasNecks) || !sound(p, [lane, ...rest])) continue
+      if (!rest.length || !rest.every(q => q.by.some(x => x !== LAND) && (homely(q) || useful(q)) && sharp(q) <= wasSharp && narrow(q)[0] <= wasNecks) || !sound(p, [lane, ...rest])) continue
       const score = gain * (go === Infinity ? 1 : go / far) - rest.reduce((s, q) => s + skewed(q) * 1.5 + (reaches(q) ? 4 : 0), 0) - skewed(lane)
-      if (score > top) { top = score; best = { lane, rest } }
+      if (score > top) { top = score; best = { lane, rest, a, b, d } }
     }
   }
   return best
@@ -339,9 +347,33 @@ export const simple = ({ at }: Piece) => {
 
 /** Sells the land of a city, buyer by buyer, until nobody finds a place any more. */
 export type Event = { plot: Piece; kind: string; extra: number } | { lane: Piece }
+/** do two pieces share a stretch of border? */
+const touch = (p: Piece, q: Piece) => p.at.some((a, k) => { const b = p.at[(k + 1) % p.at.length], L = dist(a, b); return L > .5 && q.at.some((c, i) => { const e = q.at[(i + 1) % q.at.length], t = (x: Point) => ((x[0] - a[0]) * (b[0] - a[0]) + (x[1] - a[1]) * (b[1] - a[1])) / L, o = (x: Point) => Math.abs((x[0] - a[0]) * (b[1] - a[1]) - (x[1] - a[1]) * (b[0] - a[0])) / L; return o(c) < .05 && o(e) < .05 && Math.min(L, Math.max(t(c), t(e))) - Math.max(0, Math.min(t(c), t(e))) > .5 }) })
+/** The part of a lane beyond the last lane that leaves it, if nobody needs it: a plot beside it buys it. Gives the shorter lane, and which plots become what: the buyer's, and those that no longer face the lane there. */
+export const trim = (l: Opening, lanes: Opening[], plots: Piece[]): { lane: Piece; now: Map<number, Piece> } | undefined => {
+  const y = (q: Point) => (q[0] - l.a[0]) * l.d[0] + (q[1] - l.a[1]) * l.d[1]
+  let last = 0
+  for (const o of lanes) if (o !== l && touch(o.lane, l.lane) && Math.min(y(o.a), y(o.b)) > 1) last = Math.max(last, y(o.a), y(o.b))
+  if (!last || Math.max(...l.lane.at.map(y)) - last < 1) return
+  const [over, under] = split(l.lane, [l.a[0] + l.d[0] * last, l.a[1] + l.d[1] * last], l.d)
+  if (over.length !== 1 || under.length !== 1) return
+  const [stub] = over, next = plots.map((p, k) => ({ p, k })).filter(({ p }) => touch(p, stub))
+  // everybody beside it needs another way out
+  const others = [...lanes.filter(o => o !== l).map(o => o.lane), under[0]]
+  if (!next.every(({ p }) => p.by.some(x => x === SIDE || x === MAIN) || others.some(o => touch(p, o)))) return
+  const facing = (p: Piece): Piece => ({ at: p.at, by: p.by.map((x, i) => x === SIDE || x === MAIN ? x : others.some(o => touch({ at: [p.at[i], p.at[(i + 1) % p.at.length]], by: [] }, o)) ? LANE : LAND) })
+  let best: { plot: number; now: Piece } | undefined, top = -Infinity
+  for (const { p, k } of next) {
+    const [one, ...more] = join([p, { at: stub.at, by: stub.by.map(() => LAND) }]); if (!one || more.length || !simple(one)) continue
+    const now = facing(one)
+    const s = -skewed(now) - .5 * corners(now) - 2 * narrow(now, LANE_WIDE - .1)[0] - 3 * sharp(now) + skewed(p) + .5 * corners(p)
+    if (s > top) { top = s; best = { plot: k, now } }
+  }
+  return best && { lane: under[0], now: new Map([...next.map(({ p, k }): [number, Piece] => [k, facing(p)]), [best.plot, best.now]]) }
+}
 export const settle = (land: Piece[], next: () => number, large = .04): { events: Event[]; left: Piece[] } => {
   let open = land.slice()
-  const events: Event[] = []
+  const events: Event[] = [], ways: Opening[] = []
   const wish = (): Wish => { const r = next(), x = next(), y = next(); return r < large ? { kind: 'large', wide: 50 + 45 * x, deep: 50 + 35 * y } : r < .55 ? { kind: 'house', wide: 16 + 9 * x, deep: 24 + 12 * y } : { kind: 'block', wide: 24 + 24 * x, deep: 30 + 14 * y } }
   // a lane is only worth it if somebody would buy a part of the land at it; otherwise one buyer takes all of it
   const plain: Wish[] = [{ kind: 'block', wide: 26, deep: 32 }, { kind: 'house', wide: 18, deep: 26 }, { kind: 'house', wide: HOUSE.wide, deep: HOUSE.deep }]
@@ -357,7 +389,7 @@ export const settle = (land: Piece[], next: () => number, large = .04): { events
     // where nobody finds a place at the streets, the city opens the land behind
     tired = 0
     let opened = false
-    for (const p of open) { const o = reaches(p) ? openUp(p) : undefined; if (o && serves(o.rest)) { events.push({ lane: o.lane }); open = open.flatMap(q => q === p ? o.rest : [q]); opened = true } }
+    for (const p of open) { const o = reaches(p) ? openUp(p) : undefined; if (o && serves(o.rest)) { events.push({ lane: o.lane }); ways.push(o); open = open.flatMap(q => q === p ? o.rest : [q]); opened = true } }
     if (opened) continue
     for (const p of open) {
       let sold = false
@@ -365,6 +397,11 @@ export const settle = (land: Piece[], next: () => number, large = .04): { events
       // what cannot be split any more has one buyer, who pays for all of it
       if (!sold) { const m = area(p); take(p, { plot: p, extra: 0, rest: [], score: 0 }, m > 2500 ? 'large' : m > 700 ? 'block' : 'house') }
     }
+  }
+  for (const l of ways) {
+    const sold = events.flatMap(e => 'plot' in e ? [e] : []), t = trim(l, ways, sold.map(e => e.plot)); if (!t) continue
+    for (const e of events) if ('lane' in e && e.lane === l.lane) e.lane = t.lane
+    l.lane = t.lane; for (const [k, now] of t.now) sold[k].plot = now
   }
   return { events, left: open }
 }

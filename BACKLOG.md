@@ -12,7 +12,6 @@ None open.
   - A building that is less than half full closes, whatever its kind, if the others have room and hardly anybody is worse off. Tiny parks close once they are worn.
   - Esther, 2026-12-30: no oddly empty public buildings noticed in more than 100 years, probably good. The economy hardly shifted in that city, so it is still open whether enough closes in a decline.
   - Look at: whether empty buildings close after a slump, and whether something closes that is still needed.
-- [ ] T120, step 1, second version: a test page (`npm run plots`, `plots.html`) that sells the blocks of six real cities plot by plot by Esther's rules. The game is unchanged. Now about 80% of plots have four corners between 75° and 105°; corners below 30° and spots narrower than 10 m are down to a few per city. Esther tests it before T117 and T114 (2026-12-30). Look at: whether the shapes convince now; the access lanes.
 - [ ] T114 A town hall for the staff of Finance, Planning and Social security.
   - Every new city starts with one of 300 desks. Finance proposes extensions, a larger building in its place and, beyond 1,800 desks, district offices. Those without a desk work in rented rooms and get a quarter less done.
   - Saved cities have none at first; Finance proposes one for the next budget.
@@ -21,7 +20,7 @@ None open.
 
 ## Next
 
-1. T120: plots cut from the block as they are bought. Replaces the jagged outlines of T100, which works in principle and is closed (Esther, 2026-12-30). Step 2 waits for feedback on step 1.
+1. T120: plots cut from the block as they are bought. Replaces the jagged outlines of T100, which works in principle and is closed (Esther, 2026-12-30). Step 1 is done, step 2 is next.
 2. T123: side streets hardly anybody uses give way. Needs T120.
 3. T122: fewer, larger parks that serve more people.
 4. T113: realistic streets and traffic, a new topic (Esther, 2026-12-29). Perhaps after T92.
@@ -92,7 +91,8 @@ Decided on 2026-12-25: lands differ in difficulty, but on none may a city be doo
   - Outlines as simple as possible, right angles preferred.
   - Refined after the first test page (Esther, 2026-12-30, `inbox/T120-plots-feedback.png`): buyers prefer four corners, all between 75° and 105°, that meet existing corners or edges. They have to buy land that would otherwise leave a corner below 30° or a neck narrower than 10 m in what remains, up to the next plot.
   - Access lanes follow the edges of existing plots. Whoever does not buy the whole courtyard leaves room for the lane to go on to the rest.
-  - Step 1, waits for a test: only drawn, on a test page (`plots.html`), blocks from real cities divided by these rules, for Esther to judge. Step 2: in the simulation, instead of the rows of plots and the rays. Step 3: splitting and selling parts.
+  - Refined again (Esther, 2026-12-30, `inbox/T120-orphan-triangle.png`, `T120-neck.png`, `T120-lane-end.png`): land that would touch the rest only in a point goes with the plot; what remains is nowhere narrower than 20 m, except room kept for a lane; a lane ends where the last other lane leaves it, and a neighbour buys the stub.
+  - Step 1 is done, Esther finds the shapes much better (2026-12-30): only drawn, on a test page (`plots.html`), blocks from real cities divided by these rules, for Esther to judge. Step 2: in the simulation, instead of the rows of plots and the rays. Step 3: splitting and selling parts.
   - To solve: every plot has four corners in the tables, buildings, merging (T97) and saved cities; the outline has to become a polygon, with a rectangle inside for the building. An access lane is a kind of street of its own that is never widened, so no building line along it (T112). Whoever cannot pay for the whole rest chooses another size or place.
 - [ ] T123 Side streets with no or hardly any traffic are given up (Esther, 2026-12-30, city 29, year 137, `inbox/2026-12-30-172322-…`: a dead end runs into the middle of a park). The park grows, or neighbours buy the land; if nobody wants it, it becomes a footpath to the park. No plot may lose its only street. With T120.
 - [ ] T107 Roads to other towns take credible routes (Esther, `inbox/2026-12-29-132403-…`, city 1, year 209). The road leaving in the south-east follows the coast, turns north through a side valley past three lakes and ends in a tunnel, though the land looks flat enough for a direct way along the coast or past the first lake. Find out where it is meant to lead, and what makes the direct way dearer. Saved cities keep the roads they have, or can no longer be opened: check first.
