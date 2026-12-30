@@ -1,5 +1,5 @@
-/** node src/compare.ts [years] [runs] [save]: what a change does to cities, beyond chance. A tiny change of a rule leads to another city, so each city runs several times,
- *  with taxes a hair apart, and the ranges are compared with compare.json. save: makes the outcome the new baseline */
+/** node src/compare.ts [years] [runs] [save]: what a change does to cities, beyond chance. A tiny change of a rule leads to another city, so on each land several cities start
+ *  differently, and the ranges are compared with compare.json. save: makes the outcome the new baseline. A change that alters the start gives other cities: a claim about their size takes 8 runs or more */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
@@ -55,8 +55,8 @@ const figures = (s: Sim) => {
 
 if (!isMainThread) {
   const { city, years, run } = workerData as Job, c = lands[city], setup = { ...defaultSetup(), seed: c.seed, ...c.land }
-  const s = new Sim({ ...defaultOptions(), seed: c.seed, people: 10000, side: SIDE, tiles: 3 }, groundOf(makeLand(setup), SIDE * BLOCK))
-  s.policy.expand = 50; s.policy.incomeTax += run * 1e-4
+  const s = new Sim({ ...defaultOptions(), seed: c.seed + run * 100, people: 10000, side: SIDE, tiles: 3 }, groundOf(makeLand(setup), SIDE * BLOCK))
+  s.policy.expand = 50
   for (let m = 0; m < years * 12; m++) s.step()
   parentPort!.postMessage(figures(s))
 } else {
