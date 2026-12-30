@@ -1,5 +1,5 @@
 import { BUILDING, DEPARTMENTS, FINANCE, LEAST, allot, divide, INCOME, PLANNING, RENEWALS, REPAIRS, RUNNING, STAFF, ITEMS, CULTURE, SECURITY, SOCIAL, TRANSPORT, UTILITIES, inCharge } from './accounts.ts'
-import { WIDENINGS } from './streets.ts'
+import { HALF, LANE, WIDENINGS } from './streets.ts'
 import { FUMES, LAWYER, NOISE, type Sim } from './sim.ts'
 import { Rng, unit } from './rng.ts'
 import { DRIFT } from './air.ts'
@@ -182,7 +182,7 @@ export interface Facility { kind: number; level: number; plots: number[]; node: 
   /** month it was last as good as new, end of works under way, extensions so far, landmark number or -1 */
   renewed: number; works: number; steps: number; mark: number; /** no renewal proposal before this month */ ask: number; /** month in which a larger one takes over, else 0 */ closes: number }
 export type Deed = 'new' | 'replace' | 'rebuild' | 'extend' | 'patch' | 'renew' | 'cleaner' | 'widen' | 'bridge' | 'tunnel' | 'depot' | 'line'
-export interface Site { what: Deed; name: string; mark: number; of?: Facility; /** the ones it stands in for, which are closed and sold once it opens */ gone?: Facility[]; /** several buildings in different places, approved together; the figures are for all of them */ parts?: Site[]; links?: number[]; /** stops of a new bus line, and its buses, riders and those of them who drive today */ bus?: Plan; level: number; plots: number[]; node: number; size: number; land: number; price: number; monthly: number; gain: number; /** m² of land a bridge or tunnel makes reachable */ opens?: number; /** neighbours disturbed, relative to those served */ harm: number; /** users to expect there, for a school */ want?: number; /** residents within its radius, and its effect on them */ near: number; effect: number }
+export interface Site { what: Deed; name: string; mark: number; of?: Facility; /** the ones it stands in for, which are closed and sold once it opens */ gone?: Facility[]; /** several buildings in different places, approved together; the figures are for all of them */ parts?: Site[]; links?: number[]; /** part of the price that goes to the owners along a wider street */ strips?: number; /** stops of a new bus line, and its buses, riders and those of them who drive today */ bus?: Plan; level: number; plots: number[]; node: number; size: number; land: number; price: number; monthly: number; gain: number; /** m² of land a bridge or tunnel makes reachable */ opens?: number; /** neighbours disturbed, relative to those served */ harm: number; /** users to expect there, for a school */ want?: number; /** residents within its radius, and its effect on them */ near: number; effect: number }
 export interface Proposal { id: number; kind: number; topic: 'build' | 'renew' | 'replace' | /** a cleaner plant that pays for itself, before the old one is worn */ 'better'; /** condition of the facility, for a renewal */ state: number; month: number; far: number; pop: number; cap: number; sites: Site[]; /** index of the one the executive recommends */ pick: number; /** it would not decide so by itself: costs more than it brings */ doubt?: boolean; /** `cap` counts places that are not open yet */ ahead?: boolean; /** what the city saves up for would come too late */ late?: string }
 
 /** more staff than this changes nothing */
@@ -1062,7 +1062,7 @@ export class Services {
       // the way out that drivers take: the quickest to the centre. Nearly all go the same way, even where there are two.
       const next = (e: number) => m.from[e] === n ? m.to[e] : m.from[e]
       const long = (e: number) => t.free[m.from[e] === n ? e : e ^ 1] + t.time[m.centre * m.nodes + next(e)], way = ways.reduce((a, e) => long(e) < long(a) ? e : a)
-      for (let lanes = t.lanes[way]; lanes < WIDENINGS && staff > BEARS * (m.major[way] ? 1.8 : 1) * 2 ** lanes; lanes++) { links.push(way); price += m.len[way] * (m.crossing[way] < 0 ? STREET_COST : BRIDGE_COST * .4) * (m.major[way] ? 1.4 : 1) * STREET_RISE ** lanes * publicPrice }
+      for (let lanes = t.lanes[way]; lanes < WIDENINGS && staff > BEARS * (m.major[way] ? 1.8 : 1) * 2 ** lanes; lanes++) { links.push(way); price += m.len[way] * (m.crossing[way] < 0 ? STREET_COST : BRIDGE_COST * .4) * (m.major[way] ? 1.4 : 1) * STREET_RISE ** lanes * publicPrice + this.margins(way, lanes + 1) - (lanes > t.lanes[way] ? this.margins(way, lanes) : 0) }
       if (m.major[way]) break
       n = next(way); came = way
     }
@@ -1204,6 +1204,15 @@ export class Services {
   }
 
   // ---------- streets ----------
+  /** what the land costs that street e still needs to be widened so many times in all */
+  margins(e: number, times: number) {
+    const { sim } = this, { map: m } = sim, key = e * 8 + times
+    if (this.marginsAt !== sim.month) { this.marginsAt = sim.month; this.marginOf.clear() }
+    let x = this.marginOf.get(key)
+    if (x === undefined) { x = 0; for (const { p, lost } of m.margin(e, HALF[m.major[e]] + LANE * times)) x += sim.stripPrice(p, lost); this.marginOf.set(key, x) }
+    return x
+  }
+  marginOf = new Map<number, number>(); marginsAt = -1
   /** The stretches where drivers lose most time, as far as widening them is worth the money. Several at once, for a jam cleared in one place soon shows up in the next. */
   widen() {
     const { sim } = this, { map: m, traffic: t, month } = sim
@@ -1212,7 +1221,8 @@ export class Services {
     const queue = (e: number) => Math.max(0, t.T[e] - t.free[e]) * t.flow[e] * (t.T[e] > 2.5 * t.free[e] ? 4 : 1), taken = new Uint8Array(m.links), loss = new Float64Array(m.links)
     for (let e = 0; e < m.links; e += 2) if (t.lanes[e] < WIDENINGS && t.built[e] && (sim.open[m.ltile[e]] || m.trunk[e])) loss[e] = queue(e) + queue(e ^ 1)
     const gain = (list: number[]) => list.reduce((s, e) => s + loss[e], 0) / 3600 * 28 * VEHICLES
-    const price = (list: number[]) => list.reduce((s, e) => s + m.len[e] * (m.crossing[e] < 0 ? STREET_COST : BRIDGE_COST * .4) * (m.major[e] ? 1.4 : 1) * STREET_RISE ** t.lanes[e], 0) * sim.publicPrice
+    const strips = (list: number[]) => list.reduce((s, e) => s + this.margins(e, t.lanes[e] + 1), 0)
+    const price = (list: number[]) => list.reduce((s, e) => s + m.len[e] * (m.crossing[e] < 0 ? STREET_COST : BRIDGE_COST * .4) * (m.major[e] ? 1.4 : 1) * STREET_RISE ** t.lanes[e], 0) * sim.publicPrice + strips(list)
     // an hour in traffic is worth half an hour's pay; about half of the delay goes
     const worth = (list: number[]) => gain(list) * .5 * sim.meanWageNow / 320 * 12 * 15 / price(list)
     const ways: number[][] = [], order = Array.from({ length: m.links / 2 }, (_, i) => i * 2).filter(e => loss[e] > 0).sort((a, b) => loss[b] - loss[a]).slice(0, 80), most = Math.min(WAYS, 1 + this.homes / WAY_PEOPLE | 0)
@@ -1234,7 +1244,7 @@ export class Services {
     }
     if (!ways.length) { this.retry[STREET] = month + 6; return }
     const site = (list: number[], name: string): Site =>
-      ({ what: 'widen', name, mark: -1, links: list, level: 1, plots: [], node: m.to[list[0]], size: 1, land: 0, price: price(list), gain: gain(list), harm: 0, near: 0, effect: -.05, monthly: list.reduce((s, e) => s + m.len[e], 0) * 8 * sim.level })
+      ({ what: 'widen', name, mark: -1, links: list, level: 1, plots: [], node: m.to[list[0]], size: 1, land: 0, strips: strips(list), price: price(list), gain: gain(list), harm: 0, near: 0, effect: -.05, monthly: list.reduce((s, e) => s + m.len[e], 0) * 8 * sim.level })
     const n = ways.length, some = Math.round(Math.sqrt(n)), sites = [site(ways[0], n > 1 ? 'Widen at the worst jam' : 'Widen the street')]
     if (some > 1 && some < n) sites.push(site(ways.slice(0, some).flat(), `Widen at the ${some} worst jams`))
     if (n > 1) sites.push(site(ways.flat(), n > 2 ? `Widen at all ${n} jams` : 'Widen at both jams'))
@@ -1439,14 +1449,14 @@ export class Services {
     const { sim } = this, { month } = sim
     if (s.parts) { for (const x of s.parts) this.raiseUp(k, x, free); return }
     if (s.what === 'bridge' || s.what === 'tunnel') { this.spans.push({ crossing: sim.map.crossing[s.links![0]], opens: month + (s.what === 'tunnel' ? 36 : 24) }); return }
-    if (s.what === 'widen') { for (const e of s.links!) { sim.traffic.lanes[e]++; sim.traffic.lanes[e ^ 1]++ } return }
+    if (s.what === 'widen') { for (const e of s.links!) sim.broaden(e); return }
     if (s.what === 'line') { sim.buses.open(s.bus!.stops, month + 6, s.bus!.every); return }
     if (s.what === 'depot') sim.buses.open(s.bus!.stops, month + BUILD_MONTHS, s.bus!.every)
     const f = s.of
     if (f && s.what === 'rebuild') {
       // it goes on working next to the building site, in the old rooms and then in the new ones
       const more = s.plots.filter(p => !f.plots.includes(p))
-      for (const e of s.links ?? []) if (sim.traffic.lanes[e] < WIDENINGS) { sim.traffic.lanes[e]++; sim.traffic.lanes[e ^ 1]++ }
+      for (const e of s.links ?? []) sim.broaden(e)
       for (const p of more) sim.buyPlot(p, s.land / more.length)
       f.plots = more.length ? this.unite([...f.plots, ...more]) : f.plots
       for (const p of f.plots) { sim.bPub[p] = k + 1; sim.bCls[p] = -1; sim.setOwner(p, -1); sim.woods[p] = 0; sim.bBusy[p] = 0 }
@@ -1469,7 +1479,7 @@ export class Services {
       return
     }
     // the streets that lead there are ready before it opens
-    if (!free && (s.what === 'new' || s.what === 'replace')) for (const e of s.links ?? []) if (sim.traffic.lanes[e] < WIDENINGS) { sim.traffic.lanes[e]++; sim.traffic.lanes[e ^ 1]++ }
+    if (!free && (s.what === 'new' || s.what === 'replace')) for (const e of s.links ?? []) sim.broaden(e)
     for (const p of s.plots) this.bought.delete(p)
     if (free) { for (const p of s.plots) if (sim.bCls[p] >= 0) sim.demolish(p) }
     else for (const p of s.plots) sim.buyPlot(p, s.land / s.plots.length)

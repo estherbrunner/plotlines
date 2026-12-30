@@ -1,7 +1,7 @@
 import { Accounts, BUILDING, CULTURE, DEPARTMENTS, EDUCATION, FINANCE, INCOME, PLANNING, REPAID, REPAIRS, RUNNING, SOCIAL, STAFF, SUPPORT, TRANSPORT } from './accounts.ts'
 import { Rng, hash, unit as h01 } from './rng.ts'
 import { CityMap, extent, BLOCK, TILE, type Lot } from './map.ts'
-import type { Branch } from './streets.ts'
+import { HALF, LANE, WIDENINGS, type Branch } from './streets.ts'
 import { Bank, BRIDGE } from './bank.ts'
 import type { Ground } from './ground.ts'
 import { Crime } from './crime.ts'
@@ -315,6 +315,7 @@ export class Sim {
     for (let e = 0; e < m.links; e++) if (m.trunk[e]) { reached[m.from[e]] = 1; if (this.open[m.ltile[e]]) this.nodeOpen[m.from[e]] = 1 }
     reached[m.centre] = this.nodeOpen[m.centre] = 1
     this.traffic = new Traffic(m, reached)
+    m.half = e => HALF[m.major[e]] + LANE * this.traffic.lanes[e]
     this.bLand = f32(B)
     this.into = m.into; this.after = m.after; this.before = m.before
     // enough for most cities; `room` makes more
@@ -2369,10 +2370,11 @@ export class Sim {
     this.bShops[p] = shops; this.bShopCls[p] = cls
     this.fit(p, cls, shops)
   }
-  design(p: number, A: number, slope: number, occ: number[], yieldNeed: number, deep = this.map.depth(p)): Plan {
+  design(p: number, A: number, slope: number, occ: number[], yieldNeed: number, deep = this.map.depth(p), quad: ArrayLike<number> = this.map.corner(p)): Plan {
     const spare = this.wayFor(p)
     const { policy: P } = this, n = this.map.pnode[p], dig = slope * GROUNDWORK * this.buildPrice, out: Plan = { value: -1e12, cls: 0, units: 0, shops: 0, shopCls: 0, floors: 0, cover: 0, cost: 0 }, high = this.maxFloors(n), halls = this.o.merge && this.allows(n, 2)
-    const street = [RES, RES + 1].map(c => this.earns(c, p, 2, occ) - OPEX)
+    // behind the building line, with a little distance to the neighbours
+    const street = [RES, RES + 1].map(c => this.earns(c, p, 2, occ) - OPEX), room = this.map.room(quad, this.map.plink[p]) * .9
     for (let c = 0; c < CLASSES; c++) {
       const hall = c >= HALL
       if (hall && !halls) continue
@@ -2381,8 +2383,8 @@ export class Sim {
         if (f > high || hall && f > HALL_FLOORS) break
         const whole = this.earns(c, p, 0, occ, f)
         for (const dense of TRY_COVER) {
-          if (dense > P.maxCoverage + 1e-6) break
           const cov = dense * part
+          if (dense > P.maxCoverage + 1e-6 || cov > room && dense > TRY_COVER[0]) break
           const share = !this.o.merge ? .85 : SHELL - (hall ? 0 : (CORE + CORE_RISE * f) / (A * cov)), floor = A * cov * share
           // the same use on every floor, or smaller premises on the ground floor
           for (let mix = 0; mix < (f > 1 && !hall ? 2 : 1); mix++) {
@@ -2405,6 +2407,21 @@ export class Sim {
     }
     return out
   }
+  /** what the city pays for a strip of a plot along a street, m² by m²; nothing where it owns the land */
+  stripPrice(p: number, lost: number) { return this.bPub[p] || this.bHeld[p] === 2 ? 0 : lost * Math.max(20, this.bLand[p] / this.map.area[p]) * 1.1 }
+  /** Widens a street once more. What it needs of the plots along it is bought, out of the price of the works; buildings stay. */
+  broaden(e: number) {
+    const { map: m, traffic: t } = this
+    if (t.lanes[e] >= WIDENINGS) return
+    t.lanes[e]++; t.lanes[e ^ 1]++
+    const margins = m.margin(e, m.half(e))
+    for (const { p, lost } of margins) {
+      const x = this.stripPrice(p, lost), own = this.plotOwner(p), left = 1 - lost / m.area[p]
+      this.pool -= x; if (own >= 0) this.hCash[own] += x; else this.fromOutside(-x)
+      this.bLand[p] *= left; this.bCover[p] /= left; for (const j of this.projects) if (j.plot === p) j.cover /= left
+    }
+    m.cede(e, margins)
+  }
   /** what the owner of a plot wants for it */
   asks(q: number) { return this.worth(q) * ASK }
   /** Would a larger building on this plot and those next door earn more, after paying the neighbours what they ask? Looks along the street, the cheaper side first. */
@@ -2419,7 +2436,7 @@ export class Sim {
         if (!q) break
         const B = extent(q), more = (B - A) * Math.max(20, this.bLand[p] / m.area[p] * RAW)
         if (more <= 0) continue
-        const plan = this.design(p, B, rise / A, occ, yieldNeed), pays = price + more, gain = plan.value - pays
+        const plan = this.design(p, B, rise / A, occ, yieldNeed, undefined, q), pays = price + more, gain = plan.value - pays
         if (plan.cls >= HALL && gain > best && plan.value * luck > plan.cost * .08 && plan.value * luck - pays > old * 1.1) { best = gain; found = { plan, plots: plots.slice(), price: pays, deep: q, more } }
       }
     }
@@ -2430,7 +2447,7 @@ export class Sim {
       const left = qa && (!qb || this.asks(a) / m.area[a] <= this.asks(b) / m.area[b]), q = left ? a : b
       quad = (left ? qa : qb)!; price += this.asks(q); A += m.area[q]; rise += m.slope[q] * m.area[q]; plots.push(q)
       if (left) a = this.before[a]; else b = this.after[b]
-      const plan = this.design(p, A, rise / A, occ, yieldNeed), gain = plan.value - price
+      const plan = this.design(p, A, rise / A, occ, yieldNeed, undefined, quad), gain = plan.value - price
       if (gain > best && plan.value * luck > plan.cost * .08 && plan.value * luck - price > old * 1.1) { best = gain; found = { plan, plots: plots.slice(), price } }
       if (this.allows(m.pnode[p], 2)) reach()
     }

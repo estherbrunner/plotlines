@@ -1,6 +1,7 @@
 import { Rng } from './rng.ts'
 import { plan, HALF, INCLINE, VERGE, type Branch, type Network, type Street } from './streets.ts'
 import type { Ground } from './ground.ts'
+import { behind, buildable, passing } from './line.ts'
 
 export const BLOCK = 100
 /** a land tile is this many times BLOCK wide */
@@ -175,6 +176,26 @@ export class CityMap {
     for (let k = 0; k < this.placed; k++) this.near(k, 1e9)
   }
 
+  /** half the width of a street today, pavements included; the city says how often it was widened */
+  half = (e: number) => HALF[this.major[e]]
+  private passing = passing(this, e => this.crossing[e] >= 0 && this.crossings[this.crossing[e]].tunnel)
+  /** share of a plot at street e behind the building lines of all streets that pass */
+  room(q: ArrayLike<number>, e: number) { return extent(buildable(this, this.passing(q), e, q, this.half)) / (extent(q) || 1) }
+  /** the plots that reach nearer to the middle of street e than `half` metres, and what would be left of them */
+  margin(e: number, half: number) {
+    const hit = new Set<number>(), out: { p: number; q: number[]; lost: number }[] = []
+    if (half <= HALF[this.major[e]] + VERGE) return out
+    for (let i = this.pathAt[e >> 1] * 2; i + 2 < this.pathTo[e >> 1] * 2; i += 2) for (const p of this.plotsAt(strip(this.path.subarray(i, i + 4), 0, half))) hit.add(p)
+    for (const p of hit) { const q = this.corner(p), to = behind(this, e, q, half), lost = this.area[p] - extent(to); if (to !== q && lost > .5) out.push({ p, q: to, lost }) }
+    return out
+  }
+  /** a street was widened: these plots give up their margins, and nothing new is laid out in its way */
+  cede(e: number, margins: { p: number; q: number[] }[]) {
+    for (const { p, q } of margins) { this.lift(p); this.redraw(p, q) }
+    const s = this.path, w = this.half(e) - .2
+    for (let i = this.pathAt[e >> 1] * 2; i + 2 < this.pathTo[e >> 1] * 2; i += 2) { this.strips.push(strip(s, i, w)); this.ways.add((s[i] + s[i + 2]) / 2, (s[i + 1] + s[i + 3]) / 2, this.strips.length - 1) }
+  }
+
   private at = (v: number) => Math.min(this.tiles - 1, Math.max(0, v / (TILE * BLOCK) | 0))
   tileAt(x: number, y: number) { return this.at(y) * this.tiles + this.at(x) }
 
@@ -307,7 +328,7 @@ export class CityMap {
       return [p[k * 2 - 2] * (1 - t) + p[k * 2] * t + (ax * (1 - t) + bx * t) * out, p[k * 2 - 1] * (1 - t) + p[k * 2 + 1] * t + (ay * (1 - t) + by * t) * out]
     }
     for (const side of [1, -1]) {
-      const edge = HALF[+major] + VERGE
+      const edge = Math.max(HALF[+major] + VERGE, this.half(e))
       let last = -1, lastEnd = -1
       for (let d = 7; d < len - 18;) {
         const w = Math.min(15 + r.next() * 13, len - 6 - d)
@@ -360,7 +381,7 @@ export class CityMap {
     for (const side of [1, -1]) {
       const vx = -uy * side, vy = ux * side
       search: for (const part of [1, .75]) for (const shape of SHAPES) for (const back of RECESS) for (const slide of [0, .3, -.3]) {
-        const deep = Math.sqrt(area * part * shape), wide = area * part / deep, edge = HALF[+major] + VERGE + back
+        const deep = Math.sqrt(area * part * shape), wide = area * part / deep, edge = Math.max(HALF[+major] + VERGE, this.half(e)) + back
         const put = (a: number, b: number) => [p[m] + ux * (a + slide * wide) + vx * b, p[m + 1] + uy * (a + slide * wide) + vy * b], q = [...put(-wide / 2, edge), ...put(wide / 2, edge), ...put(wide / 2, edge + deep), ...put(-wide / 2, edge + deep)], [x, y] = put(0, edge + deep / 2)
         if (Math.min(...q) < 10 || Math.max(...q) > this.size - 10 || [0, 2, 4, 6].some(k => !own(this.tileAt(q[k], q[k + 1])))) continue
         let bad = false

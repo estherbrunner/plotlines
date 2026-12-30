@@ -8,6 +8,14 @@ None open.
 
 ## Ready to test
 
+- [ ] T112 A building line (Esther, 2026-12-29), so that streets can be widened later.
+  - Nobody builds nearer to the middle than 8 m on a side street and 13 m on a main street, as decided on 2026-12-29. At a corner it holds for both streets. Owners may use the strip in front as a garden, forecourt or parking.
+  - When a street is widened a second or third time, the city buys the strip it needs of the plots beside it, at the price of their land plus 10%. The proposal says how much of its price that is. The first widening fits between the street and the plots.
+  - Buildings in the way: none has to be bought. Where there is room they stand 11 m from the middle of a side street and 14 m from that of a main street, as before, and that is enough for all three widenings. Only a building that would not fit otherwise moves up to the line, and the city can still widen the street there.
+  - In a saved city of 230,000 people, 28 buildings reached into a widened street; now 3 do, on small plots. Its older widenings took no land and are not charged again.
+  - Twelve starts over 60 years: people, contentment, density of the centre, commuting and the number of widenings differ no more than by chance; twelve test cities after 100 years have 0.4% fewer people in all. Strips are cheap: 8 million in two years in the city of 230,000.
+  - Not covered: public buildings keep their distance from their own street only, not from a second street at a corner.
+  - Look at: whether houses keep a credible distance from widened streets; the price of a widening in a dense centre.
 - [ ] T119 No hidden limit to the number of people (Esther, 2026-12-30: `inbox/2026-12-30-090153-…`, city 7, year 250, which collapsed after reaching 920,000 people).
   - Above 919,600 people nobody could move in. The tables for people, households, homes and firms now grow with the city, also in saved cities.
   - The limit does cause the decline. Three cities of about 33,000 people, where nobody could move in from year 35 on: within 20 years wages rose by a fifth to a quarter, export jobs fell by about a third, rents by about 40%, and debt grew. The same cities without a limit kept growing.
@@ -30,10 +38,9 @@ None open.
 
 ## Next
 
-1. T112: a building line, so that streets can be widened later. Before T100, which hands out the land next to the streets.
-2. T100: no awkward gaps between plots.
-3. T114: a town hall.
-4. T113: realistic streets and traffic, a new topic (Esther, 2026-12-29). Perhaps after T92.
+1. T100: no awkward gaps between plots.
+2. T114: a town hall.
+3. T113: realistic streets and traffic, a new topic (Esther, 2026-12-29). Perhaps after T92.
 
 T92 (trees) fits in whenever a small graphics task does.
 
@@ -94,14 +101,8 @@ Decided on 2026-12-25: lands differ in difficulty, but on none may a city be doo
 - [ ] T107 Roads to other towns take credible routes (Esther, `inbox/2026-12-29-132403-…`, city 1, year 209). The road leaving in the south-east follows the coast, turns north through a side valley past three lakes and ends in a tunnel, though the land looks flat enough for a direct way along the coast or past the first lake. Find out where it is meant to lead, and what makes the direct way dearer. Saved cities keep the roads they have, or can no longer be opened: check first.
 The street pattern stays as it is (Esther, 2026-12-28). Widening works: of 348 jammed streets, 27 were still jammed a year later and 43 after five years. But they then carry about 65% more cars, and jams appear elsewhere, mostly in the centre and in new industrial zones. Most time in jams is lost by people driving to work, only 1 to 6% by lorries. Shopping trips are not counted.
 
-- [ ] T112 A building line (Esther, 2026-12-29). The city may want to widen a street, so houses keep a minimum distance from its middle, which can differ between main streets, arterial or tangential, and side streets.
-  - Decided on 2026-12-29: 8 m along side streets, room for one or two widenings, and 13 m along main streets of every kind, room for all three. Tests will tell.
-  - Today: a side street is 10 m wide and a main street 16 m, pavements included. Plots begin 6.5 m and 9.5 m from the middle. Each of up to three widenings adds 1.5 m on both sides, so a fully widened street reaches 9.5 m and 12.5 m: 3 m into the plots.
-  - Owners may own and use the strip in front of the line as a front garden, forecourt or parking, but not build there. When the city widens the street it buys the part it needs, so widening costs land as well. T100 gives leftovers up to the street to owners on the same terms.
-  - It holds for new buildings. Those that stand there already stay until they are replaced; until then the street cannot be widened there, or the city has to buy the house. Decide which when building it.
-  - Changes the economy: less room to build, dearer widenings. Compare the density of the centre before and after.
 - [ ] T113 Realistic streets and traffic (Esther, 2026-12-29). A direction for now, to be split into tasks that can be tested one by one. A first order:
-  - Streets drawn with lanes, pavements and pedestrian crossings, at widths that match the lanes the simulation counts. Needs T112.
+  - Streets drawn with lanes, pavements and pedestrian crossings, at widths that match the lanes the simulation counts. T112 is done.
   - Junctions: roundabouts, traffic signals, right of way. First drawn, then with an effect on how many cars get through.
   - Cars, lorries and buses that follow lanes and wait at junctions, so that jams can be seen where the simulation has them. Watch the speed in large cities.
   - Trips other than to work: shopping, school, leisure, and buses for them as well. Today buses only carry commuters, and shopping trips are not counted. Changes the economy.

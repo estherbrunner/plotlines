@@ -1,12 +1,12 @@
 /** The rules by which each type of building adapts to its plot, slope, street, sun and number of floors. */
-import { FRONT, footprint, type Footprint } from './footprint.ts'
+import { FRONT, footprint, type Footprint, type Room } from './footprint.ts'
 import { unit } from './rng.ts'
 import { court, fire, hospital, police, prison, school, university, type Civic, type CivicId } from './civic.ts'
 import { park } from './park.ts'
 import { ASPHALT, BRICK, CONCRETE, GLASS, GRASS, GRAVEL, Kit, METAL, PAVING, PLAIN, PLASTER, SEAM, TILES, WATER, WOOD, rgb, type Opening, type Rgb, type V3 } from './kit.ts'
 
 /** a plot as the simulation knows it: corners x, z (two at the street, then the two at the back), share under the building, floors */
-export interface Site { poly: ArrayLike<number>; share: number; floors: number; seed: number; height: (x: number, z: number) => number; /** where the sun stands at noon, as a unit vector on the map */ sun: readonly [number, number]; /** a shop at the street; flats have one unless it says no */ shop?: boolean; /** what offices are used for, if not for offices */ trade?: 'lab' | 'works' | 'primary' | 'secondary' | 'vocational'; /** which part of a public building this is */ civic?: Civic; /** the plot lies in a hole cut out of the land */ rim?: boolean
+export interface Site { poly: ArrayLike<number>; share: number; floors: number; seed: number; height: (x: number, z: number) => number; /** where the sun stands at noon, as a unit vector on the map */ sun: readonly [number, number]; /** where on the plot one may build, if not everywhere */ room?: Room; /** a shop at the street; flats have one unless it says no */ shop?: boolean; /** what offices are used for, if not for offices */ trade?: 'lab' | 'works' | 'primary' | 'secondary' | 'vocational'; /** which part of a public building this is */ civic?: Civic; /** the plot lies in a hole cut out of the land */ rim?: boolean
   /** one of the sections of a long building: its body, the height of its ground floor, and the sections next to it */ body?: Footprint; floor?: number; joints?: Joint[] }
 /** where a section meets the next one: the edge of its plot, left (-1) or right as seen from the street, and how many floors higher the other one stands */
 interface Joint { edge: number; side: number; rise: number }
@@ -31,7 +31,7 @@ export class Lot {
   taken: [number, number, number, number][] = []; private draws = 0
 
   constructor(site: Site, /** what is level with the ground floor: the highest corner of the building, or of its front only */ level: 'front' | 'all', far = false) {
-    const { poly, seed } = site, f = site.body ?? footprint(poly, clamp(site.share, .15, .75)), kit = this.kit = new Kit(far)
+    const { poly, seed } = site, f = site.body ?? footprint(poly, clamp(site.share, .15, .75), site.room), kit = this.kit = new Kit(far)
     this.site = site; this.wide = 2 * Math.hypot(...f.u); this.deep = 2 * Math.hypot(...f.w)
     const l = this.deep / 2, bx = -f.w[0] / l, bz = -f.w[1] / l
     kit.frame(f.x - f.w[0], 0, f.y - f.w[1], bx, bz, seed)

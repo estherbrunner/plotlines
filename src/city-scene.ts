@@ -7,6 +7,7 @@ import { unit } from './rng.ts'
 import { PARK, LANDMARK } from './services.ts'
 import { footprint } from './footprint.ts'
 import { HALF, LANE } from './streets.ts'
+import { buildable, passing, yard } from './line.ts'
 import { forget } from './building-scene.ts'
 import { CityBuildings, LEVEL, LIFT, patternOf, type Built } from './city-buildings.ts'
 import { civicOf, shaped } from './civic.ts'
@@ -227,7 +228,7 @@ export class CityScene {
     this.original = m.woods
     const role = new Map<number, Role>()
     for (const f of city?.facilities ?? []) { const civic = f.mark < 0 ? civicOf(f.kind, f.size, f.plots.map(p => quad(m.poly, p)), f.plots[0]) : undefined; if (civic && f.kind === PARK && f.plots.length > 1) gatesOf(m.poly, f.plots, this.shift).forEach((g, k) => { civic[k].civic.gates = g }); f.plots.forEach((p, k) => role.set(p, { civic: civic?.[k], h: f.mark >= 0 ? PRIDE[f.mark] : TALL[f.kind] * (.7 + .3 * Math.min(3, f.size)), park: f.kind === PARK, ready: f.ready })) }
-    this.shown = v.built; this.takeIn(m); this.level(m)
+    this.shown = v.built; if (this.nearOf !== m) { this.nearOf = m; this.near = passing(m, e => m.over[e] === 2) } this.takeIn(m); this.level(m)
     for (let t = 0; t < this.parts.length; t++) {
       const part = this.parts[t]
       const plots = part.plots.map(p => { const r = role.get(p); return (r || v.busy[p] ? `${m.grown?.[p] ?? 0}:` : '') + (r ? `${r.h | 0}${r.park ? 'k' : ''}${r.ready ? '' : 'b'}${r.civic ? `${r.civic.floors}/${r.civic.civic.part}/${r.civic.civic.of}${r.park ? `/${r.civic.civic.size}/${r.civic.civic.gates?.flat().map(Math.round) ?? ''}` : ''}` : ''}` : v.busy[p] ? 'b' : v.use[p] < 0 ? '' : `${v.floors[p]}/${v.foot[p].toFixed(1)}/${m.grown?.[p] ?? 0}/${this.pattern(v, p)}`) }), key = plots.join() + '|' + part.links.map(e => this.shown[e] ? this.shown[e] === 2 ? 'w' : 1 + v.lanes[e] : 0).join('')
@@ -243,6 +244,8 @@ export class CityScene {
   pattern(v: View, p: number) { const x = patternOf(v.cls[p], v.use[p], v.floors[p], v.mixed[p] > 0); return x ? x.id + (x.shop ? '+' : '') + (x.trade ?? '') : '' }
   hue(css: string) { let c = this.colours.get(css); if (!c) this.colours.set(css, c = new THREE.Color(css)); return c }
 
+  /** which streets pass near a plot */
+  private near?: ReturnType<typeof passing>; private nearOf?: Mapping
   raise(part: Part, { map: m, view: v }: Look, role: Map<number, Role>) {
     const s = this.shift, at = (x: number, y: number) => this.land.heightAt(x - s, y - s)
     type Pile = { pos: number[]; col: number[]; idx: number[]; walls: { p: number; m: THREE.Matrix4 }[]; plots: Built[] }
@@ -252,16 +255,17 @@ export class CityScene {
       if (!r && !busy && v.use[p] < 0) continue
       const c = [0, 1, 2, 3].map(k => [m.poly[p * 8 + k * 2], m.poly[p * 8 + k * 2 + 1]]), lerp = (a: number, b: number) => [0, 1].map(k => (c[0][k] * (1 - a) + c[1][k] * a) * (1 - b) + (c[3][k] * (1 - a) + c[2][k] * a) * b)
       const civic = busy ? undefined : r?.civic, kind = civic ?? (r || busy ? undefined : patternOf(v.cls[p], v.use[p], v.floors[p], v.mixed[p] > 0)), cell = (k: number) => ((c[0][k] + c[2][k]) / 2 / wide | 0) % CELLS, to = kind ? cells[cell(1) * CELLS + cell(0)] : rest, { pos, col, idx, walls } = to
-      if (kind) to.plots.push({ floors: v.floors[p], share: civic ? .75 : v.foot[p], ...kind, poly: c.flatMap(([x, y]) => [x - s, y - s]), seed: p })
+      const plot = m.poly.subarray(p * 8, p * 8 + 8), own = m.plink[p], room = r || busy ? undefined : { q: buildable(m, this.near!(plot), own, plot, e => HALF[m.major[e]] + LANE * v.lanes[e]), yard: yard(m, own, plot) }
+      if (kind) to.plots.push({ floors: v.floors[p], share: civic ? .75 : v.foot[p], room: room && { q: room.q.map(x => x - s), yard: room.yard }, ...kind, poly: c.flatMap(([x, y]) => [x - s, y - s]), seed: p })
       // the lot, laid onto the ground
-      const base = pos.length / 3, long = Math.hypot(c[1][0] - c[0][0], c[1][1] - c[0][1]), deep = Math.hypot(c[3][0] - c[0][0], c[3][1] - c[0][1]), room = long * deep, large = room > 6000, tone = r?.park || r && large && !busy ? [.13, .3, .07] : busy ? [.35, .26, .16] : v.use[p] >= 4 || r ? [.33, .33, .32] : [.2, .29, .11]
+      const base = pos.length / 3, long = Math.hypot(c[1][0] - c[0][0], c[1][1] - c[0][1]), deep = Math.hypot(c[3][0] - c[0][0], c[3][1] - c[0][1]), size = long * deep, large = size > 6000, tone = r?.park || r && large && !busy ? [.13, .3, .07] : busy ? [.35, .26, .16] : v.use[p] >= 4 || r ? [.33, .33, .32] : [.2, .29, .11]
       // fine enough to follow the ground
       const N = Math.max(3, Math.ceil(long / 12)), D = Math.max(3, Math.ceil(deep / 14))
       for (let b = 0; b <= D; b++) for (let a = 0; a <= N; a++) { const [x, y] = lerp(a / N, b / D); pos.push(x - s, at(x, y) + .15, y - s); col.push(...tone) }
       for (let b = 0; b < D; b++) for (let a = 0; a < N; a++) { const o = base + b * (N + 1) + a; idx.push(o, o + N + 1, o + 1, o + 1, o + N + 1, o + N + 2) }
       if (r?.park && !busy) continue
       // the building, square to the street
-      const { x: cx, y: cy, u, w } = footprint(m.poly.subarray(p * 8, p * 8 + 8), r ? large ? clamp(2500 / room + .06, .1, .4) : .55 : busy ? .4 : clamp(v.foot[p], .15, .75))
+      const { x: cx, y: cy, u, w } = footprint(plot, r ? large ? clamp(2500 / size + .06, .1, .4) : .55 : busy ? .4 : clamp(v.foot[p], .15, .75), room)
       const hs = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => at(cx + u[0] * a + w[0] * b, cy + u[1] * a + w[1] * b)), low = Math.min(...hs) - 1
       const top = Math.max(...hs) + (busy ? 1.5 : r ? r.h : v.floors[p] * FLOOR + .6), flip = u[0] * w[1] - u[1] * w[0] < 0 ? -1 : 1
       walls.push({ p, m: new THREE.Matrix4().set(u[0] * 2 * flip, 0, w[0] * 2, cx - s, 0, top - low, 0, low, u[1] * 2 * flip, 0, w[1] * 2, cy - s, 0, 0, 0, 1) })
