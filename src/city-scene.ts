@@ -8,7 +8,7 @@ import { PARK, LANDMARK } from './services.ts'
 import { footprint } from './footprint.ts'
 import { HALF, LANE } from './streets.ts'
 import { buildable, passing, yard } from './line.ts'
-import { rough, turning, within, yard as yardWithin, type Rays, type Yard } from './yard.ts'
+import { rough, turning, within, yard as yardWithin, type Border, type Yard } from './yard.ts'
 import { forget } from './building-scene.ts'
 import { CityBuildings, LEVEL, LIFT, patternOf, type Built } from './city-buildings.ts'
 import { civicOf, shaped } from './civic.ts'
@@ -211,9 +211,9 @@ export class CityScene {
   enclose(m: Mapping, p: number) {
     for (const t of this.enclosed.get(p) ?? []) if (this.inYard[t] === p) this.inYard[t] = -1
     this.enclosed.delete(p)
-    const rays = m.yards.get(p)
-    if (!rays?.length) return
-    const { data } = this.data!.trees, s = this.shift, { pieces, edges } = yardWithin(m.poly.subarray(p * 8, p * 8 + 8), rays), span = (c: number) => { const v = edges.map(e => e[c]); return [Math.min(...v) / 40 | 0, Math.max(...v) / 40 | 0] }, [x0, x1] = span(0), [y0, y1] = span(1), found: number[] = []
+    const border = m.yards.get(p)
+    if (!border?.length) return
+    const { data } = this.data!.trees, s = this.shift, { pieces, edges } = yardWithin(m.poly.subarray(p * 8, p * 8 + 8), border), span = (c: number) => { const v = edges.map(e => e[c]); return [Math.min(...v) / 40 | 0, Math.max(...v) / 40 | 0] }, [x0, x1] = span(0), [y0, y1] = span(1), found: number[] = []
     for (let i = x0; i <= x1; i++) for (let j = y0; j <= y1; j++) for (const t of this.loose.get(`${i},${j}`) ?? []) { const x = data[t * 4] + s, y = data[t * 4 + 2] + s; if (pieces.some(q => within(q, x, y))) { this.inYard[t] = p; found.push(t) } }
     if (found.length) this.enclosed.set(p, found)
   }
@@ -269,17 +269,17 @@ export class CityScene {
       const tint = part.blocks.map(b => b.ids.map(p => look.colour(p)).join()).join('|')
       if (tint !== part.tint) { for (const { mesh, ids } of part.blocks) { ids.forEach((p, i) => mesh.setColorAt(i, this.hue(look.colour(p)))); mesh.instanceColor!.needsUpdate = true } part.tint = tint }
     }
-    this.fell(look, role); this.label(look); this.drive(look); this.stops(look)
+    this.lay(m); this.fell(look, role); this.label(look); this.drive(look); this.stops(look)
     if (performance.now() - this.painted > 4000) { this.painted = performance.now(); this.wither(look) }
   }
 
   /** a plot with its yard, in metres from the middle of the land, until the yard changes */
-  private grounds = new WeakMap<Rays, { yard: Yard; rough: Yard; of: string }>()
+  private grounds = new WeakMap<Border, { yard: Yard; rough: Yard; of: string }>()
   private garden(m: Mapping, p: number) {
-    const rays = m.yards.get(p)
-    if (!rays?.length) return
-    const plot = m.poly.subarray(p * 8, p * 8 + 8), of = plot.join(), s = this.shift; let g = this.grounds.get(rays)
-    if (!g || g.of !== of) this.grounds.set(rays, g = { of, yard: yardWithin(plot, rays, -s, -s), rough: yardWithin(plot, rough(rays), -s, -s) })
+    const border = m.yards.get(p)
+    if (!border?.length) return
+    const plot = m.poly.subarray(p * 8, p * 8 + 8), of = plot.join(), s = this.shift; let g = this.grounds.get(border)
+    if (!g || g.of !== of) this.grounds.set(border, g = { of, yard: yardWithin(plot, border, -s, -s), rough: yardWithin(plot, rough(border), -s, -s) })
     return g
   }
   /** what the plots of a park share, until one of them changes */
@@ -313,7 +313,7 @@ export class CityScene {
         const o = pos.length / 3, up = turning(q) < 0
         // long ones in several pieces, to follow the ground
         const n = q.length === 8 ? Math.max(1, Math.ceil(Math.hypot(q[2] - q[0], q[3] - q[1]) / 12)) : 0, put = (x: number, z: number) => { pos.push(x, this.land.heightAt(x, z) + .15, z); col.push(...tone) }, face = (a: number, b: number, c: number) => idx.push(o + a, o + (up ? b : c), o + (up ? c : b))
-        if (!n) { for (let k = 0; k < 6; k += 2) put(q[k], q[k + 1]); face(0, 1, 2) }
+        if (!n) { for (let k = 0; k < q.length; k += 2) put(q[k], q[k + 1]); for (let k = 1; k + 1 < q.length / 2; k++) face(0, k, k + 1) }
         for (let k = 0; n && k <= n; k++) for (const [i, j] of [[0, 2], [6, 4]]) put(q[i] + (q[j] - q[i]) * k / n, q[i + 1] + (q[j + 1] - q[i + 1]) * k / n)
         for (let k = 0; k < n; k++) { face(k * 2, k * 2 + 2, k * 2 + 3); face(k * 2, k * 2 + 3, k * 2 + 1) }
       }
@@ -349,6 +349,33 @@ export class CityScene {
   }
   bridge = new THREE.MeshStandardNodeMaterial({ color: 0xa39c90, roughness: .9, side: THREE.DoubleSide })
 
+  /** dead-end lanes into the blocks, without pavements */
+  private lanes = new THREE.Group(); private laned?: number[][]
+  /** trees in the way of a lane */
+  private paved = new Set<number>()
+  private lay(m: Mapping) {
+    if (this.laned === m.alleys && this.lanes.parent) return
+    this.laned = m.alleys; if (!this.lanes.parent) this.group.add(this.lanes)
+    for (const o of this.lanes.children) (o as THREE.Mesh).geometry.dispose()
+    this.lanes.clear(); this.paved.clear()
+    const { data } = this.data!.trees, S = this.shift
+    for (const q of m.alleys) {
+      const span = (c: number) => { const v = q.filter((_, i) => i % 2 === c); return [(Math.min(...v) - 3) / 40 | 0, (Math.max(...v) + 3) / 40 | 0] }, [x0, x1] = span(0), [y0, y1] = span(1)
+      for (let i = x0; i <= x1; i++) for (let j = y0; j <= y1; j++) for (const t of this.loose.get(`${i},${j}`) ?? []) { const x = data[t * 4] + S, y = data[t * 4 + 2] + S; if ([[0, 0], [2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]].some(([a, b]) => within(q, x + a, y + b))) this.paved.add(t) }
+    }
+    const pos: number[] = [], idx: number[] = [], s = this.shift, put = (x: number, y: number) => { pos.push(x - s, this.land.heightAt(x - s, y - s) + .22, y - s); return pos.length / 3 - 1 }
+    for (const q of m.alleys) {
+      const N = q.length / 2, long = (k: number) => Math.hypot(q[(k + 1) % N * 2] - q[k * 2], q[(k + 1) % N * 2 + 1] - q[k * 2 + 1]), up = turning(q) < 0, face = (a: number, b: number, c: number) => idx.push(a, up ? b : c, up ? c : b)
+      if (N !== 4) { const at = Array.from({ length: N }, (_, k) => put(q[k * 2], q[k * 2 + 1])); for (let k = 1; k + 1 < N; k++) face(at[0], at[k], at[k + 1]); continue }
+      // in steps along the lane, to follow the ground
+      const f = long(0) > long(1) ? 0 : 1, c = (k: number) => [q[(f + k) % 4 * 2], q[(f + k) % 4 * 2 + 1]], [a, b, d, e] = [c(0), c(1), c(2), c(3)], n = Math.max(1, Math.ceil(long(f) / 6))
+      let last = [0, 0]
+      for (let k = 0; k <= n; k++) { const t = k / n, now = [put(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t), put(e[0] + (d[0] - e[0]) * t, e[1] + (d[1] - e[1]) * t)]; if (k) { face(last[0], now[0], now[1]); face(last[0], now[1], last[1]) } last = now }
+    }
+    if (!idx.length) return
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere()
+    const o = new THREE.Mesh(g, this.road); o.receiveShadow = true; this.lanes.add(o)
+  }
   /** water surface, or far below where it is dry */
   surface(x: number, z: number) {
     const l = this.data!, c = clamp(Math.round((z + WORLD / 2) / l.cell), 0, l.n - 1) * l.n + clamp(Math.round((x + WORLD / 2) / l.cell), 0, l.n - 1)
@@ -564,7 +591,7 @@ export class CityScene {
       const u = unit(t, seed, 0, 0)
       const y = this.inYard[t]
       let now = 1
-      if (this.inWay[t] >= 0 && this.shown[this.inWay[t]] || y >= 0 && (v.use[y] >= 0 || v.busy[y] || role.has(y))) now = 0
+      if (this.paved.has(t) || this.inWay[t] >= 0 && this.shown[this.inWay[t]] || y >= 0 && (v.use[y] >= 0 || v.busy[y] || role.has(y))) now = 0
       else if (p >= 0 && (v.use[p] >= 0 || v.busy[p] || role.has(p))) now = 0
       else {
         const left = p >= 0 && this.original[p] > 0 ? v.woods[p] / this.original[p] : v.alive[node]

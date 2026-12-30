@@ -17,10 +17,16 @@ None open.
   - Saved cities have none at first; Finance proposes one for the next budget.
   - Measured: no difference over twelve starts and 60 years. After 100 years the twelve test cities have 9% fewer people on average (2.8 standard errors). Nothing malfunctions: desks are short only now and then, halls cost about 1% of the city's income, and the city rarely saves up for them for long. Esther finds a somewhat smaller city plausible and right, because these offices used to be free (2026-12-30).
   - Look at: the building in 3D, small, extended and in a large city; whether proposals come at the right time and size; the line about desks under Finance, Planning and Social security.
+- [ ] T120, step 2: the running city divides its blocks by the plot rules.
+  - Buyers cut their plot from what is left of the block, the last one takes what nobody else could use and pays for it, and dead-end lanes open the land inside. Hedges and gardens follow the new outlines. Whoever wants to build larger may now also buy the plot behind. Step 3, splitting and selling parts, is still to come.
+  - Cities saved before this cannot be opened any more.
+  - A lane costs the city nothing so far, and traffic is counted on the street it leaves.
+  - Measured over twelve starts: 17% fewer people after 30 years (5.9 standard errors), 13% after 45, 10% after 60 (2.2 standard errors); wellbeing equal or better, shorter ways to work, less debt. There are about 30% fewer, larger plots at the start, so fewer owners build at a time, and the city lays fewer new streets. Founding a city takes about 10 s instead of 6 s.
+  - Look at: the shapes of plots in the city and as it grows; lanes; very large gardens or yards where one owner took the rest of a block; whether growth feels too slow.
 
 ## Next
 
-1. T120: plots cut from the block as they are bought. Replaces the jagged outlines of T100, which works in principle and is closed (Esther, 2026-12-30). Step 1 is done, step 2 is next.
+1. T120: plots cut from the block as they are bought. Replaces the jagged outlines of T100, which works in principle and is closed (Esther, 2026-12-30). Steps 1 and 2 are done, step 3 (splitting and selling parts) is next.
 2. T123: side streets hardly anybody uses give way. Needs T120.
 3. T122: fewer, larger parks that serve more people.
 4. T113: realistic streets and traffic, a new topic (Esther, 2026-12-29). Perhaps after T92.
@@ -82,7 +88,7 @@ Decided on 2026-12-25: lands differ in difficulty, but on none may a city be doo
 
 ## Streets and traffic (changes the economy, new baseline)
 
-- [ ] T120 Plots cut from the block as they are bought (Esther, 2026-12-30, `inbox/T120-plots-proposal.png`, `inbox/2026-12-30-165215-…`). Today plots are cut along a street in advance, always with four corners, and since T100 owners fill the gaps with rays, which leaves jagged hedges like fingers. Esther's rules:
+- [ ] T120 Plots cut from the block as they are bought (Esther, 2026-12-30, `inbox/T120-plots-proposal.png`, `inbox/2026-12-30-165215-…`). Until step 2, plots were cut along a street in advance, and since T100 owners filled the gaps with rays, which left jagged hedges like fingers. Esther's rules:
   - Whoever comes first decides the width and depth of their plot.
   - If that leaves too little for another plot with a house, they have to buy all the land to the next street, behind and at the sides. That rest of the block is part of the price of the plot.
   - Those who come later buy a piece of what is left in the block.
@@ -92,8 +98,8 @@ Decided on 2026-12-25: lands differ in difficulty, but on none may a city be doo
   - Refined after the first test page (Esther, 2026-12-30, `inbox/T120-plots-feedback.png`): buyers prefer four corners, all between 75° and 105°, that meet existing corners or edges. They have to buy land that would otherwise leave a corner below 30° or a neck narrower than 10 m in what remains, up to the next plot.
   - Access lanes follow the edges of existing plots. Whoever does not buy the whole courtyard leaves room for the lane to go on to the rest.
   - Refined again (Esther, 2026-12-30, `inbox/T120-orphan-triangle.png`, `T120-neck.png`, `T120-lane-end.png`): land that would touch the rest only in a point goes with the plot; what remains is nowhere narrower than 20 m, except room kept for a lane; a lane ends where the last other lane leaves it, and a neighbour buys the stub.
-  - Step 1 is done, Esther finds the shapes much better (2026-12-30): only drawn, on a test page (`plots.html`), blocks from real cities divided by these rules, for Esther to judge. Step 2: in the simulation, instead of the rows of plots and the rays. Step 3: splitting and selling parts.
-  - To solve: every plot has four corners in the tables, buildings, merging (T97) and saved cities; the outline has to become a polygon, with a rectangle inside for the building. An access lane is a kind of street of its own that is never widened, so no building line along it (T112). Whoever cannot pay for the whole rest chooses another size or place.
+  - Step 1 is done, Esther finds the shapes much better (2026-12-30): only drawn, on a test page (`plots.html`), blocks from real cities divided by these rules, for Esther to judge. Step 2, in the simulation instead of the rows of plots and the rays, waits for a test (2026-12-30). Step 3: splitting and selling parts.
+  - Still open: whoever cannot pay for the whole rest of a block should choose another size or place.
 - [ ] T123 Side streets with no or hardly any traffic are given up (Esther, 2026-12-30, city 29, year 137, `inbox/2026-12-30-172322-…`: a dead end runs into the middle of a park). The park grows, or neighbours buy the land; if nobody wants it, it becomes a footpath to the park. No plot may lose its only street. With T120.
 - [ ] T107 Roads to other towns take credible routes (Esther, `inbox/2026-12-29-132403-…`, city 1, year 209). The road leaving in the south-east follows the coast, turns north through a side valley past three lakes and ends in a tunnel, though the land looks flat enough for a direct way along the coast or past the first lake. Find out where it is meant to lead, and what makes the direct way dearer. Saved cities keep the roads they have, or can no longer be opened: check first.
 The street pattern stays as it is (Esther, 2026-12-28). Widening works: of 348 jammed streets, 27 were still jammed a year later and 43 after five years. But they then carry about 65% more cars, and jams appear elsewhere, mostly in the centre and in new industrial zones. Most time in jams is lost by people driving to work, only 1 to 6% by lorries. Shopping trips are not counted.

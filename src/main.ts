@@ -268,6 +268,7 @@ const outline = () => {
     const { side, pixels, wet } = picture, layer = (px: Uint8ClampedArray<ArrayBuffer>) => { const c = document.createElement('canvas'); c.width = c.height = side; c.getContext('2d')!.putImageData(new ImageData(px, side, side), 0, 0); return c }
     land = layer(pixels); water = layer(pixels.map((v, i) => i % 4 < 3 ? v : wet[i >> 2] * 255))
   }
+  alley = lanes(map!.alleys)
   paths = Array.from({ length: map!.plots }, (_, p) => border(p))
   const { size, tiles } = map!, w = size / tiles
   tilePaths = []; tileMid = []
@@ -275,6 +276,9 @@ const outline = () => {
   streets = Array.from({ length: map!.links / 2 }, (_, k) => middle(k))
   dirty = true
 }
+/** dead-end lanes into the blocks */
+let alley = new Path2D()
+const lanes = (list: number[][]) => { const q = new Path2D(); for (const a of list) { q.moveTo(a[0], a[1]); for (let k = 2; k < a.length; k += 2) q.lineTo(a[k], a[k + 1]); q.closePath() } return q }
 const middle = (s: number) => {
   const { path, pathAt, pathTo } = map!, q = new Path2D()
   for (let k = pathAt[s]; k < pathTo[s]; k++) if (k > pathAt[s]) q.lineTo(path[k * 2], path[k * 2 + 1]); else q.moveTo(path[k * 2], path[k * 2 + 1])
@@ -288,8 +292,9 @@ const border = (p: number) => {
   q.closePath(); return q
 }
 /** new streets and plots, and changed ones */
-const extend = ({ links, plots, grid, streets: ways, lots, nodes, yards }: News) => {
+const extend = ({ links, plots, grid, streets: ways, lots, nodes, yards, alleys }: News) => {
   const m = map!
+  if (alleys) { m.alleys = alleys; alley = lanes(alleys) }
   m.links = links; m.plots = plots; if (grid) m.grid = grid
   for (const { n, x, y, z } of nodes) { m.nx[n] = x; m.ny[n] = y; m.nz[n] = z }
   for (const { k, from, to, major, tile, len, at, line } of ways) {
@@ -297,7 +302,7 @@ const extend = ({ links, plots, grid, streets: ways, lots, nodes, yards }: News)
     m.from[e] = m.to[e + 1] = from; m.to[e] = m.from[e + 1] = to; m.major[e] = m.major[e + 1] = major; m.ltile[e] = m.ltile[e + 1] = tile; m.len[e] = m.len[e + 1] = len
     m.path.set(line, at * 2); m.pathAt[k] = at; m.pathTo[k] = at + line.length / 2; streets[k] = middle(k); m.fresh!.streets.add(k)
   }
-  for (const { p, rays } of yards) { if (rays) m.yards.set(p, rays); else m.yards.delete(p); m.grown![p]++; paths[p] = border(p); m.fresh!.yards.add(p) }
+  for (const { p, border: b } of yards) { if (b) m.yards.set(p, b); else m.yards.delete(p); m.grown![p]++; paths[p] = border(p); m.fresh!.yards.add(p) }
   for (const { p, quad, tile, node, link, woods } of lots) {
     m.poly.set(quad, p * 8); m.ptile[p] = tile; m.pnode[p] = node; m.plink[p] = link; m.woods[p] = woods; m.into![p] = -1; m.grown![p]++; paths[p] = border(p); m.fresh!.plots.add(p)
   }
@@ -305,7 +310,8 @@ const extend = ({ links, plots, grid, streets: ways, lots, nodes, yards }: News)
 /** takes over what the simulation sends, with the plots merged since the last time */
 const see = (v: View) => {
   view = v
-  for (const { plot, gone, quad } of v.mergers) {
+  for (const { plot, gone, quad, border: b } of v.mergers) {
+    map!.yards.set(plot, b); map!.yards.delete(gone)
     map!.poly.set(quad, plot * 8); map!.poly.fill(0, gone * 8, gone * 8 + 8); map!.into![gone] = plot; map!.grown![plot]++
     paths[plot] = border(plot); paths[gone] = new Path2D()
     if (picked === gone) picked = plot
@@ -445,6 +451,7 @@ const draw = () => {
     }
   }
   const colour = painter(dark, ground, empty, civic)
+  ctx.fillStyle = dark ? '#c9cdd6' : '#5a5f6b'; ctx.fill(alley)
   for (let p = 0; p < paths.length; p++) {
     if (view && !view.ready[p]) continue
     ctx.fillStyle = colour(p); ctx.fill(paths[p])

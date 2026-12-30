@@ -1106,6 +1106,7 @@ export class Services {
   meantFor(p: number) { return this.sim.bHeld[p] ? this.goals.find(g => settles(g.site) && g.site.plots.includes(p))?.site.name : undefined }
   /** plots a minister has an eye on, or that the city saves up for: other ministers look elsewhere, but anybody else may build there until the city has bought them */
   private meant = new Set<number>()
+  eyed(p: number) { return this.meant.has(p) || this.trial.has(p) || this.bought.has(p) }
   /** Marks the land the city bought for what it saves up for: nobody else may build there. What it no longer needs is sold. */
   mark() {
     const { sim } = this, { bHeld, month } = sim, plots = (list: Site[]) => list.flatMap(s => settles(s) ? s.plots : s.of && s.what === 'extend' ? s.plots.filter(p => !s.of!.plots.includes(p)) : []), needed = new Set(plots(this.goals.map(g => g.site)))
@@ -1684,7 +1685,7 @@ export class Services {
     const { sim } = this, left = [...plots]
     for (let again = true; again;) {
       again = false
-      for (const p of left) { const q = sim.after[p]; if (q >= 0 && left.includes(q) && sim.joins(p, q)) { sim.absorb(p, q, 0); left.splice(left.indexOf(q), 1); again = true; break } }
+      for (const p of left) { const q = left.find(q => q !== p && sim.joins(p, q)); if (q !== undefined && sim.absorb(p, q, 0)) { left.splice(left.indexOf(q), 1); again = true; break } }
     }
     return left
   }

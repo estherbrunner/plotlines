@@ -3,7 +3,10 @@ import { BUS, COURT, HALL, PRISON, KINDS, LANDMARKS, type Deed, type Site, type 
 import { DEPOT_ROOM, type Plan } from './buses.ts'
 import { hash } from './rng.ts'
 import { BLOCK } from './map.ts'
-import type { Rays } from './yard.ts'
+import type { Border } from './yard.ts'
+import { extent } from './map.ts'
+import { LANE, touch } from './blocks.ts'
+import { box } from './parcels.ts'
 import { gentle, groundOf } from './ground.ts'
 import { makeLand, WORLD, type Land, type Setup } from './terrain.ts'
 import { paint, slopes } from './land-view.ts'
@@ -31,17 +34,22 @@ export interface News {
   streets: { k: number; from: number; to: number; major: number; tile: number; len: number; at: number; line: Float32Array }[]
   lots: { p: number; quad: Float32Array; tile: number; node: number; link: number; woods: number }[]
   nodes: { n: number; x: number; y: number; z: number }[]
-  /** yards that are new or changed; none: there is none any more */ yards: { p: number; rays?: Rays }[]
+  /** borders of plots that are new or changed; none: there is none any more */ yards: { p: number; border?: Border }[]
+  /** dead-end lanes into the blocks that somebody uses, four corners each, if they changed */ alleys?: number[][]
 }
+/** lanes at which something is built, from the paving of their street on */
+const used = ({ map: m, bCls, bPub }: Sim) => m.lanes.filter(o => { const [x0, y0, x1, y1] = box(o.lane); return [...m.plotsAt([x0 - 1, y0 - 1, x1 + 1, y0 - 1, x1 + 1, y1 + 1, x0 - 1, y1 + 1])].some(p => (bCls[p] >= 0 || bPub[p]) && m.shapes[p]!.by.includes(LANE) && touch(m.shapes[p]!, o.lane)) || m.lanes.some(l => l !== o && touch({ at: [l.a, l.b], by: [] }, o.lane)) }).map(o => o.lane.at.flatMap(([x, y]) => [o.a, o.b].some(c => Math.hypot(c[0] - x, c[1] - y) < .1) ? [x - o.d[0] * 4, y - o.d[1] * 4] : [x, y]))
+let shown = ''
 /** what is new on the map since this was asked last */
 const fresh = (s: Sim): News => {
   const { map: m } = s, { streets, plots, nodes } = m.changes, old = told
   told = m.placed
   m.changes = { plots: new Set(), streets: new Set(), nodes: 0 }
-  const yards = Array.from(m.fenced, p => ({ p, rays: m.yards.get(p) }))
+  const yards = Array.from(m.fenced, p => ({ p, border: m.yards.get(p) })), alleys = used(s), key = alleys.map(a => Math.round(a[0] + a[4] * 3 + a[1] * 7)).join(), other = key !== shown
+  shown = key
   m.fenced.clear()
   return {
-    yards,
+    yards, alleys: other ? alleys : undefined,
     links: m.links, plots: m.plots, grid: nodes ? m.grid.slice() : undefined,
     streets: Array.from(streets, k => ({ k, from: m.from[k * 2], to: m.to[k * 2], major: m.major[k * 2], tile: m.ltile[k * 2], len: m.len[k * 2], at: m.pathAt[k], line: m.path.slice(m.pathAt[k] * 2, m.pathTo[k] * 2) })),
     lots: Array.from(plots).filter(p => m.into[p] < 0).map(p => ({ p, quad: m.poly.slice(p * 8, p * 8 + 8), tile: m.ptile[p], node: m.pnode[p], link: m.plink[p], woods: m.woods[p] })),
@@ -59,7 +67,7 @@ export type ToWorker =
   | { type: 'new'; options: Options; land: Setup; /** send a picture of the land */ picture?: boolean } | { type: 'step'; months: number; view: boolean }
   | { type: 'rules'; policy: Policy; world: World } | { type: 'plot'; plot: number } | { type: 'buy'; tile: number } | { type: 'answer'; id: number; choice: number | 'later'; /** not now, but save up for it; with id -1: stop saving */ save?: boolean } | { /** changes the order of what the city saves up for */ type: 'goal'; id: number; move: Move } | { type: 'bench'; people: number; side: number; months: number }
 export type FromWorker =
-  | { type: 'map'; nx: Float32Array; ny: Float32Array; from: Int32Array; to: Int32Array; major: Uint8Array; poly: Float32Array; size: number; side: number; tiles: number; ptile: Int32Array; pnode: Int32Array; plink: Int32Array; /** in use so far; the tables have room for more */ links: number; plots: number; ltile: Int32Array; nz: Float32Array; len: Float32Array; path: Float32Array; pathAt: Int32Array; pathTo: Int32Array; grid: Int32Array; roads: number[][]; centre: number; /** per street: 0 on the ground, 1 a bridge, 2 a tunnel */ over: Uint8Array; /** share of each plot under trees at the start */ yards: Map<number, Rays>; woods: Float32Array; picture?: Picture; /** kept by the page: which plot each merged one belongs to, or -1, and how often a plot has grown */ into?: Int32Array; grown?: Uint8Array; /** and what the 3D view has not taken in yet */ fresh?: { streets: Set<number>; plots: Set<number>; yards: Set<number> } }
+  | { type: 'map'; nx: Float32Array; ny: Float32Array; from: Int32Array; to: Int32Array; major: Uint8Array; poly: Float32Array; size: number; side: number; tiles: number; ptile: Int32Array; pnode: Int32Array; plink: Int32Array; /** in use so far; the tables have room for more */ links: number; plots: number; ltile: Int32Array; nz: Float32Array; len: Float32Array; path: Float32Array; pathAt: Int32Array; pathTo: Int32Array; grid: Int32Array; roads: number[][]; centre: number; /** per street: 0 on the ground, 1 a bridge, 2 a tunnel */ over: Uint8Array; /** share of each plot under trees at the start */ yards: Map<number, Border>; /** dead-end lanes, corners x, y */ alleys: number[][]; woods: Float32Array; picture?: Picture; /** kept by the page: which plot each merged one belongs to, or -1, and how often a plot has grown */ into?: Int32Array; grown?: Uint8Array; /** and what the 3D view has not taken in yet */ fresh?: { streets: Set<number>; plots: Set<number>; yards: Set<number> } }
   | { type: 'saved'; month: number; /** why not */ error?: string; ms: number } | { type: 'unreadable'; text: string }
   | { type: 'progress'; text: string } | { type: 'journal'; month: number; fingerprint: string; options: Options; land?: Setup; deeds: Deeds }
   | { type: 'state'; stats: Stats[]; ms: number; view?: View; city?: PublicInfo } | { type: 'plot'; plot: number; lines: PlotInfo | null } | { type: 'bought'; tile: number; ok: boolean; purse: Purse; view: View } | { type: 'answered'; ok: boolean; purse: Purse; view: View; city: PublicInfo }
@@ -102,9 +110,9 @@ const found = (options: Options, land: Setup, seen: boolean) => {
 /** the whole map; `later`: plots may have been merged by now */
 const chart = (s: Sim, view: Picture | undefined, later = false) => {
   const { nx, ny, from, to, major, poly, size, side, tiles, ptile, pnode, plink, links, plots, ltile, nz, len, path, pathAt, pathTo, grid, roads, centre, crossing, crossings, woods, into } = s.map, quads = later ? poly.slice() : poly
-  s.map.fenced.clear(); s.map.changes = { plots: new Set(), streets: new Set(), nodes: 0 }; told = s.map.placed; s.mergers.length = 0
+  shown = ''; s.map.fenced.clear(); s.map.changes = { plots: new Set(), streets: new Set(), nodes: 0 }; told = s.map.placed; s.mergers.length = 0
   for (let p = 0; p < plots; p++) if (into[p] >= 0) quads.fill(0, p * 8, p * 8 + 8)
-  send({ type: 'map', nx, ny, from, to, major, poly: quads, size, side, tiles, ptile, pnode, plink, links, plots, ltile, nz, len, path, pathAt, pathTo, grid, roads, centre, over: Uint8Array.from(crossing, c => c < 0 ? 0 : crossings[c].tunnel ? 2 : 1), woods, into, yards: s.map.yards, picture: view }, view ? [view.pixels.buffer] : [])
+  send({ type: 'map', nx, ny, from, to, major, poly: quads, size, side, tiles, ptile, pnode, plink, links, plots, ltile, nz, len, path, pathAt, pathTo, grid, roads, centre, over: Uint8Array.from(crossing, c => c < 0 ? 0 : crossings[c].tunnel ? 2 : 1), woods, into, yards: s.map.yards, alleys: used(s), picture: view }, view ? [view.pixels.buffer] : [])
 }
 const show = (s: Sim, stats: Stats[], ms: number) => { const v = view(s); send({ type: 'state', stats, ms, view: v, city: city(s) }, Object.values(v).flatMap(a => ArrayBuffer.isView(a) ? [a.buffer as ArrayBuffer] : [])) }
 const save = async (s: Sim, { slot, page, twin }: Extract<ToWorker, { type: 'save' }>) => {
@@ -141,7 +149,7 @@ const money = (x: number) => Math.round(x).toLocaleString('en-GB')
 const use = ['small flats', 'two-room flats', 'family flats', 'large homes', 'small business units', 'medium business units', 'large business units', 'halls', 'large halls'], one = ['small flat', 'two-room flat', 'family flat', 'large home', 'small business unit', 'medium business unit', 'large business unit', 'hall', 'large hall']
 
 const view = (s: Sim): View => {
-  const n = s.map.plots, L = s.map.links, edge = s.frontier(), v: View = { use: s.bCls.slice(0, n), mixed: Uint8Array.from(s.bShops.subarray(0, n), x => +(x > 0)), cls: s.bCls.slice(0, n), floors: s.bFloors.slice(0, n), foot: s.bCover.slice(0, n), rent: new Float32Array(n), land: new Float32Array(n), empty: new Float32Array(n), busy: s.bBusy.slice(0, n), held: Uint8Array.from(s.bHeld.subarray(0, n), (x, p) => !s.ready[p] ? 0 : x ? x + 1 : +s.kept(p)), flow: s.traffic.flow.slice(0, L), open: s.open.slice(), price: new Float64Array(0), years: new Float64Array(0), slow: s.traffic.T.slice(0, L).map((t, e) => t / s.traffic.free[e]), zone: Uint8Array.from(s.map.pnode.subarray(0, n), k => s.zone(k)), mergers: s.mergers.splice(0), news: fresh(s), barred: Uint8Array.from(edge.near, (x, t) => x < 0 ? 0 : !edge.area[t] ? 2 : !edge.linked[t] ? 1 : s.landIn ? 3 : 0), cover: new Float32Array(n * KINDS.length), around: new Float32Array(n), lanes: s.traffic.lanes.slice(0, L), built: s.traffic.built.slice(0, L), ready: s.ready.slice(0, n), taste: new Float32Array(n * TASTES.length).fill(-1), smog: s.air.smog.slice(), crime: s.crime.rate.slice(), alive: new Float32Array(s.map.nodes), woods: s.woods.slice(0, n) }
+  const n = s.map.plots, L = s.map.links, edge = s.frontier(), v: View = { use: s.bCls.slice(0, n), mixed: Uint8Array.from(s.bShops.subarray(0, n), x => +(x > 0)), cls: s.bCls.slice(0, n), floors: s.bFloors.slice(0, n), foot: s.bCover.slice(0, n).map((x, p) => s.bCls[p] < 0 ? x : Math.min(.8, x * s.map.area[p] / (extent(s.map.poly.subarray(p * 8, p * 8 + 8)) || 1))), rent: new Float32Array(n), land: new Float32Array(n), empty: new Float32Array(n), busy: s.bBusy.slice(0, n), held: Uint8Array.from(s.bHeld.subarray(0, n), (x, p) => !s.ready[p] ? 0 : x ? x + 1 : +s.kept(p)), flow: s.traffic.flow.slice(0, L), open: s.open.slice(), price: new Float64Array(0), years: new Float64Array(0), slow: s.traffic.T.slice(0, L).map((t, e) => t / s.traffic.free[e]), zone: Uint8Array.from(s.map.pnode.subarray(0, n), k => s.zone(k)), mergers: s.mergers.splice(0), news: fresh(s), barred: Uint8Array.from(edge.near, (x, t) => x < 0 ? 0 : !edge.area[t] ? 2 : !edge.linked[t] ? 1 : s.landIn ? 3 : 0), cover: new Float32Array(n * KINDS.length), around: new Float32Array(n), lanes: s.traffic.lanes.slice(0, L), built: s.traffic.built.slice(0, L), ready: s.ready.slice(0, n), taste: new Float32Array(n * TASTES.length).fill(-1), smog: s.air.smog.slice(), crime: s.crime.rate.slice(), alive: new Float32Array(s.map.nodes), woods: s.woods.slice(0, n) }
   for (const w of s.services.spans) for (const e of s.map.crossings[w.crossing].links) v.built[e] = v.built[e ^ 1] = 2
   const once = new Float32Array(s.map.nodes)
   // trees felled for buildings do not count as withered
@@ -191,7 +199,7 @@ const describe = (s: Sim, p: number): PlotInfo => {
   }
   const cars = s.map.plink[p] < 0 ? 0 : s.traffic.flow[s.map.plink[p]] + s.traffic.flow[s.map.plink[p] ^ 1]
   f.push(['Street in front', `${s.loud[p] < .15 ? 'quiet' : s.loud[p] < .45 ? 'lively' : 'busy'}, ${money(cars)} simulated cars a day`])
-  f.push(['Land value', `${money(s.bLand[p] / s.map.area[p])} per m²`], ['Plot', `${money(s.map.area[p])} m²${s.bYard[p] >= 1 ? ` and ${money(s.bYard[p])} m² of garden or yard beside it` : ''}${s.parts.has(p) ? `, merged from ${s.parts.get(p)!.length}` : ''}`], ...(s.map.pz[p] ? [['Lies at', `${money(s.map.pz[p])} m above the sea, ${s.map.slope[p] < .03 ? 'level' : `sloping ${Math.round(s.map.slope[p] * 100)}%`}${s.woods[p] > .3 ? ', wooded' : ''}`]] as [string, string][] : []), ['Owner', owner < 0 ? 'outside investor' : `${names[s.hUid[owner] % names.length]}, who lives here`])
+  f.push(['Land value', `${money(s.bLand[p] / s.map.area[p])} per m²`], ['Plot', `${money(s.map.area[p])} m²${s.parts.has(p) ? `, merged from ${s.parts.get(p)!.length}` : ''}`], ...(s.map.pz[p] ? [['Lies at', `${money(s.map.pz[p])} m above the sea, ${s.map.slope[p] < .03 ? 'level' : `sloping ${Math.round(s.map.slope[p] * 100)}%`}${s.woods[p] > .3 ? ', wooded' : ''}`]] as [string, string][] : []), ['Owner', owner < 0 ? 'outside investor' : `${names[s.hUid[owner] % names.length]}, who lives here`])
   const meant = s.services.meantFor(p)
   if (meant) f.push(['Bought by the city for', meant])
   if (c < 0) { info.title = s.bBusy[p] ? 'Building site' : s.bHeld[p] > 1 ? 'Land of the city' : s.kept(p) ? 'Site for a public building' : 'Empty plot'; return info }

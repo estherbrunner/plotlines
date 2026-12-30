@@ -1,6 +1,6 @@
 /**
  * Divides blocks into plots in the order in which people buy (T120). Nothing is laid out in advance: every buyer takes a piece of what is left
- * of a block, and whatever nobody else could use goes with it. So far only for the test page `plots.html`.
+ * of a block, and whatever nobody else could use goes with it. Used by the city (`map.ts`) and the test page `plots.html`.
  */
 export type Point = readonly [x: number, y: number]
 /** what lies beyond a side of a piece of land */
@@ -15,9 +15,10 @@ const INNER = 900, LONGEST = 110
 const STRAIGHT = Math.cos(22 * Math.PI / 180)
 
 const mm = (v: number) => Math.round(v * 1000) / 1000
-const pt = (x: number, y: number): Point => [mm(x), mm(y)]
-const key = (p: Point) => `${p[0]},${p[1]}`
-const dist = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1])
+export const pt = (x: number, y: number): Point => [mm(x), mm(y)]
+/** a number for each place, to the millimetre */
+const key = (p: Point) => Math.round(p[0] * 1000) * 1e8 + Math.round(p[1] * 1000)
+export const dist = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1])
 /** m², above zero for corners in the right order */
 export const area = ({ at }: Piece) => { let a = 0; for (let k = 0; k < at.length; k++) { const p = at[k], q = at[(k + 1) % at.length]; a += p[0] * q[1] - q[0] * p[1] } return a / 2 }
 export const inside = ({ at }: Piece, x: number, y: number) => {
@@ -28,7 +29,7 @@ export const inside = ({ at }: Piece, x: number, y: number) => {
 interface Side { a: Point; b: Point; by: number }
 /** closed outlines from sides that each have their land on the left */
 const trace = (sides: Side[]): Piece[] => {
-  const from = new Map<string, Side[]>(), out: Piece[] = [], used = new Set<Side>()
+  const from = new Map<number, Side[]>(), out: Piece[] = [], used = new Set<Side>()
   for (const s of sides) { const k = key(s.a), l = from.get(k); if (l) l.push(s); else from.set(k, [s]) }
   for (const first of sides) {
     if (used.has(first)) continue
@@ -36,7 +37,9 @@ const trace = (sides: Side[]): Piece[] => {
     let s: Side | undefined = first
     while (s && !used.has(s)) {
       used.add(s); at.push(s.a); by.push(s.by)
-      const next: Side[] = (from.get(key(s.b)) ?? []).filter(x => !used.has(x)), a: Point = s.a, b: Point = s.b
+      const all: Side[] = from.get(key(s.b)) ?? [], a: Point = s.a, b: Point = s.b
+      if (all.length < 2) { s = all[0]; continue }
+      const next: Side[] = all.filter(x => !used.has(x))
       // where two pieces touch in a corner, each keeps to itself
       const turn = (x: Side): number => { const ux = b[0] - a[0], uy = b[1] - a[1], vx = x.b[0] - x.a[0], vy = x.b[1] - x.a[1]; return Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) }
       s = next.length < 2 ? next[0] : next.reduce((m, x) => turn(x) > turn(m) ? x : m)
@@ -47,42 +50,60 @@ const trace = (sides: Side[]): Piece[] => {
   return out
 }
 /** without corners that are none */
-const tidy = (p: Piece): Piece => {
+export const tidy = (p: Piece): Piece => {
   let { at, by } = p
   for (let again = true; again && at.length > 3;) {
     again = false
     for (let k = 0; k < at.length; k++) {
-      const h = (k + at.length - 1) % at.length, a = at[h], b = at[k], c = at[(k + 1) % at.length], l = dist(a, c)
-      if (dist(b, c) < .02 || by[h] === by[k] && l > 0 && Math.abs((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / l < .02 && (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]) > 0) { at = at.filter((_, i) => i !== k); by = by.filter((_, i) => i !== k); again = true; break }
+      const h = (k + at.length - 1) % at.length, a = at[h], b = at[k], c = at[(k + 1) % at.length], l = dist(a, c), ab = dist(a, b), bc = dist(b, c)
+      // there and back again: nothing lies between
+      if (ab > .02 && bc > .02 && (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]) < 0 && Math.abs((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])) / Math.max(ab, bc) < .03) { const more = ab > bc ? by[h] : by[k]; by = by.map((x, i) => i === h ? more : x).filter((_, i) => i !== k); at = at.filter((_, i) => i !== k); again = true; break }
+      if (bc < .02 || by[h] === by[k] && l > 0 && Math.abs((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / l < .02 && (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]) > 0) { at = at.filter((_, i) => i !== k); by = by.filter((_, i) => i !== k); again = true; break }
     }
   }
   return { at, by }
 }
 /** cuts along the line through `o` with normal `n`: what lies in its direction, and the rest */
 export const split = (p: Piece, o: Point, n: Point): [Piece[], Piece[]] => {
-  const off = (q: Point) => { const d = (q[0] - o[0]) * n[0] + (q[1] - o[1]) * n[1]; return Math.abs(d) < .02 ? 0 : d }, N = p.at.length, over: Side[] = [], under: Side[] = [], on = new Map<string, Point>(), along = new Set<string>()
+  const all = area(p)
+  let first: [Piece[], Piece[]] | undefined
+  // a cut that runs almost along a side can go wrong: then a few centimetres beside it
+  for (const d of [0, .05, -.05, .12, -.12]) { const s = halves(p, d ? [o[0] + n[0] * d, o[1] + n[1] * d] : o, n); if (Math.abs(sum(s[0]) + sum(s[1]) - all) < 1) return s; first ??= s }
+  return first!
+}
+const sum = (list: Piece[]) => { let a = 0; for (const p of list) a += area(p); return a }
+const halves = (p: Piece, o: Point, n: Point): [Piece[], Piece[]] => {
+  const off = (q: Point) => { const d = (q[0] - o[0]) * n[0] + (q[1] - o[1]) * n[1]; return Math.abs(d) < .02 ? 0 : d }, N = p.at.length, over: Side[] = [], under: Side[] = [], on = new Map<number, Point>(), along: [number, number][] = []
   for (let k = 0; k < N; k++) {
     const a = p.at[k], b = p.at[(k + 1) % N], by = p.by[k], da = off(a), db = off(b)
     if (!da) on.set(key(a), a)
-    if (!da && !db) { ((a[1] - b[1]) * n[0] + (b[0] - a[0]) * n[1] > 0 ? over : under).push({ a, b, by }); along.add([key(a), key(b)].sort().join(' ')) }
+    if (!da && !db) { ((a[1] - b[1]) * n[0] + (b[0] - a[0]) * n[1] > 0 ? over : under).push({ a, b, by }); along.push([key(a), key(b)]) }
     else if (da * db < 0) { const t = da / (da - db), c = pt(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t); on.set(key(c), c); (da > 0 ? over : under).push({ a, b: c, by }); (da > 0 ? under : over).push({ a: c, b, by }) }
     else (da + db > 0 ? over : under).push({ a, b, by })
   }
   // the land lies to the left of a side
   const t = (q: Point) => q[0] * n[1] - q[1] * n[0], list = [...on.values()].sort((a, b) => t(a) - t(b))
-  for (let k = 0; k + 1 < list.length; k++) { const a = list[k], b = list[k + 1]; if (along.has([key(a), key(b)].sort().join(' ')) || !inside(p, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) continue; over.push({ a, b, by: LAND }); under.push({ a: b, b: a, by: LAND }) }
+  for (let k = 0; k + 1 < list.length; k++) { const a = list[k], b = list[k + 1]; const x = key(a), y = key(b); if (along.some(([c, d]) => c === x && d === y || c === y && d === x) || !inside(p, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) continue; over.push({ a, b, by: LAND }); under.push({ a: b, b: a, by: LAND }) }
   return [trace(over), trace(under)]
 }
-/** pieces that lie next to each other as one, or as several where they do not touch */
+/** Pieces that lie next to each other as one, or as several where they do not touch. Where they lie around something else, they stay apart: a piece of land has no holes. No land gets lost. */
 export const join = (pieces: Piece[]): Piece[] => {
   if (pieces.length < 2) return pieces
-  const corners = pieces.flatMap(p => p.at), sides = new Map<string, Side>()
+  const all = merge(pieces)
+  if (Math.abs(sum(all) - sum(pieces)) < 2) return all
+  const out: Piece[] = []
+  for (const p of pieces) { const k = out.findIndex(q => { const m = merge([q, p]); return m.length === 1 && Math.abs(area(m[0]) - area(q) - area(p)) < 1 }); if (k < 0) out.push(p); else out[k] = merge([out[k], p])[0] }
+  return out
+}
+const merge = (pieces: Piece[]): Piece[] => {
+  const corners = pieces.flatMap(p => p.at), sides = new Map<number, Side[]>()
   for (const p of pieces) for (let k = 0; k < p.at.length; k++) {
-    const a = p.at[k], b = p.at[(k + 1) % p.at.length], l = dist(a, b), ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l
-    const cuts = corners.map(c => ({ c, t: (c[0] - a[0]) * ux + (c[1] - a[1]) * uy, o: Math.abs((c[0] - a[0]) * uy - (c[1] - a[1]) * ux) })).filter(x => x.o < .03 && x.t > .02 && x.t < l - .02).sort((x, y) => x.t - y.t).map(x => x.c), all = [a, ...cuts, b]
-    for (let i = 0; i + 1 < all.length; i++) { const s = { a: all[i], b: all[i + 1], by: p.by[k] }, x = key(s.a), y = key(s.b); if (x === y) continue; if (sides.has(`${y} ${x}`)) sides.delete(`${y} ${x}`); else sides.set(`${x} ${y}`, s) }
+    const a = p.at[k], b = p.at[(k + 1) % p.at.length], l = dist(a, b), ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, cuts: { c: Point; t: number }[] = []
+    for (const c of corners) { const x = c[0] - a[0], y = c[1] - a[1], o = x * uy - y * ux; if (o > .03 || o < -.03) continue; const t = x * ux + y * uy; if (t > .02 && t < l - .02) cuts.push({ c, t }) }
+    const all = cuts.length ? [a, ...cuts.sort((x, y) => x.t - y.t).map(x => x.c), b] : [a, b]
+    for (let i = 0; i + 1 < all.length; i++) { const s = { a: all[i], b: all[i + 1], by: p.by[k] }, x = key(s.a), y = key(s.b); if (x === y) continue; const back = sides.get(y), twin = back ? back.findIndex(o => key(o.b) === x) : -1; if (twin >= 0) back!.splice(twin, 1); else { const l = sides.get(x); if (l) { if (!l.some(o => key(o.b) === y)) l.push(s) } else sides.set(x, [s]) } }
   }
-  return trace([...sides.values()])
+  return trace([...sides.values()].flat())
 }
 /** does a convex shape lie within a piece of land? */
 const within = (p: Piece, q: Point[]) => {
@@ -96,8 +117,8 @@ const within = (p: Piece, q: Point[]) => {
 }
 
 /** a stretch of border along streets that hardly turns; `k` is its first side, `n` how many it has */
-interface Front { k: number; n: number; long: number }
-const fronts = (p: Piece): Front[] => {
+export interface Front { k: number; n: number; long: number }
+export const fronts = (p: Piece): Front[] => {
   const N = p.at.length, dir = (k: number) => { const a = p.at[k % N], b = p.at[(k + 1) % N], l = dist(a, b) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l, l] }, out: Front[] = []
   const goesOn = (k: number, first: number) => { const h = (k + N - 1) % N, a = dir(h), b = dir(k), f = dir(first); return p.by[h] !== LAND && p.by[k % N] !== LAND && (p.by[h] === p.by[k % N]) && a[0] * b[0] + a[1] * b[1] > STRAIGHT && f[0] * b[0] + f[1] * b[1] > STRAIGHT }
   let start = 0
@@ -112,7 +133,7 @@ const fronts = (p: Piece): Front[] => {
   return out
 }
 /** the point so many metres along a front, from its first corner */
-const along = (p: Piece, f: Front, d: number): Point => {
+export const along = (p: Piece, f: Front, d: number): Point => {
   const N = p.at.length
   for (let i = 0; i < f.n; i++) { const a = p.at[(f.k + i) % N], b = p.at[(f.k + i + 1) % N], l = dist(a, b); if (d <= l + 1e-6 || i === f.n - 1) { const t = Math.min(1, d / l); return t > 1 - 1e-6 ? b : pt(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t) } d -= l }
   return p.at[f.k]
@@ -125,9 +146,9 @@ const SHARP = 30, FROM = 75, TO = 105
 /** land that is left over is nowhere narrower than this, so that somebody can build on it; only room for a lane may be kept free, metres */
 const NECK = 20, SPARED = [LANE_WIDE - .2, LANE_WIDE + .4]
 /** the angle inside at a corner, degrees */
-const angle = ({ at }: Piece, k: number) => { const N = at.length, a = at[(k + N - 1) % N], b = at[k], c = at[(k + 1) % N], ux = b[0] - a[0], uy = b[1] - a[1], vx = c[0] - b[0], vy = c[1] - b[1]; return 180 - Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) * 180 / Math.PI }
+export const angle = ({ at }: Piece, k: number) => { const N = at.length, a = at[(k + N - 1) % N], b = at[k], c = at[(k + 1) % N], ux = b[0] - a[0], uy = b[1] - a[1], vx = c[0] - b[0], vy = c[1] - b[1]; return 180 - Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) * 180 / Math.PI }
 /** is it a corner between streets only, which no buyer can change? */
-const given = ({ by }: Piece, k: number) => by[k] !== LAND && by[(k + by.length - 1) % by.length] !== LAND
+export const given = ({ by }: Piece, k: number) => by[k] !== LAND && by[(k + by.length - 1) % by.length] !== LAND
 /** corners, without those where only the street bends a little */
 export const corners = (p: Piece) => { let n = 0; for (let k = 0; k < p.at.length; k++) if (!given(p, k) || Math.abs(angle(p, k) - 180) > 23) n++; return n }
 /** corners buyers do not like */
@@ -270,6 +291,14 @@ export const sell = (p: Piece, wish: Wish, next: () => number = () => .5): Sale 
   }
   return best
 }
+/** marks the sides of a piece of land that lie at a lane */
+export const facing = (q: Piece, way: Piece) => {
+  const on = (q: Point) => way.at.some((c, k) => { const e = way.at[(k + 1) % way.at.length], L = dist(c, e) || 1, t = ((q[0] - c[0]) * (e[0] - c[0]) + (q[1] - c[1]) * (e[1] - c[1])) / L; return t > -.05 && t < L + .05 && Math.abs((q[0] - c[0]) * (e[1] - c[1]) - (q[1] - c[1]) * (e[0] - c[0])) / L < .05 }), at: Point[] = [], by: number[] = []
+  // corners of the lane on a side part what faces the lane from what does not
+  q.at.forEach((c, k) => { const e = q.at[(k + 1) % q.at.length], L = dist(c, e) || 1, cuts = q.by[k] !== LAND ? [] : way.at.map(w => ({ w, t: ((w[0] - c[0]) * (e[0] - c[0]) + (w[1] - c[1]) * (e[1] - c[1])) / L, o: Math.abs((w[0] - c[0]) * (e[1] - c[1]) - (w[1] - c[1]) * (e[0] - c[0])) / L })).filter(w => w.o < .05 && w.t > .05 && w.t < L - .05).sort((a, b) => a.t - b.t).map(w => w.w); for (const x of [c, ...cuts]) { at.push(x); by.push(q.by[k]) } })
+  q.at = at; q.by = by.map((x, k) => { const c = at[k], e = at[(k + 1) % at.length]; return x === LAND && on([(c[0] + e[0]) / 2, (c[1] + e[1]) / 2]) ? LANE : x })
+  return q
+}
 /** a lane, the corners `a` and `b` of its mouth and its direction, and the land beside it */
 export interface Opening { lane: Piece; rest: Piece[]; a: Point; b: Point; d: Point }
 /** Opens the land inside a block with a dead-end lane along a plot that is there. It can go on later, from its end or its side. */
@@ -285,13 +314,8 @@ export const openUp = (p: Piece): Opening | undefined => {
       let lane: Piece | undefined = p
       for (const [o, n] of [[a, m], [b, [-m[0], -m[1]]], ...go < Infinity ? [[[a[0] + d[0] * go, a[1] + d[1] * go], [-d[0], -d[1]]]] : []] as [Point, Point][]) { const [over, under]: [Piece[], Piece[]] = split(lane, o, n); lane = home(over); others.push(...under, ...over.filter(x => x !== lane)); if (!lane) break }
       if (!lane || area(lane) > (LONGEST + 20) * LANE_WIDE) continue
-      const way = lane, rest = join(others), on = (q: Point) => way.at.some((c, k) => { const e = way.at[(k + 1) % way.at.length], L = dist(c, e) || 1, t = ((q[0] - c[0]) * (e[0] - c[0]) + (q[1] - c[1]) * (e[1] - c[1])) / L; return t > -.05 && t < L + .05 && Math.abs((q[0] - c[0]) * (e[1] - c[1]) - (q[1] - c[1]) * (e[0] - c[0])) / L < .05 })
-      // corners of the lane on a side of the land beside it part what faces the lane from what does not
-      for (const q of rest) {
-        const at: Point[] = [], by: number[] = []
-        q.at.forEach((c, k) => { const e = q.at[(k + 1) % q.at.length], L = dist(c, e) || 1, cuts = q.by[k] !== LAND ? [] : way.at.map(w => ({ w, t: ((w[0] - c[0]) * (e[0] - c[0]) + (w[1] - c[1]) * (e[1] - c[1])) / L, o: Math.abs((w[0] - c[0]) * (e[1] - c[1]) - (w[1] - c[1]) * (e[0] - c[0])) / L })).filter(w => w.o < .05 && w.t > .05 && w.t < L - .05).sort((a, b) => a.t - b.t).map(w => w.w); for (const x of [c, ...cuts]) { at.push(x); by.push(q.by[k]) } })
-        q.at = at; q.by = by.map((x, k) => { const c = at[k], e = at[(k + 1) % at.length]; return x === LAND && on([(c[0] + e[0]) / 2, (c[1] + e[1]) / 2]) ? LANE : x })
-      }
+      const rest = join(others)
+      for (const q of rest) facing(q, lane)
       if (!rest.length || !rest.every(q => q.by.some(x => x !== LAND) && (homely(q) || useful(q)) && sharp(q) <= wasSharp && narrow(q)[0] <= wasNecks) || !sound(p, [lane, ...rest])) continue
       const score = gain * (go === Infinity ? 1 : go / far) - rest.reduce((s, q) => s + skewed(q) * 1.5 + (reaches(q) ? 4 : 0), 0) - skewed(lane)
       if (score > top) { top = score; best = { lane, rest, a, b, d } }
@@ -303,12 +327,23 @@ export const openUp = (p: Piece): Opening | undefined => {
 // ---------- blocks ----------
 export interface Way { path: Point[]; a: number; b: number; major: boolean }
 /** without points that hardly matter */
-const plain = (q: Point[], most: number): Point[] => {
+export const plain = (q: Point[], most: number): Point[] => {
   if (q.length < 3) return q
   const a = q[0], b = q[q.length - 1], l = dist(a, b) || 1
   let k = 0, far = 0
   for (let i = 1; i < q.length - 1; i++) { const d = Math.abs((q[i][0] - a[0]) * (b[1] - a[1]) - (q[i][1] - a[1]) * (b[0] - a[0])) / l; if (d > far) { far = d; k = i } }
   return far < most ? [a, b] : [...plain(q.slice(0, k + 1), most), ...plain(q.slice(k), most).slice(1)]
+}
+/** An outline from lines that follow each other: each goes on until it meets the next. `open`: the last does not meet the first. */
+export const outline = (lines: { a: Point; b: Point; by: number }[], open = false): Piece => {
+  const at: Point[] = [], by: number[] = []
+  lines.forEach((s, i) => {
+    if (open && !i) { at.push(pt(s.a[0], s.a[1])); by.push(s.by); return }
+    const r = lines[(i + lines.length - 1) % lines.length], ux = r.b[0] - r.a[0], uy = r.b[1] - r.a[1], vx = s.b[0] - s.a[0], vy = s.b[1] - s.a[1], det = ux * vy - uy * vx, c = Math.hypot(ux, uy) * Math.hypot(vx, vy)
+    if (Math.abs(det) < .05 * c) { if (ux * vx + uy * vy > 0) at.push(pt((r.b[0] + s.a[0]) / 2, (r.b[1] + s.a[1]) / 2)); else { at.push(pt(r.b[0], r.b[1])); by.push(s.by); at.push(pt(s.a[0], s.a[1])) } by.push(s.by); return }
+    const t = ((s.a[0] - r.a[0]) * vy - (s.a[1] - r.a[1]) * vx) / det; at.push(pt(r.a[0] + ux * t, r.a[1] + uy * t)); by.push(s.by)
+  })
+  return { at, by }
 }
 /** The land between streets, up to `edge(major)` metres from their middle. Only blocks with streets all around. */
 export const blocks = (ways: Way[], edge: (major: boolean) => number): Piece[] => {
@@ -327,13 +362,7 @@ export const blocks = (ways: Way[], edge: (major: boolean) => number): Piece[] =
       // the next street to the left: the land stays on the left
       const l = leaves.get(to)!, me = l.findIndex(j => half[j].id === id && half[j].back !== back); k = l[(me + l.length - 1) % l.length]
     }
-    const at: Point[] = [], by: number[] = []
-    lines.forEach((s, i) => {
-      const r = lines[(i + lines.length - 1) % lines.length], ux = r.b[0] - r.a[0], uy = r.b[1] - r.a[1], vx = s.b[0] - s.a[0], vy = s.b[1] - s.a[1], det = ux * vy - uy * vx, c = Math.hypot(ux, uy) * Math.hypot(vx, vy)
-      if (Math.abs(det) < .05 * c) { if (ux * vx + uy * vy > 0) at.push(pt((r.b[0] + s.a[0]) / 2, (r.b[1] + s.a[1]) / 2)); else { at.push(pt(...r.b as [number, number])); by.push(s.by); at.push(pt(...s.a as [number, number])) } by.push(s.by); return }
-      const t = ((s.a[0] - r.a[0]) * vy - (s.a[1] - r.a[1]) * vx) / det; at.push(pt(r.a[0] + ux * t, r.a[1] + uy * t)); by.push(s.by)
-    })
-    const p = tidy({ at, by })
+    const p = tidy(outline(lines))
     if (p.at.length > 2 && area(p) > 300 && simple(p)) out.push(p)
   }
   return out
@@ -348,7 +377,7 @@ export const simple = ({ at }: Piece) => {
 /** Sells the land of a city, buyer by buyer, until nobody finds a place any more. */
 export type Event = { plot: Piece; kind: string; extra: number } | { lane: Piece }
 /** do two pieces share a stretch of border? */
-const touch = (p: Piece, q: Piece) => p.at.some((a, k) => { const b = p.at[(k + 1) % p.at.length], L = dist(a, b); return L > .5 && q.at.some((c, i) => { const e = q.at[(i + 1) % q.at.length], t = (x: Point) => ((x[0] - a[0]) * (b[0] - a[0]) + (x[1] - a[1]) * (b[1] - a[1])) / L, o = (x: Point) => Math.abs((x[0] - a[0]) * (b[1] - a[1]) - (x[1] - a[1]) * (b[0] - a[0])) / L; return o(c) < .05 && o(e) < .05 && Math.min(L, Math.max(t(c), t(e))) - Math.max(0, Math.min(t(c), t(e))) > .5 }) })
+export const touch = (p: Piece, q: Piece) => p.at.some((a, k) => { const b = p.at[(k + 1) % p.at.length], L = dist(a, b); return L > .5 && q.at.some((c, i) => { const e = q.at[(i + 1) % q.at.length], t = (x: Point) => ((x[0] - a[0]) * (b[0] - a[0]) + (x[1] - a[1]) * (b[1] - a[1])) / L, o = (x: Point) => Math.abs((x[0] - a[0]) * (b[1] - a[1]) - (x[1] - a[1]) * (b[0] - a[0])) / L; return o(c) < .05 && o(e) < .05 && Math.min(L, Math.max(t(c), t(e))) - Math.max(0, Math.min(t(c), t(e))) > .5 }) })
 /** The part of a lane beyond the last lane that leaves it, if nobody needs it: a plot beside it buys it. Gives the shorter lane, and which plots become what: the buyer's, and those that no longer face the lane there. */
 export const trim = (l: Opening, lanes: Opening[], plots: Piece[]): { lane: Piece; now: Map<number, Piece> } | undefined => {
   const y = (q: Point) => (q[0] - l.a[0]) * l.d[0] + (q[1] - l.a[1]) * l.d[1]
@@ -371,7 +400,7 @@ export const trim = (l: Opening, lanes: Opening[], plots: Piece[]): { lane: Piec
   }
   return best && { lane: under[0], now: new Map([...next.map(({ p, k }): [number, Piece] => [k, facing(p)]), [best.plot, best.now]]) }
 }
-export const settle = (land: Piece[], next: () => number, large = .04): { events: Event[]; left: Piece[] } => {
+export const settle = (land: Piece[], next: () => number, large = .04): { events: Event[]; left: Piece[]; ways: Opening[] } => {
   let open = land.slice()
   const events: Event[] = [], ways: Opening[] = []
   const wish = (): Wish => { const r = next(), x = next(), y = next(); return r < large ? { kind: 'large', wide: 50 + 45 * x, deep: 50 + 35 * y } : r < .55 ? { kind: 'house', wide: 16 + 9 * x, deep: 24 + 12 * y } : { kind: 'block', wide: 24 + 24 * x, deep: 30 + 14 * y } }
@@ -403,5 +432,5 @@ export const settle = (land: Piece[], next: () => number, large = .04): { events
     for (const e of events) if ('lane' in e && e.lane === l.lane) e.lane = t.lane
     l.lane = t.lane; for (const [k, now] of t.now) sold[k].plot = now
   }
-  return { events, left: open }
+  return { events, left: open, ways }
 }

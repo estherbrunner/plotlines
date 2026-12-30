@@ -1,7 +1,7 @@
 /** A running city as data the browser can store, and back again. No browser here, so it can be checked in Node. */
 
 /** Raise this when a change gives saved values another meaning, so that older cities are not loaded as nonsense. New or missing fields and tables of other sizes are noticed without it. */
-export const FORMAT = 1
+export const FORMAT = 2
 
 /** the city was saved by a version of the game that is too different from this one */
 export class Unreadable extends Error {}
@@ -50,7 +50,7 @@ export const freeze = (root: object, without: object[] = []) => {
 }
 
 /** Fields added since, which older cities do without: they keep what a new city has, and tables start empty. Only for what may start at any time, and not for tables of people, households, units or firms: those of a saved city may be longer than a new city's. */
-const SINCE = new Set(['pots', 'gives', 'worn', 'added', 'crews', 'bShops', 'bShopCls', 'bInn', 'split', 'callers', 'marginOf', 'marginsAt', 'bYard', 'yards', 'fenced', 'stale', 'clerked', 'seated'])
+const SINCE = new Set(['pots', 'gives', 'worn', 'added', 'crews', 'bShops', 'bShopCls', 'bInn', 'split', 'callers', 'marginOf', 'marginsAt', 'clerked', 'seated'])
 
 /** Puts a frozen state into `root`, which was just made the usual way from the same land and options. It keeps its own objects, because its methods hold on to them. */
 export const thaw = (root: object, frozen: unknown, without: object[] = []) => {
