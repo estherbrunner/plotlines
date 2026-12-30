@@ -29,6 +29,8 @@ const SETTINGS = Object.fromEntries(Object.keys(PATTERNS).map(id => [id, default
 /** some plots next to each other, drawn together */
 interface Cell { plain: THREE.Group; key: string; plots: Built[]; block?: Block; /** what the block shows */ made: Built[]; /** its successor, still without details */ next?: { block: Block; key: string } }
 
+/** a rectangle of points from column i0 and row j0 on, w points wide */
+interface Print { i0: number; j0: number; w: number; v: Uint8Array }
 /** Cuts the ground away under plots that bring their own, which is finer, with level yards and ramps. */
 class Cuts {
   land: LandScene; on = uniform(1); chunks = new Map<number, { data: Uint8Array; tex: THREE.DataTexture; mat: THREE.Material; plots: Set<Built> }>(); stale = new Set<number>()
@@ -36,7 +38,7 @@ class Cuts {
   size() { return CHUNK * this.land.land!.cell }
   private side() { return Math.ceil(this.size() / FINE) + 3 }
   private near(b: Built) {
-    const s = this.size(), K = Math.round(WORLD / s), at = (v: number) => Math.max(0, Math.min(K - 1, Math.floor((v + WORLD / 2) / s))), out: number[] = [], P = Array.from(b.poly), xs = P.filter((_, i) => !(i % 2)), zs = P.filter((_, i) => i % 2)
+    const s = this.size(), K = Math.round(WORLD / s), at = (v: number) => Math.max(0, Math.min(K - 1, Math.floor((v + WORLD / 2) / s))), out: number[] = [], P = b.yard ? b.yard.edges.flatMap(e => [e[0], e[1]]) : Array.from(b.poly), xs = P.filter((_, i) => !(i % 2)), zs = P.filter((_, i) => i % 2)
     for (let j = at(Math.min(...zs) - REACH); j <= at(Math.max(...zs) + REACH); j++) for (let i = at(Math.min(...xs) - REACH); i <= at(Math.max(...xs) + REACH); i++) out.push(j * K + i)
     return out
   }
@@ -57,27 +59,43 @@ class Cuts {
     for (const b of gone) for (const k of this.near(b)) if (this.chunks.get(k)?.plots.delete(b)) this.stale.add(k)
     for (const b of come) for (const k of this.near(b)) { this.chunk(k).plots.add(b); this.stale.add(k) }
   }
+  private prints = new Map<string, Print>()
+  /** How far inside a plot each point of a part of the land lies: 128 at its border, more inside. Remembered, as only a few plots change at a time. */
+  private print(b: Built, k: number, X: number, Z: number, n: number): Print {
+    const q = Array.from(b.poly), E = b.yard?.edges ?? [0, 1, 2, 3].map(i => [q[i * 2], q[i * 2 + 1], q[(i * 2 + 2) % 8], q[(i * 2 + 3) % 8]]), name = `${k}:${b.seed}:${E.map(e => `${e[0].toFixed(1)},${e[1].toFixed(1)}`).join()}`, old = this.prints.get(name)
+    if (old) return old
+    const xs = E.map(e => e[0]), zs = E.map(e => e[1]), i0 = Math.max(0, Math.floor((Math.min(...xs) - REACH - X) / FINE)), i1 = Math.min(n - 1, Math.floor((Math.max(...xs) + REACH - X) / FINE)), j0 = Math.max(0, Math.floor((Math.min(...zs) - REACH - Z) / FINE)), j1 = Math.min(n - 1, Math.floor((Math.max(...zs) + REACH - Z) / FINE)), w = Math.max(0, i1 - i0 + 1), h = Math.max(0, j1 - j0 + 1), v = new Uint8Array(w * h)
+    // squares of the distances first; then for each row, where the border is crossed
+    const near = new Float32Array(w * h).fill(REACH * REACH), at = (c: number, from: number) => (c - from) / FINE
+    for (const [a, b, c, d] of E) {
+      const l = Math.hypot(c - a, d - b) || 1, ux = (c - a) / l, uz = (d - b) / l
+      for (let j = Math.max(j0, Math.ceil(at(Math.min(b, d) - REACH, Z))); j <= Math.min(j1, at(Math.max(b, d) + REACH, Z)); j++) for (let i = Math.max(i0, Math.ceil(at(Math.min(a, c) - REACH, X))); i <= Math.min(i1, at(Math.max(a, c) + REACH, X)); i++) {
+        const px = X + i * FINE - a, pz = Z + j * FINE - b, t = Math.max(0, Math.min(l, px * ux + pz * uz)), f = (px - ux * t) ** 2 + (pz - uz * t) ** 2, o = (j - j0) * w + i - i0
+        if (f < near[o]) near[o] = f
+      }
+    }
+    for (let j = 0; j < h; j++) {
+      const z = Z + (j + j0) * FINE, cross = E.filter(e => e[1] > z !== e[3] > z).map(e => e[0] + (e[2] - e[0]) * (z - e[1]) / (e[3] - e[1])).sort((a, b) => a - b)
+      for (let i = 0, c = 0; i < w; i++) { const x = X + (i + i0) * FINE; while (c < cross.length && cross[c] < x) c++; v[j * w + i] = Math.min(255, 128 + (c % 2 ? 1 : -1) * Math.sqrt(near[j * w + i]) * 127 / REACH) }
+    }
+    if (this.prints.size > 40000) this.prints.clear()
+    const made = { i0, j0, w, v }; this.prints.set(name, made); return made
+  }
   /** draws the outlines anew where they have changed: how far inside a plot each point lies */
   draw() {
     const n = this.side(), s = this.size(), K = Math.round(WORLD / s)
     for (const k of this.stale) {
       const { data, tex, plots } = this.chunks.get(k)!, X = k % K * s - WORLD / 2 - FINE, Z = (k / K | 0) * s - WORLD / 2 - FINE
       data.fill(0)
-      for (const { poly: q } of plots) {
-        const e: number[] = []
-        let area = 0, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9
-        for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; area += q[i * 2] * q[j * 2 + 1] - q[j * 2] * q[i * 2 + 1]; x0 = Math.min(x0, q[i * 2]); x1 = Math.max(x1, q[i * 2]); z0 = Math.min(z0, q[i * 2 + 1]); z1 = Math.max(z1, q[i * 2 + 1]) }
-        for (let i = 0; i < 4; i++) { const j = (i + 1) % 4, dx = q[j * 2] - q[i * 2], dz = q[j * 2 + 1] - q[i * 2 + 1], l = (Math.hypot(dx, dz) || 1) * Math.sign(area); e.push(-dz / l, dx / l, (dz * q[i * 2] - dx * q[i * 2 + 1]) / l) }
-        for (let j = Math.max(0, Math.floor((z0 - REACH - Z) / FINE)); j <= Math.min(n - 1, (z1 + REACH - Z) / FINE); j++) for (let i = Math.max(0, Math.floor((x0 - REACH - X) / FINE)); i <= Math.min(n - 1, (x1 + REACH - X) / FINE); i++) {
-          const x = X + i * FINE, z = Z + j * FINE, d = Math.min(e[0] * x + e[1] * z + e[2], e[3] * x + e[4] * z + e[5], e[6] * x + e[7] * z + e[8], e[9] * x + e[10] * z + e[11]), v = 128 + d * 127 / REACH
-          if (v > data[j * n + i]) data[j * n + i] = Math.min(255, v)
-        }
+      for (const b of plots) {
+        const { i0, j0, w, v } = this.print(b, k, X, Z, n)
+        for (let c = 0, j = j0; c < v.length; j++) for (let i = i0, o = j * n + i0; i < i0 + w; i++, o++, c++) if (v[c] > data[o]) data[o] = v[c]
       }
       tex.needsUpdate = true
     }
     this.stale.clear()
   }
-  clear() { for (const { tex, mat } of this.chunks.values()) { tex.dispose(); mat.dispose() } this.chunks.clear(); this.stale.clear() }
+  clear() { for (const { tex, mat } of this.chunks.values()) { tex.dispose(); mat.dispose() } this.chunks.clear(); this.stale.clear(); this.prints.clear() }
 }
 
 export class CityBuildings {
@@ -93,7 +111,7 @@ export class CityBuildings {
     if (!c) this.cells.set(at, c = { plain, key: '', plots: [], made: [] })
     c.plain = plain; c.plots = plots
     // the ground may have been levelled for a street
-    const key = plots.map(b => [b.id, b.shop, b.trade, b.seed, b.floors, b.share.toFixed(2), b.civic?.part, b.civic?.of, b.civic?.size, b.civic?.gates?.flat().map(Math.round).join('/'), b.room && [...Array.from(b.room.q), b.room.yard].map(x => x.toFixed(1)).join('/'), ...[0, 1, 2, 3].flatMap(k => [b.poly[k * 2].toFixed(1), b.poly[k * 2 + 1].toFixed(1), this.land.heightAt(b.poly[k * 2], b.poly[k * 2 + 1]).toFixed(1)])].join()).join('|')
+    const key = plots.map(b => [b.id, b.shop, b.trade, b.seed, b.floors, b.share.toFixed(2), b.civic?.part, b.civic?.of, b.civic?.size, b.civic?.gates?.flat().map(Math.round).join('/'), b.civic?.open?.join(''), b.room && [...Array.from(b.room.q), b.room.yard].map(x => x.toFixed(1)).join('/'), b.yard && b.yard.edges.reduce((s, e, k) => s + e[0] * Math.cos(k) + e[1] * Math.sin(k), 0).toFixed(1), ...[0, 1, 2, 3].flatMap(k => [b.poly[k * 2].toFixed(1), b.poly[k * 2 + 1].toFixed(1), this.land.heightAt(b.poly[k * 2], b.poly[k * 2 + 1]).toFixed(1)])].join()).join('|')
     if (key !== c.key) { c.key = key; this.waiting.add(c); if (!plots.length) this.make(c) }
     this.dress(c)
   }

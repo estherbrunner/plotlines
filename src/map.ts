@@ -2,6 +2,7 @@ import { Rng } from './rng.ts'
 import { plan, HALF, INCLINE, VERGE, type Branch, type Network, type Street } from './streets.ts'
 import type { Ground } from './ground.ts'
 import { behind, buildable, passing } from './line.ts'
+import { SEEN, extent as whole, yard, yardOf, type Rays } from './yard.ts'
 
 export const BLOCK = 100
 /** a land tile is this many times BLOCK wide */
@@ -181,6 +182,30 @@ export class CityMap {
   private passing = passing(this, e => this.crossing[e] >= 0 && this.crossings[this.crossing[e]].tunnel)
   /** share of a plot at street e behind the building lines of all streets that pass */
   room(q: ArrayLike<number>, e: number) { return extent(buildable(this, this.passing(q), e, q, this.half)) / (extent(q) || 1) }
+  /** yards of the plots that have one, beyond their four corners */
+  yards = new Map<number, Rays>()
+  /** yards that are new or changed since the views were told */
+  fenced = new Set<number>()
+  /** plots around which something has changed, so that their yards have to be measured anew */
+  stale = new Set<number>()
+  /** something changes at plot p: it concerns the neighbours too */
+  stir(p: number) { this.stale.add(p); for (const k of this.plotsAt(this.around(p))) this.stale.add(k) }
+  /** the same along street s */
+  private pass(s: number) { const { path: q } = this, R = SEEN + 20; for (let i = this.pathAt[s] * 2; i + 2 < this.pathTo[s] * 2; i += 2) { const x0 = Math.min(q[i], q[i + 2]) - R, x1 = Math.max(q[i], q[i + 2]) + R, y0 = Math.min(q[i + 1], q[i + 3]) - R, y1 = Math.max(q[i + 1], q[i + 3]) + R; for (const p of this.plotsAt([x0, y0, x1, y0, x1, y1, x0, y1])) this.stale.add(p) } }
+  private around(p: number) { const q = this.corner(p), R = SEEN * 2, xs = [0, 2, 4, 6].map(k => q[k]), ys = [1, 3, 5, 7].map(k => q[k]), x0 = Math.min(...xs) - R, x1 = Math.max(...xs) + R, y0 = Math.min(...ys) - R, y1 = Math.max(...ys) + R; return [x0, y0, x1, y0, x1, y1, x0, y1] }
+  /** Measures the yard of a plot. The verge belongs to the city, even if the neighbours look after it. */
+  survey(p: number): Rays {
+    const q = this.corner(p), { ground } = this, box = this.around(p), ways: number[][] = []
+    for (const e of this.passing(box)) { const w = Math.max(HALF[this.major[e]] + VERGE, this.half(e)); for (let i = this.pathAt[e >> 1] * 2; i + 2 < this.pathTo[e >> 1] * 2; i += 2) { const s = strip(this.path, i, w); if (overlap(box, s)) ways.push(s) } }
+    return yardOf(q, [...this.plotsAt(box)].filter(k => k !== p).map(k => this.corner(k)), ways, (x, y) => ground.shore(x, y) < BANK || ground.tidal(x, y) || ground.slope(x, y) > STEEP)
+  }
+  /** Gives a plot its yard as things are now, or takes it away. Returns how many m² it has beyond the plot itself. */
+  fence(p: number, wanted = true) {
+    const had = this.yards.get(p), now = wanted ? this.survey(p) : undefined
+    if (now) this.yards.set(p, now); else this.yards.delete(p)
+    if (had?.length !== now?.length || had?.some((v, i) => v !== now![i])) this.fenced.add(p)
+    return now ? Math.max(0, whole(yard(this.corner(p), now)) - this.area[p]) : 0
+  }
   /** the plots that reach nearer to the middle of street e than `half` metres, and what would be left of them */
   margin(e: number, half: number) {
     const hit = new Set<number>(), out: { p: number; q: number[]; lost: number }[] = []
@@ -193,6 +218,7 @@ export class CityMap {
   cede(e: number, margins: { p: number; q: number[] }[]) {
     for (const { p, q } of margins) { this.lift(p); this.redraw(p, q) }
     const s = this.path, w = this.half(e) - .2
+    this.pass(e >> 1)
     for (let i = this.pathAt[e >> 1] * 2; i + 2 < this.pathTo[e >> 1] * 2; i += 2) { this.strips.push(strip(s, i, w)); this.ways.add((s[i] + s[i + 2]) / 2, (s[i + 1] + s[i + 3]) / 2, this.strips.length - 1) }
   }
 
@@ -220,7 +246,7 @@ export class CityMap {
     this.len[e] = this.len[e + 1] = s.len; this.major[e] = this.major[e + 1] = +s.major; this.trunk[e] = this.trunk[e + 1] = +s.trunk
     this.ltile[e] = this.ltile[e + 1] = this.tileAt((p[m] + p[Math.max(0, m - 2)]) / 2, (p[m + 1] + p[Math.max(1, m - 1)]) / 2)
     this.path.set(p, this.points * 2); this.pathAt[k] = this.points; this.points += p.length / 2; this.pathTo[k] = this.points
-    this.changes.streets.add(k)
+    this.changes.streets.add(k); this.pass(k)
     // a tunnel leaves the land above it alone
     if (s.span && p.length === 6) return
     for (let i = 0; i + 3 < p.length; i += 2) { const x = (p[i] + p[i + 2]) / 2, y = (p[i + 1] + p[i + 3]) / 2; this.strips.push(strip(p, i, w)); this.ways.add(x, y, this.strips.length - 1); if (Math.min(x, y) > 0 && Math.max(x, y) < this.size) this.taboo[this.spot(x, y)] = 1 }
@@ -250,7 +276,7 @@ export class CityMap {
     return [...out]
   }
   /** plots that overlap a convex shape */
-  private plotsAt(q: number[], gap = 0) {
+  plotsAt(q: number[], gap = 0) {
     const out = new Set<number>(), x0 = Math.min(q[0], q[2], q[4], q[6]), x1 = Math.max(q[0], q[2], q[4], q[6]), y0 = Math.min(q[1], q[3], q[5], q[7]), y1 = Math.max(q[1], q[3], q[5], q[7])
     for (const k of this.taken.within(x0, y0, x1, y1)) { const p = this.into[k] < 0 ? k : this.into[k]; if (!out.has(p) && this.area[p] && overlap(q, this.poly, p * 8, gap)) out.add(p) }
     return out
@@ -309,7 +335,7 @@ export class CityMap {
     this.ptile[p] = this.tileAt(l.x, l.y); for (let k = 0; k < 4; k++) this.corners[p * 4 + k] = this.tileAt(l.q[k * 2], l.q[k * 2 + 1])
     this.pz[p] = ground.height(l.x, l.y); this.slope[p] = l.slope ?? ground.slope(l.x, l.y); this.woods[p] = ground.woods(l.x, l.y)
     this.into[p] = this.after[p] = this.before[p] = -1
-    ;(this.along[l.s] ??= []).push(p); this.nodePlots[this.pnode[p]].push(p); this.changes.plots.add(p)
+    ;(this.along[l.s] ??= []).push(p); this.nodePlots[this.pnode[p]].push(p); this.changes.plots.add(p); this.stir(p)
     return p
   }
   /** Cuts plots along both sides of a street, wherever no other street, plot, water or steep slope is in the way. Returns the new ones. */
@@ -417,9 +443,9 @@ export class CityMap {
   /** gives plot p a new outline */
   redraw(p: number, q: number[]) {
     const a = extent(q)
-    this.poly.set(q, p * 8); this.laid[this.ptile[p]] += a - this.area[p]; this.area[p] = a
+    this.stir(p); this.poly.set(q, p * 8); this.laid[this.ptile[p]] += a - this.area[p]; this.area[p] = a
     this.spread(p); for (let k = 0; k < 4; k++) this.corners[p * 4 + k] = this.tileAt(q[k * 2], q[k * 2 + 1])
-    this.changes.plots.add(p); this.version++
+    this.changes.plots.add(p); this.version++; this.stir(p)
   }
   /** how far back a plot reaches on average, in metres */
   depth(p: number) { const q = this.poly, o = p * 8; return (Math.hypot(q[o + 6] - q[o], q[o + 7] - q[o + 1]) + Math.hypot(q[o + 4] - q[o + 2], q[o + 5] - q[o + 3])) / 2 }
@@ -463,7 +489,7 @@ export class CityMap {
     for (const k of this.beside[p]) cut(this.beside[k], p)
     if (this.after[p] >= 0) this.before[this.after[p]] = -1
     if (this.before[p] >= 0) this.after[this.before[p]] = -1
-    this.lift(p)
+    this.stir(p); this.stale.delete(p); this.fence(p, false); this.lift(p)
     this.laid[this.ptile[p]] -= this.area[p]
     this.beside[p] = []; this.after[p] = this.before[p] = -1; this.area[p] = 0; this.site[p] = 0; this.poly.fill(0, p * 8, p * 8 + 8); this.under.delete(p); this.free.push(p); this.changes.plots.add(p); this.version++
   }

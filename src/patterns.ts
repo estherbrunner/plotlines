@@ -1,12 +1,13 @@
 /** The rules by which each type of building adapts to its plot, slope, street, sun and number of floors. */
 import { FRONT, footprint, type Footprint, type Room } from './footprint.ts'
 import { unit } from './rng.ts'
+import { bare, slab, turning, within, type Yard } from './yard.ts'
 import { court, fire, hospital, police, prison, school, university, type Civic, type CivicId } from './civic.ts'
 import { park } from './park.ts'
 import { ASPHALT, BRICK, CONCRETE, GLASS, GRASS, GRAVEL, Kit, METAL, PAVING, PLAIN, PLASTER, SEAM, TILES, WATER, WOOD, rgb, type Opening, type Rgb, type V3 } from './kit.ts'
 
 /** a plot as the simulation knows it: corners x, z (two at the street, then the two at the back), share under the building, floors */
-export interface Site { poly: ArrayLike<number>; share: number; floors: number; seed: number; height: (x: number, z: number) => number; /** where the sun stands at noon, as a unit vector on the map */ sun: readonly [number, number]; /** where on the plot one may build, if not everywhere */ room?: Room; /** a shop at the street; flats have one unless it says no */ shop?: boolean; /** what offices are used for, if not for offices */ trade?: 'lab' | 'works' | 'primary' | 'secondary' | 'vocational'; /** which part of a public building this is */ civic?: Civic; /** the plot lies in a hole cut out of the land */ rim?: boolean
+export interface Site { poly: ArrayLike<number>; share: number; floors: number; seed: number; height: (x: number, z: number) => number; /** where the sun stands at noon, as a unit vector on the map */ sun: readonly [number, number]; /** where on the plot one may build, if not everywhere */ room?: Room; /** a shop at the street; flats have one unless it says no */ shop?: boolean; /** what offices are used for, if not for offices */ trade?: 'lab' | 'works' | 'primary' | 'secondary' | 'vocational'; /** which part of a public building this is */ civic?: Civic; /** the plot lies in a hole cut out of the land */ rim?: boolean; /** the ground that belongs to it, if that reaches beyond the four corners */ yard?: Yard; /** the same with fewer bends */ rough?: Yard
   /** one of the sections of a long building: its body, the height of its ground floor, and the sections next to it */ body?: Footprint; floor?: number; joints?: Joint[] }
 /** where a section meets the next one: the edge of its plot, left (-1) or right as seen from the street, and how many floors higher the other one stands */
 interface Joint { edge: number; side: number; rise: number }
@@ -24,10 +25,13 @@ interface Pad { x0: number; z0: number; x1: number; z1: number; h: (x: number, z
 /** steepest ramp a car drives up */
 const RAMP = .13
 
+/** a stretch of the border around the ground: from, to, which side of the plot it lies on, and the way inwards */
+interface Edge { a: [number, number]; b: [number, number]; side: number; nx: number; nz: number; l: number; /** what lies beyond belongs to the same park */ open: boolean }
+
 /** a plot in the frame of its building, with everything rules ask about it */
 export class Lot {
   pads: Pad[] = []
-  kit: Kit; site: Site; /** size of the building the plot allows */ wide: number; deep: number; corners: [number, number][]; low = 0; /** height of the ground floor if the building were not a section of a longer one */ own: number
+  kit: Kit; site: Site; /** size of the building the plot allows */ wide: number; deep: number; corners: [number, number][]; low = 0; /** the ground that belongs to the plot, in shapes without dents, and the border around it */ pieces: [number, number][][]; edges: Edge[]; /** from where to where it reaches: x0, z0, x1, z1 */ span: [number, number, number, number]; /** height of the ground floor if the building were not a section of a longer one */ own: number
   taken: [number, number, number, number][] = []; private draws = 0
 
   constructor(site: Site, /** what is level with the ground floor: the highest corner of the building, or of its front only */ level: 'front' | 'all', far = false) {
@@ -35,7 +39,13 @@ export class Lot {
     this.site = site; this.wide = 2 * Math.hypot(...f.u); this.deep = 2 * Math.hypot(...f.w)
     const l = this.deep / 2, bx = -f.w[0] / l, bz = -f.w[1] / l
     kit.frame(f.x - f.w[0], 0, f.y - f.w[1], bx, bz, seed)
-    this.corners = [0, 1, 2, 3].map(k => { const x = poly[k * 2] - kit.ox, z = poly[k * 2 + 1] - kit.oz; return [x * kit.rx + z * kit.rz, x * bx + z * bz] })
+    const here = (X: number, Z: number): [number, number] => { const x = X - kit.ox, z = Z - kit.oz; return [x * kit.rx + z * kit.rz, x * bx + z * bz] }, { pieces, edges } = site.yard ?? bare(poly)
+    this.corners = [0, 1, 2, 3].map(k => here(poly[k * 2], poly[k * 2 + 1]))
+    this.pieces = pieces.map(p => Array.from({ length: p.length / 2 }, (_, k) => here(p[k * 2], p[k * 2 + 1])))
+    // all the way round in the same direction as the corners
+    const turn = turning(this.corners.flat())
+    this.edges = edges.map(([X, Z, U, V, side, open]) => { const a = here(X, Z), b = here(U, V), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return { a, b, side, nx: -(b[1] - a[1]) / l * turn, nz: (b[0] - a[0]) / l * turn, l, open: !!open } }).filter(e => e.l > .01)
+    const all = this.pieces.flat(); this.span = [0, 1].flatMap(k => all.reduce((m, p) => Math.min(m, p[k]), 1e9)).concat([0, 1].flatMap(k => all.reduce((m, p) => Math.max(m, p[k]), -1e9))) as [number, number, number, number]
     const w = this.wide / 2, hs = [[-w, 0], [0, 0], [w, 0], ...level === 'all' ? [[-w, -this.deep], [w, -this.deep]] : []].map(([x, z]) => this.ground(x, z))
     this.own = Math.max(...hs) + .15; kit.oy = site.floor ?? this.own
   }
@@ -47,8 +57,12 @@ export class Lot {
   private pad(x: number, z: number) { for (let k = this.pads.length - 1; k >= 0; k--) { const p = this.pads[k]; if (x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1) return p } }
   /** the same once it has been cut and filled */
   ground(x: number, z: number) { return this.pad(x, z)?.h(x, z) ?? this.natural(x, z) }
-  /** where the plot meets the street, and how high the street lies there */
-  front(x: number) { const [[a, c], [b, d]] = this.corners; return c + (d - c) * clamp((x - a) / (b - a || 1), 0, 1) }
+  /** where the ground of the plot meets the street, and how high the street lies there */
+  front(x: number) {
+    const [[a, c], [b, d]] = this.corners, z = c + (d - c) * clamp((x - a) / (b - a || 1), 0, 1); let out = 1e9
+    if (this.site.yard) for (const { a: [p, q], b: [r, s], side } of this.edges) if (!side && p !== r && (p - x) * (r - x) <= 0) { const y = q + (s - q) * (x - p) / (r - p); if (y > z - .01 && y < out) out = y }
+    return out < 1e9 ? out : z
+  }
   street(x: number) { return this.natural(x, this.front(x)) }
   /** Where the ground falls away behind the street, the building is raised, so that nobody has to step down to its door. Returns whether it was. */
   lift() { if (this.site.floor !== undefined) return this.site.floor > this.own + .1; const by = this.street(0) + .05; if (by > .1) this.kit.oy += Math.min(by, 2); return by > .1 }
@@ -57,7 +71,7 @@ export class Lot {
   /** makes the ground level at height y */
   level(x0: number, z0: number, x1: number, z1: number, y: number, path = false) { this.pads.push({ path, x0, z0, x1, z1, h: () => y }) }
   /** a drive that climbs evenly from the street to height y at z0 */
-  drive(x0: number, x1: number, z0: number, y: number, path = false) { this.pads.push({ path, x0, z0, x1, z1: 100, h: (x, z) => y + (this.street(x) - y) * clamp((z - z0) / (this.front(x) - z0), 0, 1), paved: true }) }
+  drive(x0: number, x1: number, z0: number, y: number, path = false) { this.pads.push({ path, x0, z0, x1, z1: 100, h: (x, z) => y + (this.street(x) - y) * clamp((z - z0) / Math.max(.01, this.front(x) - z0), 0, 1), paved: true }) }
   /** how much a wall facing this way sees of the sun at noon: 1 straight, -1 not at all */
   sunny(x: number, z: number) { const [a, , b] = this.kit.dir([x, 0, z]); return a * this.site.sun[0] + b * this.site.sun[1] }
   /** from where to where the plot reaches at this depth */
@@ -79,6 +93,14 @@ export class Lot {
     }
     return true
   }
+  /** the same with the yard */
+  covers(x: number, z: number, margin: number) {
+    if (!this.site.yard) return this.holds(x, z, margin)
+    if (x < this.span[0] || z < this.span[1] || x > this.span[2] || z > this.span[3] || !this.pieces.some(p => within(p.flat(), x, z))) return false
+    return margin <= 0 || this.edges.every(({ a, b, l }) => { const u = (b[0] - a[0]) / l, v = (b[1] - a[1]) / l, t = clamp((x - a[0]) * u + (z - a[1]) * v, 0, l); return Math.hypot(a[0] + u * t - x, a[1] + v * t - z) >= margin })
+  }
+  /** how far it is from a place at the edge of the plot to the border of its yard, in this direction */
+  exit(x: number, z: number, dx: number, dz: number) { let t = 0; if (this.site.yard) while (t < 60 && this.covers(x + dx * (t + .25), z + dz * (t + .25), 0)) t += .25; return t }
   take(x0: number, z0: number, x1: number, z1: number) { this.taken.push([Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1)]) }
   free(x0: number, z0: number, x1: number, z1: number, margin = .3) {
     return [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].every(([x, z]) => this.holds(x, z, margin)) && !this.taken.some(t => x0 < t[2] && x1 > t[0] && z0 < t[3] && z1 > t[1])
@@ -88,9 +110,7 @@ export class Lot {
   lay(kind: number, tint: Rgb, x0: number, z0: number, x1: number, z1: number, lift: number, cell = this.kit.far ? 15 : 5) {
     const { far } = this.kit
     if (far && (x1 - x0) * (z1 - z0) < 8) return
-    const [xs, zs] = [0, 1].map(k => this.corners.map(c => c[k])); x0 = Math.max(x0, Math.min(...xs)); x1 = Math.min(x1, Math.max(...xs)); z0 = Math.max(z0, Math.min(...zs)); z1 = Math.min(z1, Math.max(...zs))
-    if (x1 <= x0 || z1 <= z0) return
-    const area = this.corners.reduce((s, [x, z], k) => { const [a, b] = this.corners[(k + 1) % 4]; return s + x * b - a * z }, 0), turn = Math.sign(area)
+    let shape: [number, number][], turn = 1
     // cut only where levelled ground begins or ends, and where the ground bends
     const piece = (a: number, c: number, b: number, d: number): void => {
       let on: Pad | undefined
@@ -108,25 +128,33 @@ export class Lot {
         if (off > (far ? .02 : .008)) { if (wide && (!deep || b - a > d - c)) { piece(a, c, mx, d); return piece(mx, c, b, d) } piece(a, c, b, mz); return piece(a, mz, b, d) }
       }
       let p: [number, number][] = [[a, d], [b, d], [b, c], [a, c]]
-      for (let k = 0; k < 4 && p.length; k++) {
-        const [ex, ez] = this.corners[k], [fx, fz] = this.corners[(k + 1) % 4], side = ([x, z]: [number, number]) => turn * ((fx - ex) * (z - ez) - (fz - ez) * (x - ex))
+      for (let k = 0; k < shape.length && p.length; k++) {
+        const [ex, ez] = shape[k], [fx, fz] = shape[(k + 1) % shape.length], side = ([x, z]: [number, number]) => turn * ((fx - ex) * (z - ez) - (fz - ez) * (x - ex))
         p = p.flatMap((q, i) => { const r = p[(i + 1) % p.length], s = side(q), t = side(r), cut: [number, number][] = s * t < -1e-9 ? [[q[0] + (r[0] - q[0]) * s / (s - t), q[1] + (r[1] - q[1]) * s / (s - t)]] : []; return s >= -1e-9 ? [q, ...cut] : cut })
       }
       if (p.length > 2) this.kit.face(p.map(([x, z]) => [x, h(x, z) + lift, z]), p.map(([x, z]) => [x, z]), kind, tint)
     }
-    piece(x0, z0, x1, z1)
+    for (shape of this.pieces) {
+      const xs = shape.map(p => p[0]), zs = shape.map(p => p[1]), a = Math.max(x0, Math.min(...xs)), c = Math.max(z0, Math.min(...zs)), b = Math.min(x1, Math.max(...xs)), d = Math.min(z1, Math.max(...zs))
+      turn = turning(shape.flat()); if (b > a && d > c) piece(a, c, b, d)
+    }
   }
   /** joins the plot to the land around it, which is drawn in coarser pieces: its own edge down to the ground, a strip of ground beyond, and a sheet below that shows through fine cracks */
   rim() {
-    const earth = rgb(0x6f6a50), [mx, mz] = [0, 1].map(j => this.corners.reduce((s, c) => s + c[j] / 4, 0))
-    let low = 1e9
-    for (const a of [0, .25, .5, .75, .98]) for (const b of [0, .25, .5, .75, .98]) for (const c of this.corners) low = Math.min(low, this.ground(mx + (c[0] - mx) * a, mz + (c[1] - mz) * b), this.ground(mx + (c[0] - mx) * a, mz + (c[1] - mz) * a))
-    const sheet = this.corners.map(([x, z]): V3 => [x, low - .3, z]), [p, q, r] = sheet
-    this.kit.flat((q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]) > 0 ? sheet : sheet.reverse(), GRASS, LAWN)
-    this.corners.forEach((a, k) => {
-      const b = this.corners[(k + 1) % 4], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(l / (this.kit.far ? 12 : 5)), turn = (b[0] - a[0]) * (mz - a[1]) - (b[1] - a[1]) * (mx - a[0]) < 0
+    const earth = rgb(0x6f6a50)
+    // each shape on its own, as the yard may lie on a slope
+    for (const shape of this.kit.far ? this.pieces.slice(0, 1) : this.pieces) {
+      const mx = shape.reduce((s, c) => s + c[0], 0) / shape.length, mz = shape.reduce((s, c) => s + c[1], 0) / shape.length; let low = 1e9
+      for (const a of shape === this.pieces[0] ? [0, .25, .5, .75, .98] : [0, .5, .98]) for (const b of shape === this.pieces[0] ? [0, .25, .5, .75, .98] : [a]) for (const c of shape) low = Math.min(low, this.ground(mx + (c[0] - mx) * a, mz + (c[1] - mz) * b), this.ground(mx + (c[0] - mx) * a, mz + (c[1] - mz) * a))
+      const sheet = shape.map(([x, z]): V3 => [x, low - .3, z])
+      this.kit.flat(turning(shape.flat()) < 0 ? sheet : sheet.reverse(), GRASS, LAWN)
+    }
+    // the strips beyond the border meet where it bends
+    const E = this.edges, corner = E.map((e, i) => { const p = E[(i + E.length - 1) % E.length]; if (Math.hypot(p.b[0] - e.a[0], p.b[1] - e.a[1]) > .02) return [e.nx, e.nz]; const x = e.nx + p.nx, z = e.nz + p.nz, q = Math.max(.6, (x * x + z * z) / 2); return [x / q, z / q] })
+    E.forEach(({ a, b, side, nx, nz, l }, k) => {
+      const n = Math.ceil(l / (this.kit.far ? 12 : 5)), turn = (b[0] - a[0]) * nz - (b[1] - a[1]) * nx < 0, [ax, az] = corner[k], next = E[(k + 1) % E.length], [bx, bz] = Math.hypot(next.a[0] - b[0], next.a[1] - b[1]) > .02 ? [nx, nz] : corner[(k + 1) % E.length]
       const at = (t: number, mid: number): V3[] => {
-        const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, d = Math.hypot(mx - x, mz - z) || 1, ux = (mx - x) / d, uz = (mz - z) / d, h = this.natural(x, z) + .06, X = x - ux * 1.8, Z = z - uz * 1.8, s = t + (mid - t) * .02, G = this.ground(a[0] + (b[0] - a[0]) * s + ux * .05, a[1] + (b[1] - a[1]) * s + uz * .05)
+        const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, ux = ax + (bx - ax) * t, uz = az + (bz - az) * t, h = this.natural(x, z) + .06, X = x - ux * 1.8, Z = z - uz * 1.8, s = t + (mid - t) * .02, G = this.ground(a[0] + (b[0] - a[0]) * s + ux * .05, a[1] + (b[1] - a[1]) * s + uz * .05)
         // the skirt stays behind walls that hold back the ground, and the strip behind those of a cutting
         const e = G < h - .1 ? .1 : 0
         return [[x + ux * .06, Math.max(h, G + .02), z + uz * .06], [x - ux * e, h, z - uz * e], [X, this.natural(X, Z) + .06, Z]]
@@ -136,7 +164,7 @@ export class Lot {
       for (let i = 0; i + 1 < ts.length; i++) {
         const mid = (ts[i] + ts[i + 1]) / 2, p = at(ts[i], mid), q = at(ts[i + 1], mid)
         for (const [s, kind, tint] of [[0, GRAVEL, earth], [1, GRASS, LAWN]] as const) {
-          if (s && this.site.joints?.some(j => j.edge === k)) continue
+          if (s && this.site.joints?.some(j => j.edge === side)) continue
           if (!s && Math.max(p[0][1] - p[1][1], q[0][1] - q[1][1]) < .03) continue
           const f = [p[s + 1], q[s + 1], q[s], p[s]]; this.kit.flat(turn ? f : f.reverse(), kind, tint)
         }
@@ -207,7 +235,7 @@ export class Lot {
   finish(fenced = false) {
     for (const f of this.later) f()
     const { kit } = this, tint = rgb(0xaaa598)
-    const wall = (a: [number, number], b: [number, number], inner: (x: number, z: number) => number, outer: (x: number, z: number) => number, within: boolean, path = false) => {
+    const wall = (a: [number, number], b: [number, number], inner: (x: number, z: number) => number, outer: (x: number, z: number) => number, inside: boolean, path = false) => {
       const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(l / 1.5)), dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l
       if (l < .01) return
       type Bit = { p: [number, number]; q: [number, number]; i0: number; i1: number; o0: number; o1: number }
@@ -224,7 +252,7 @@ export class Lot {
       const ends = [...Array.from({ length: n + 1 }, (_, k) => k / n), ...this.pads.flatMap(r => [...Math.abs(dx) > .1 ? [r.x0, r.x1].map(x => (x - a[0]) / dx / l) : [], ...Math.abs(dz) > .1 ? [r.z0, r.z1].map(z => (z - a[1]) / dz / l) : []]).filter(t => t > 0 && t < 1)].sort((u, v) => u - v).filter((t, k, all) => !k || t - all[k - 1] > .02 / l)
       for (let k = 0; k + 1 < ends.length; k++) {
         const p = at(ends[k]), q = at(ends[k + 1]), m = at((ends[k] + ends[k + 1]) / 2), len = l * (ends[k + 1] - ends[k])
-        if (within && !this.holds(m[0], m[1], .1) || this.solid.some(r => m[0] > r[0] - .05 && m[0] < r[2] + .05 && m[1] > r[1] - .05 && m[1] < r[3] + .05)) { draw(); continue }
+        if (inside && !this.covers(m[0], m[1], .1) || this.solid.some(r => m[0] > r[0] - .05 && m[0] < r[2] + .05 && m[1] > r[1] - .05 && m[1] < r[3] + .05)) { draw(); continue }
         // heights are read a little away from the ends, where other levelled ground may begin
         const near = (u: [number, number]): [number, number] => [u[0] + (m[0] - u[0]) * .02, u[1] + (m[1] - u[1]) * .02], i0 = inner(...near(p)), i1 = inner(...near(q)), o0 = outer(...near(p)), o1 = outer(...near(q)), diff = (i0 + i1 - o0 - o1) / 2
         if (Math.abs(diff) < (kit.far ? .5 : .12)) { draw(); continue }
@@ -240,12 +268,12 @@ export class Lot {
     }
     const O = .03
     for (const r of this.pads) {
-      const zs = this.corners.map(c => c[1]), x0 = r.x0, x1 = r.x1, z0 = Math.max(r.z0, Math.min(...zs)), z1 = Math.min(r.z1, Math.max(...zs))
+      const x0 = r.x0, x1 = r.x1, z0 = Math.max(r.z0, this.span[1]), z1 = Math.min(r.z1, this.span[3])
       this.sides(x0, x1, z0, z1).forEach(([a, b], s) => { if (s === 0 && r.z1 > z1 || s === 2 && r.z0 < z0 || s % 2 === 0 && r.path) return; const [nx, nz] = UP[s]; wall(a, b, (x, z) => this.ground(x - nx * O, z - nz * O), (x, z) => this.ground(x + nx * O, z + nz * O), true, r.path) })
     }
-    if (this.pads.length) for (let k = 0; k < 4; k++) {
-      const [mx, mz] = [0, 1].map(j => this.corners.reduce((s, c) => s + c[j] / 4, 0)); let a = this.corners[k], b = this.corners[(k + 1) % 4]
-      if ((b[0] - a[0]) * (mz - a[1]) - (b[1] - a[1]) * (mx - a[0]) > 0) [a, b] = [b, a]
+    if (this.pads.length) for (const e of this.edges) {
+      let { a, b } = e
+      if ((b[0] - a[0]) * e.nz - (b[1] - a[1]) * e.nx > 0) [a, b] = [b, a]
       const l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l * O, nz = (b[0] - a[0]) / l * O
       wall(a, b, (x, z) => this.ground(x - nx, z - nz), (x, z) => this.natural(x, z), false)
     }
@@ -297,14 +325,20 @@ export class Lot {
   tree(x: number, z: number, h: number) { this.kit.put(`tree:${this.chance() * 3 | 0}`, x, this.ground(x, z), z, this.chance() * 6, this.pick(GREENS), h) }
   /** trees wherever there is room, so many per 100 m² of plot */
   trees(per: number, tall: number) {
-    const xs = this.corners.map(c => c[0]), zs = this.corners.map(c => c[1]), x0 = Math.min(...xs), z0 = Math.min(...zs), w = Math.max(...xs) - x0, d = -z0, n = Math.min(60, Math.round(w * d / 100 * per))
-    for (let k = 0; k < n; k++) { const x = x0 + this.chance() * w, z = z0 + this.chance() * d, h = tall * (.7 + .6 * this.chance()), r = h * .3; if (this.free(x - r, z - r, x + r, z + r, h * .2)) { this.tree(x, z, h); this.take(x - r, z - r, x + r, z + r) } }
+    const [x0, z0, x1] = this.span, w = x1 - x0, d = -z0, n = Math.min(60, Math.round(w * d / 100 * per))
+    for (let k = 0; k < n; k++) { const x = x0 + this.chance() * w, z = z0 + this.chance() * d, h = tall * (.7 + .6 * this.chance()), r = h * .3; if (this.covers(x, z, r + h * .1) && !this.taken.some(t => x - r < t[2] && x + r > t[0] && z - r < t[3] && z + r > t[1])) { this.tree(x, z, h); this.take(x - r, z - r, x + r, z + r) } }
   }
-  /** pieces side by side along an edge of the plot (0: street, 1 to 3: the others), a bit inside it, except where `gap` says so */
+  /** pieces side by side along the border on one side of the plot (0: street, 1 to 3: the others), a bit inside it, except where `gap` says so */
   along(name: string, length: number, edge: number, inside: number, tint: Rgb, gap: (x: number, z: number) => boolean = () => false) {
-    const [a, b] = [this.corners[edge], this.corners[(edge + 1) % 4]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.floor((l - 2 * inside) / length), dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l
-    const mx = this.corners.reduce((s, c) => s + c[0] / 4, 0), mz = this.corners.reduce((s, c) => s + c[1] / 4, 0), side = Math.sign(dx * (mz - a[1]) - dz * (mx - a[0]))
-    for (let k = 0; k < n; k++) { const t = (l - n * length) / 2 + (k + .5) * length, x = a[0] + dx * t - dz * side * inside, z = a[1] + dz * t + dx * side * inside; if (!gap(x, z)) this.kit.put(name, x, this.ground(x, z), z, Math.atan2(-dz, dx), tint) }
+    // stretches that follow each other are one, whatever its bends
+    const E = this.edges, first = Math.max(0, E.findIndex((e, i) => e.side === edge && E[(i + E.length - 1) % E.length].side !== edge)), runs: Edge[][] = []
+    for (let i = 0; i < E.length; i++) { const e = E[(first + i) % E.length], run = runs.at(-1), last = run?.at(-1); if (e.side !== edge) { if (last) runs.push([]) } else if (last && Math.hypot(last.b[0] - e.a[0], last.b[1] - e.a[1]) < .02) run!.push(e); else if (run && !last) run.push(e); else runs.push([e]) }
+    for (const run of runs) {
+      const l = run.reduce((s, e) => s + e.l, 0), n = Math.floor((l - 2 * inside) / length)
+      const on = (t: number) => { let k = 0; while (k < run.length - 1 && t > run[k].l) t -= run[k++].l; return run[k] }
+      const at = (t: number) => { let k = 0; while (k < run.length - 1 && t > run[k].l) t -= run[k++].l; const e = run[k], f = clamp(t / e.l, 0, 1); return [e.a[0] + (e.b[0] - e.a[0]) * f + e.nx * inside, e.a[1] + (e.b[1] - e.a[1]) * f + e.nz * inside] }
+      for (let k = 0; k < n; k++) { const s = (l - n * length) / 2 + k * length, [p, q] = at(s), [u, v] = at(s + length), x = (p + u) / 2, z = (q + v) / 2; if (!on(s + length / 2).open && !gap(x, z)) this.kit.put(name, x, this.ground(x, z), z, Math.atan2(q - v, u - p), tint) }
+    }
   }
   /** parking bays side by side along x from x0, each 2.5 m wide and 5 m deep behind z; returns how many fitted */
   parking(x0: number, x1: number, z: number, full: number) {
@@ -1105,7 +1139,7 @@ const sections = (site: Site, STOREY: number): Site[] => {
   const cuts = xs.map((x, k) => k === 0 ? [q[0], q[1], q[6], q[7]] : k === n ? [q[2], q[3], q[4], q[5]] : [...point(0, 1, x), ...point(3, 2, x)])
   if (cuts.flat().some(v => !Number.isFinite(v))) return [site]
   const [ux, , uz] = kit.dir([W / n / 2, 0, 0]), [wx, , wz] = kit.dir([0, 0, -deep / 2])
-  const parts = cuts.slice(1).map((b, k): Site => { const a = cuts[k], [x, , y] = kit.out([(xs[k] + xs[k + 1]) / 2, 0, -deep / 2]); return { ...site, poly: [a[0], a[1], b[0], b[1], b[2], b[3], a[2], a[3]], body: { x, y, u: [ux, uz], w: [wx, wz] } } })
+  const parts = cuts.slice(1).map((b, k): Site => { const a = cuts[k], [x, , y] = kit.out([(xs[k] + xs[k + 1]) / 2, 0, -deep / 2]); return { ...site, poly: [a[0], a[1], b[0], b[1], b[2], b[3], a[2], a[3]], body: { x, y, u: [ux, uz], w: [wx, wz] }, yard: site.yard && slab(site.yard, (X, Z) => e * ((X - kit.ox) * kit.rx + (Z - kit.oz) * kit.rz), k ? e * xs[k] : -1e4, k < n - 1 ? e * xs[k + 1] : 1e4, 3, 1) } })
   // each stands as low as its own ground allows, but whole floors apart from the next
   const wish = parts.map(p => { const l = new Lot(p, 'front'); l.lift(); return l.kit.oy }), up = [0]
   for (let k = 1; k < n; k++) up.push(up[k - 1] + Math.round((wish[k] - wish[k - 1]) / STOREY))
@@ -1115,7 +1149,7 @@ const sections = (site: Site, STOREY: number): Site[] => {
   return parts
 }
 /** builds one plot: a shop stands level with its street, everything else on the highest corner of its ground */
-export const raise = (id: PatternId, site: Site, settings: Record<string, number>, far = false) => (PATTERNS[id].step ? sections(site, PATTERNS[id].step) : [site]).map(part => {
+export const raise = (id: PatternId, site: Site, settings: Record<string, number>, far = false) => (site = far && site.rough ? { ...site, yard: site.rough } : site, PATTERNS[id].step ? sections(site, PATTERNS[id].step) : [site]).map(part => {
   const lot = new Lot(part, id === 'house' || id === 'factory' ? 'all' : 'front', far)
   PATTERNS[id].build(lot, key => settings[key] ?? PATTERNS[id].params.find(p => p.key === key)!.value)
   if (site.rim) lot.rim()

@@ -12,12 +12,12 @@ None open.
   - A building that is less than half full closes, whatever its kind, if the others have room and hardly anybody is worse off. Tiny parks close once they are worn.
   - Esther, 2026-12-30: no oddly empty public buildings noticed in more than 100 years, probably good. The economy hardly shifted in that city, so it is still open whether enough closes in a decline.
   - Look at: whether empty buildings close after a slump, and whether something closes that is still needed.
+- [ ] T100 No awkward gaps between plots. Owners buy the strips and wedges next to their plot, up to the street or the neighbour (at most 20 m), and gardens, hedges, fences and parks follow the new outline; buildings stay as they are. What is large enough for a plot of its own, and what a street needs, stays free. The owner pays the land price and land tax for it. Over twelve starts: 5.6% fewer people after 30 years (2.5 standard errors), no difference left after 60 years. A month takes about 5% longer to compute. Look at: a saved city gets its gardens in the first month after loading; odd outlines at corners and bends (about 45 small gaps per city remain); parks; whether the page still runs smoothly in a large city.
 
 ## Next
 
-1. T100: no awkward gaps between plots.
-2. T114: a town hall.
-3. T113: realistic streets and traffic, a new topic (Esther, 2026-12-29). Perhaps after T92.
+1. T114: a town hall.
+2. T113: realistic streets and traffic, a new topic (Esther, 2026-12-29). Perhaps after T92.
 
 T92 (trees) fits in whenever a small graphics task does.
 
@@ -87,7 +87,6 @@ The street pattern stays as it is (Esther, 2026-12-28). Widening works: of 348 j
   - Belongs together with T87 (looking ahead, through traffic) and T107 (credible roads to other towns).
 - [ ] T87 The transport minister looks ahead: widen streets before new homes, offices and industry fill them, not only for public buildings (T85), and propose a missing stretch of a main street where through traffic jams the centre (the former T17). Private buildings one by one hardly ever overload a street; many together do. Count through traffic apart from traffic that starts or ends in a place, and show the player where it comes from and goes to (the former T19).
 - [ ] T43 Buses beyond the way to work: shopping, school and visits. Today only commuters ride. Esther's test of T33: at 173,000 people 8 to 13% ride to work, but a city left to itself took about 150 years to build its first lines. More kinds of trips should make them worthwhile earlier.
-- [ ] T100 No awkward gaps between plots (`inbox/2026-12-28-173336-…`, city 1, year 94). Every plot has four corners, so between plots, and between a plot and a bending street, strips and wedges are left that belong to nobody and fill with trees. Owners buy such leftovers next to their plot, up to the street or the neighbour, so that a plot can have more than four corners. Gardens, hedges and fences follow the new outline, buildings stay as they are. Leave alone what is large enough for a plot of its own, and what a street needs. Changes the economy (price of the land, land tax, trees); fits with T95, because both are about owners trading pieces of land. Needs the building line (T112): what lies in front of it may be owned, but not built on.
 - [ ] T83, step 2: fewer homes along main streets, where 50 to 60% of residents live and noise spoils the surroundings. Shops and offices bid more for plots there, the streets stay. Low priority.
 - [ ] T86 Main streets of a city that run side by side for some hundred metres, less than 40 m apart, as in cities 9 and 11 at the usual settings. Overland roads no longer do (T85). Low priority.
 

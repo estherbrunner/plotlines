@@ -11,6 +11,7 @@ import { read } from './store.ts'
 import type { CityScene } from './city-scene.ts'
 import { CLIMATES } from './climate.ts'
 import { hash, unit } from './rng.ts'
+import { round } from './yard.ts'
 import { TERM, annuity } from './bank.ts'
 import { defaultSetup, type Coast, type Setup } from './terrain.ts'
 import { defaultOptions, defaultPolicy, type Policy, type Stats, type World } from './sim.ts'
@@ -260,7 +261,7 @@ let dirty = true, scale = 1, ox = 0, oy = 0
 /** the land around the city, drawn once */
 let land: HTMLCanvasElement | undefined, water: HTMLCanvasElement | undefined
 const outline = () => {
-  map!.grown = new Uint8Array(map!.pnode.length); map!.fresh = { streets: new Set(), plots: new Set() }
+  map!.grown = new Uint8Array(map!.pnode.length); map!.fresh = { streets: new Set(), plots: new Set(), yards: new Set() }
   const { picture } = map!
   land = undefined
   if (picture) {
@@ -279,13 +280,15 @@ const middle = (s: number) => {
   for (let k = pathAt[s]; k < pathTo[s]; k++) if (k > pathAt[s]) q.lineTo(path[k * 2], path[k * 2 + 1]); else q.moveTo(path[k * 2], path[k * 2 + 1])
   return q
 }
+/** the corners of a plot, or of its yard if it has one */
+const shapeOf = (p: number): ArrayLike<number> => { const rays = map!.yards.get(p); return rays?.length ? round(rays) : map!.poly.subarray(p * 8, p * 8 + 8) }
 const border = (p: number) => {
-  const q = new Path2D(), o = p * 8, { poly } = map!
-  q.moveTo(poly[o], poly[o + 1]); for (let k = 1; k < 4; k++) q.lineTo(poly[o + k * 2], poly[o + k * 2 + 1])
+  const q = new Path2D(), at = shapeOf(p)
+  q.moveTo(at[0], at[1]); for (let k = 2; k < at.length; k += 2) q.lineTo(at[k], at[k + 1])
   q.closePath(); return q
 }
 /** new streets and plots, and changed ones */
-const extend = ({ links, plots, grid, streets: ways, lots, nodes }: News) => {
+const extend = ({ links, plots, grid, streets: ways, lots, nodes, yards }: News) => {
   const m = map!
   m.links = links; m.plots = plots; if (grid) m.grid = grid
   for (const { n, x, y, z } of nodes) { m.nx[n] = x; m.ny[n] = y; m.nz[n] = z }
@@ -294,6 +297,7 @@ const extend = ({ links, plots, grid, streets: ways, lots, nodes }: News) => {
     m.from[e] = m.to[e + 1] = from; m.to[e] = m.from[e + 1] = to; m.major[e] = m.major[e + 1] = major; m.ltile[e] = m.ltile[e + 1] = tile; m.len[e] = m.len[e + 1] = len
     m.path.set(line, at * 2); m.pathAt[k] = at; m.pathTo[k] = at + line.length / 2; streets[k] = middle(k); m.fresh!.streets.add(k)
   }
+  for (const { p, rays } of yards) { if (rays) m.yards.set(p, rays); else m.yards.delete(p); m.grown![p]++; paths[p] = border(p); m.fresh!.yards.add(p) }
   for (const { p, quad, tile, node, link, woods } of lots) {
     m.poly.set(quad, p * 8); m.ptile[p] = tile; m.pnode[p] = node; m.plink[p] = link; m.woods[p] = woods; m.into![p] = -1; m.grown![p]++; paths[p] = border(p); m.fresh!.plots.add(p)
   }
@@ -503,9 +507,11 @@ const hit = (u: number, v: number) => {
   if (!map) return -1
   const { poly } = map
   for (let p = 0; p < paths.length; p++) {
+    if (Math.abs(poly[p * 8] - u) > 400 || Math.abs(poly[p * 8 + 1] - v) > 400) continue
+    const q = shapeOf(p), n = q.length / 2
     let inside = false
-    for (let i = 0, j = 3; i < 4; j = i++) {
-      const a = poly[p * 8 + i * 2], b = poly[p * 8 + i * 2 + 1], c = poly[p * 8 + j * 2], d = poly[p * 8 + j * 2 + 1]
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const a = q[i * 2], b = q[i * 2 + 1], c = q[j * 2], d = q[j * 2 + 1]
       if (b > v !== d > v && u < (c - a) * (v - b) / (d - b) + a) inside = !inside
     }
     if (inside) return p

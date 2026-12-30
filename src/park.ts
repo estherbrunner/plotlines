@@ -22,7 +22,7 @@ class Garden {
   /** how much the ground differs within a rectangle, and its height in the middle */
   lie(x: number, z: number, w: number, d: number) { const hs = [-1, 0, 1].flatMap(i => [-1, 0, 1].map(j => this.lot.natural(x + i * w / 2, z + j * d / 2))); return { low: Math.min(...hs), high: Math.max(...hs), mid: hs[4] } }
   /** whether nothing is in the way there */
-  clear(x: number, z: number, margin: number) { return this.lot.holds(x, z, margin) && !this.round.some(f => f(x, z, margin)) && !this.trails.some(t => t.pts.some((p, k) => k > 0 && near(p, t.pts[k - 1], x, z) < t.wide / 2 + margin)) }
+  clear(x: number, z: number, margin: number) { return this.lot.covers(x, z, margin) && !this.round.some(f => f(x, z, margin)) && !this.trails.some(t => t.pts.some((p, k) => k > 0 && near(p, t.pts[k - 1], x, z) < t.wide / 2 + margin)) }
   /** a way that follows the ground */
   trail(pts: P[], wide: number) { this.trails.push({ pts, wide }) }
   /** from one place to another with a gentle bend; `out`: the direction it sets off in */
@@ -32,7 +32,7 @@ class Garden {
     return Array.from({ length: n + 1 }, (_, k) => { const t = k / n, u = 1 - t; return [0, 1].map(j => u * u * a[j] + 2 * u * t * c[j] + t * t * b[j]) as P })
   }
   draw() {
-    const { lot } = this, { kit } = lot, put = (x: number, z: number, up: number): V3 => [x, lot.ground(x, z) + (lot.holds(x, z, .5) ? up : EDGE + up), z]
+    const { lot } = this, { kit } = lot, put = (x: number, z: number, up: number): V3 => [x, lot.ground(x, z) + (lot.covers(x, z, .5) ? up : EDGE + up), z]
     const mid = (a: P, b: P): P => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
     // in smaller pieces where the ground bends
     const piece = (q: P[], up: number, deep: number): void => {
@@ -67,7 +67,7 @@ class Garden {
         const [a, b] = [pts[i], pts[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]); run += l
         if (run < 9 || !l) continue
         const s = k % 2 ? 1 : -1, off = wide / 2 + .7, x = a[0] - (b[1] - a[1]) / l * off * s, z = a[1] + (b[0] - a[0]) / l * off * s, nx = (b[1] - a[1]) / l * s, nz = -(b[0] - a[0]) / l * s
-        if (!lot.holds(x, z, .8) || this.round.some(f => f(x, z, .6)) || this.trails.some(t => t.pts.some((p, j) => j > 0 && near(p, t.pts[j - 1], x, z) < t.wide / 2 + .35))) continue
+        if (!lot.covers(x, z, .8) || this.round.some(f => f(x, z, .6)) || this.trails.some(t => t.pts.some((p, j) => j > 0 && near(p, t.pts[j - 1], x, z) < t.wide / 2 + .35))) continue
         run = 0; k++
         const turn = Math.atan2(nx, nz)
         if (k % 3 === 2) kit.put('lamp', x, lot.ground(x, z), z, turn, undefined, .62)
@@ -78,7 +78,7 @@ class Garden {
   }
   /** trees: many along the edges, few on the meadows */
   plant(open: (x: number, z: number) => number, area: number) {
-    const { lot } = this, xs = lot.corners.map(c => c[0]), zs = lot.corners.map(c => c[1]), x0 = Math.min(...xs), z0 = Math.min(...zs), w = Math.max(...xs) - x0, d = Math.max(...zs) - z0, most = Math.min(170, Math.round(area / 75)), stood: [number, number, number][] = [], kinds = [lot.pick(GREENS), lot.pick(GREENS), lot.pick(GREENS)]
+    const { lot } = this, [x0, z0, x1, z1] = lot.span, w = x1 - x0, d = z1 - z0, most = Math.min(170, Math.round(area / 75)), stood: [number, number, number][] = [], kinds = [lot.pick(GREENS), lot.pick(GREENS), lot.pick(GREENS)]
     for (let k = 0, n = 0; k < most * 5 && n < most; k++) {
       const x = x0 + lot.chance() * w, z = z0 + lot.chance() * d, h = 7 + 8 * lot.chance() ** 1.3, r = h * .28
       if (lot.chance() > open(x, z) || !this.clear(x, z, Math.min(2.2, r * .6)) || stood.some(t => Math.hypot(t[0] - x, t[1] - z) < (t[2] + r) * .72)) continue
@@ -200,8 +200,8 @@ export const park: Pattern = {
     const mine = of === 1 ? has : has.filter((_, i) => i % of === part), list: Feature[] = mine.length ? [...mine] : [part % 2 ? 'meadow' : 'garden']
     const [mx, mz] = g.at(.5, .5), ring = (a: number, b: number, k = 1): P => { const [x, z] = g.at(.5 + a * k, .5 + b * k); return [x, z] }
     // where people come in: from the street, and from the other plots of the park
-    const doors: { at: P; out: P }[] = []
-    const door = (p: P, k: number) => { const [a, b] = [c[k], c[(k + 1) % 4]], l = size(a, b) || 1; let out: P = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; if (out[0] * (mx - a[0]) + out[1] * (mz - a[1]) < 0) out = [-out[0], -out[1]]; doors.push({ at: p, out }) }
+    const doors: { at: P; out: P; /** where the way begins, at the border of the ground around the plot */ from: P }[] = []
+    const door = (p: P, k: number) => { const [a, b] = [c[k], c[(k + 1) % 4]], l = size(a, b) || 1; let out: P = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; if (out[0] * (mx - a[0]) + out[1] * (mz - a[1]) < 0) out = [-out[0], -out[1]]; const far = lot.exit(p[0] + out[0] * .05, p[1] + out[1] * .05, -out[0], -out[1]); doors.push({ at: p, out, from: [p[0] - out[0] * far, p[1] - out[1] * far] }) }
     const n = W > 150 ? 3 : W > 70 ? 2 : 1; for (let k = 0; k < n; k++) door(g.at((k + .5) / n, 0), 0)
     const gates = lot.site.civic?.gates ?? []
     for (const [X, Z] of gates) { const x = X - kit.ox, z = Z - kit.oz, p: P = [x * kit.rx + z * kit.rz, x * kit.bx + z * kit.bz]; let e = 0; for (let k = 1; k < 4; k++) if (near(c[k], c[(k + 1) % 4], ...p) < near(c[e], c[(e + 1) % 4], ...p)) e = k; door(p, e) }
@@ -236,11 +236,11 @@ export const park: Pattern = {
       g.add(list[0] === 'play' && r < least ? 'play' : 'garden', mx, mz, s, s)
       if (r >= least) g.trail(loop = round(), wide)
     }
-    for (const { at, out } of doors) {
+    for (const { at, out, from } of doors) {
       const to = loop ? loop.reduce((a, b) => size(at, b) + Math.abs((b[0] - at[0]) * out[1] - (b[1] - at[1]) * out[0]) * .8 < size(at, a) + Math.abs((a[0] - at[0]) * out[1] - (a[1] - at[1]) * out[0]) * .8 ? b : a) : [mx - (mx - at[0]) * .25, mz - (mz - at[1]) * .25] as P
       if (size(at, to) <= .5) continue
       // without a round it ends in front of what stands in the middle
-      const way = g.bend(at, to, out), stop = loop ? -1 : way.findIndex(([x, z]) => g.round.some(f => f(x, z, 0)))
+      const way = [...size(at, from) > .3 ? [from] : [], ...g.bend(at, to, out)], stop = loop ? -1 : way.findIndex(([x, z]) => g.round.some(f => f(x, z, 0)))
       if (stop < 0 || stop > 1) g.trail(stop < 0 ? way : way.slice(0, stop), wide)
     }
 
@@ -249,7 +249,7 @@ export const park: Pattern = {
     g.draw()
     // a hedge towards the street and the neighbours, but not between the plots of the park
     if (!kit.far) {
-      const leaves = lot.pick(GREENS), gap = (x: number, z: number) => doors.some(d => size(d.at, [x, z]) < wide / 2 + 1.1), shared = new Set(gates.length ? doors.slice(n).map(d => { let e = 0; for (let k = 1; k < 4; k++) if (near(c[k], c[(k + 1) % 4], ...d.at) < near(c[e], c[(e + 1) % 4], ...d.at)) e = k; return e }) : [])
+      const leaves = lot.pick(GREENS), gap = (x: number, z: number) => doors.some(d => size(d.from, [x, z]) < wide / 2 + 1.1), shared = new Set(gates.length && !lot.site.yard ? doors.slice(n).map(d => { let e = 0; for (let k = 1; k < 4; k++) if (near(c[k], c[(k + 1) % 4], ...d.at) < near(c[e], c[(e + 1) % 4], ...d.at)) e = k; return e }) : [])
       for (let e = 0; e < 4; e++) if (!shared.has(e)) lot.along('hedge', 1, e, .5, leaves, gap)
     }
     g.furnish()

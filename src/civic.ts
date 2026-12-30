@@ -4,7 +4,7 @@ import { unit } from './rng.ts'
 import { CLADDING, DARK_FRAME, FLAT_WALLS, GREENS, LAWN, LINE, OLD_BRICK, ROOFS, SLABS, STONE, STONES, TAR, clamp, darker, facade, plant, type Lot, type Pattern, type Skin } from './patterns.ts'
 
 /** Which part of a public building stands on a plot: 0 the main one, on the largest plot, then the others by size. `seed` is the same for all of them, so that they look alike. */
-export interface Civic { part: number; of: number; size: number; seed: number; /** where ways lead on to the next plot of a park, x and z as for the plot */ gates?: [number, number][] }
+export interface Civic { part: number; of: number; size: number; seed: number; /** where ways lead on to the next plot of a park, x and z as for the plot */ gates?: [number, number][]; /** which stretches of the border of its ground lie between the plots of a park */ open?: number[] }
 export type CivicId = 'school' | 'university' | 'hospital' | 'police' | 'fire' | 'court' | 'prison' | 'park'
 type Trade = 'primary' | 'secondary' | 'vocational'
 /** floor space in m² at size 1, the most floors, and what the plots after the first are for */

@@ -259,7 +259,7 @@ export class Sim {
   uCap: number; uPlot: Int32Array; uCls: Uint8Array; uRent: Float32Array; uHh: Int32Array; uFirm: Int32Array; uEmpty: Int16Array; uTop = 0; uFree: number[] = []
   // plots; one building each
   bBuilt: Int16Array; bFloors: Uint8Array; bCover: Float32Array; bCls: Int8Array; bUnits: Int16Array; /** business premises on the ground floor of a building that is something else above, homes or larger premises: how many, and of what class */ bShops: Int16Array; bShopCls: Int8Array; /** 1: a hotel, for hotels only */ bInn: Uint8Array; bFirst: Int32Array; uNext: Int32Array
-  bOwner: Int32Array; bOwnerUid: Int32Array; bDebt: Float64Array; bLand: Float32Array; bBusy: Uint8Array; bIncome: Float32Array; bPub: Uint8Array; /** 1: a minister asked for this land, so nobody may start building; 2: the city has bought it already */ bHeld: Uint8Array
+  bOwner: Int32Array; bOwnerUid: Int32Array; bDebt: Float64Array; bLand: Float32Array; /** m² of its yard, beyond the four corners the building goes by */ bYard: Float32Array; bBusy: Uint8Array; bIncome: Float32Array; bPub: Uint8Array; /** 1: a minister asked for this land, so nobody may start building; 2: the city has bought it already */ bHeld: Uint8Array
   // firms
   fCap: number; fUid: Int32Array; fSector: Int8Array; fUnit: Int32Array; fNode: Int32Array; fCash: Float64Array; fWage: Float32Array; fA: Float32Array
   fL: Float32Array; fHeads: Int32Array; fTarget: Float32Array; fVac: Int32Array; fPosted: Int32Array; fPrice: Float32Array; fDemand: Float64Array; fServed: Float32Array
@@ -316,7 +316,7 @@ export class Sim {
     reached[m.centre] = this.nodeOpen[m.centre] = 1
     this.traffic = new Traffic(m, reached)
     m.half = e => HALF[m.major[e]] + LANE * this.traffic.lanes[e]
-    this.bLand = f32(B)
+    this.bLand = f32(B); this.bYard = f32(B)
     this.into = m.into; this.after = m.after; this.before = m.before
     // enough for most cities; `room` makes more
     const P = this.pCap = Math.max(o.people * 3 + 60000, o.tiles ? T * T * 8000 : 0), H = this.hCap = P, U = this.uCap = P + 4000, F = this.fCap = Math.max(o.people * .4 + 12000, P * .15) | 0
@@ -446,10 +446,10 @@ export class Sim {
   /** cuts plots along a street, or fills the gaps between those there are */
   parcel(e: number) { for (const p of this.map.cut(e)) this.blank(p); for (const p of this.map.along[e >> 1]!) this.admit(p) }
   /** a plot is new: nothing is there but trees */
-  blank(p: number) { this.woods[p] = this.map.woods[p]; this.bLand[p] = 0; this.ready[p] = 0; this.loud[p] = 0; this.bBuilt[p] = 0; this.bIncome[p] = 0; this.bDebt[p] = 0; this.bHeld[p] = 0; this.setOwner(p, -1) }
+  blank(p: number) { this.bYard[p] = 0; this.woods[p] = this.map.woods[p]; this.bLand[p] = 0; this.ready[p] = 0; this.loud[p] = 0; this.bBuilt[p] = 0; this.bIncome[p] = 0; this.bDebt[p] = 0; this.bHeld[p] = 0; this.setOwner(p, -1) }
   admit(p: number) { if (!this.ready[p] && this.map.area[p] && this.into[p] < 0 && this.owned(p)) { this.ready[p] = 1; this.bLand[p] = this.map.area[p] * 20 } }
   /** the city takes an empty plot off the map, for a street or a large building; its owner is paid */
-  raze(p: number, price = this.worth(p)) { this.buyPlot(p, price); this.setOwner(p, -1); this.ready[p] = 0; this.bHeld[p] = 0; this.woods[p] = 0; this.map.remove(p) }
+  raze(p: number, price = this.worth(p)) { this.buyPlot(p, price); this.setOwner(p, -1); this.ready[p] = 0; this.bHeld[p] = 0; this.woods[p] = 0; this.bYard[p] = 0; this.map.remove(p) }
   /** somebody is building on it, or on an ordinary plot that a large one would take the place of */
   underway(p: number) { return this.bBusy[p] > 0 || (this.map.under.get(p) ?? []).some(q => this.map.area[q] > 0 && this.bBusy[q] > 0) }
   /** Buys and clears what stands on a large plot, for `price` in all: the owners of ordinary plots get what those are worth, farmers the rest. */
@@ -459,7 +459,7 @@ export class Sim {
     return price
   }
   /** a large plot nobody needs any more is open land again, with ordinary plots along its street */
-  giveUp(p: number) { const e = this.map.plink[p]; this.ready[p] = 0; this.bHeld[p] = 0; this.bLand[p] = 0; this.setOwner(p, -1); this.map.remove(p); if (this.traffic.built[e]) this.parcel(e); this.shut.fill(0) }
+  giveUp(p: number) { const e = this.map.plink[p]; this.ready[p] = 0; this.bHeld[p] = 0; this.bLand[p] = 0; this.bYard[p] = 0; this.setOwner(p, -1); this.map.remove(p); if (this.traffic.built[e]) this.parcel(e); this.shut.fill(0) }
   /** a large plot, laid out for a while to see what could be done with it */
   outline(l: Lot) { const p = this.map.settle(l); this.blank(p); this.ready[p] = 1; this.bLand[p] = this.openLand(p); return p }
   /** what the land of a large plot costs: ordinary plots as much as they are worth, the open land behind them less */
@@ -1978,7 +1978,7 @@ export class Sim {
         }
       }
       if (this.bPub[p]) continue
-      const lt = this.bLand[p] * P.landTax / 12
+      const lt = (this.bLand[p] + this.yardWorth(p)) * P.landTax / 12
       inc -= lt; tax += lt
       if (this.bDebt[p] > 0) { const back = Math.min(this.bDebt[p], this.bDebt[p] / 300 + 1); inc -= back + this.bDebt[p] * i12; this.fromOutside(-back - this.bDebt[p] * i12); this.bDebt[p] -= back }
       this.bIncome[p] = inc
@@ -2422,6 +2422,24 @@ export class Sim {
     }
     m.cede(e, margins)
   }
+  /** Land beside a plot is worth less than the plot itself, as nobody could build there. */
+  yardWorth(p: number) { return this.bYard[p] ? this.bYard[p] * Math.max(20, this.bLand[p] / this.map.area[p] * RAW) : 0 }
+  /** Whoever has a building buys the strips and wedges beside the plot, up to the street and halfway to the neighbours, so that no land is left between them that belongs to nobody. What a neighbour or a street needs later is sold again. */
+  yards() {
+    const { map: m, month } = this, due = m.stale
+    m.stale = new Set()
+    for (let p = 0; p < m.plots; p++) if (!m.yards.has(p) && (this.bPub[p] || this.bCls[p] >= 0)) due.add(p)
+    for (const p of due) {
+      if (!m.area[p] || this.into[p] >= 0 || !(m.yards.has(p) || (this.bPub[p] ? !this.bBusy[p] : this.bCls[p] >= 0))) continue
+      const had = this.yardWorth(p), own = this.plotOwner(p)
+      this.bYard[p] = m.fence(p)
+      if (this.bPub[p] || !month) continue
+      const x = this.yardWorth(p) - had
+      // who lacks the cash adds it to the mortgage
+      if (own < 0) continue
+      if (x > 0 && this.hCash[own] < x * 2) this.bDebt[p] += x; else { this.hCash[own] -= x; this.fromOutside(-x) }
+    }
+  }
   /** what the owner of a plot wants for it */
   asks(q: number) { return this.worth(q) * ASK }
   /** Would a larger building on this plot and those next door earn more, after paying the neighbours what they ask? Looks along the street, the cheaper side first. */
@@ -2460,6 +2478,7 @@ export class Sim {
     const { map: m } = this, last = this.after[p] === q, quad = joined(...(last ? [p, q] : [q, p]).map(k => m.poly.subarray(k * 8, k * 8 + 8)) as [Float32Array, Float32Array])!, A = m.area[p], B = m.area[q], mix = (f: Float32Array) => { f[p] = (f[p] * A + f[q] * B) / (A + B); f[q] = 0 }
     if (last) { const n = this.after[p] = this.after[q]; if (n >= 0) this.before[n] = p } else { const n = this.before[p] = this.before[q]; if (n >= 0) this.after[n] = p }
     mix(m.slope); mix(m.pz); mix(m.woods); mix(this.woods)
+    m.stir(p); m.stir(q); m.stale.delete(q); m.fence(q, false); this.bYard[p] += this.bYard[q]; this.bYard[q] = 0
     m.poly.set(quad, p * 8); m.poly.fill(0, q * 8, q * 8 + 8); m.area[p] = A + B; m.area[q] = 0
     this.bLand[p] += land; this.ready[q] = 0; this.setOwner(q, -1); this.into[q] = p
     const own = this.parts.get(p) ?? [p]
@@ -2469,7 +2488,7 @@ export class Sim {
   worth(p: number) {
     let v = 0
     for (let u = this.bFirst[p]; u >= 0; u = this.uNext[u]) v += Math.max(0, this.marketRent(u) - OPEX * CLASS_AREA[this.uCls[u]]) * 12 / (this.world.interest + RISK)
-    return Math.max(this.bLand[p], v)
+    return Math.max(this.bLand[p], v) + this.yardWorth(p)
   }
   /** to an outside investor, at market value */
   sell(p: number, h: number, _r: Rng) {
@@ -2507,7 +2526,7 @@ export class Sim {
     run('homes', () => this.housing())
     run('crime', () => this.crime.step())
     run('money', () => this.pay())
-    run('building', () => { this.land(); this.streetworks(); this.expansion() })
+    run('building', () => { this.land(); this.streetworks(); this.expansion(); this.yards() })
     this.services.settle()
     this.accounts.close(this.cityCash + this.fund)
     run('stats', () => this.record(net))
