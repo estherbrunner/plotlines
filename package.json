@@ -12,6 +12,7 @@
     "compare": "node src/compare.ts",
     "land": "vite --open /land.html",
     "buildings": "vite --open /buildings.html",
+    "plots": "vite --open /plots.html",
     "land:pace": "node src/land-pace.ts"
   },
   "devDependencies": {

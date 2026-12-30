@@ -91,6 +91,7 @@ The same settings always give the same land.
 ```sh
 npm run land          # http://localhost:8080/land.html, or e.g. /land.html?seed=3&relief=80&climate=continental&coast=south&month=0
 npm run buildings     # http://localhost:8080/buildings.html: pattern book of buildings, a proof of concept
+npm run plots         # http://localhost:8080/plots.html: test page, blocks divided into plots as they are bought
 npm run land:pace     # time per stage and what came out: node src/land-pace.ts <cells> <seed> <relief 0-1> <climate> <coast>
 ```
 
