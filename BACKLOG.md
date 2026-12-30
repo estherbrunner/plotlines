@@ -8,14 +8,6 @@ None open.
 
 ## Ready to test
 
-- [ ] T93 Homes above shops, and shops in the lower floors of office buildings.
-  - A developer may put small premises on the ground floor of flats or offices, where that earns more than the same use on every floor. Passers-by are worth most to the ground floor, and homes above it hear a quarter less of the street.
-  - Owners also turn the ground floor of existing buildings into shops where it pays. Whoever lived there moves out and looks for another home; empty flats go first. So shops appear along busy streets in cities that run already.
-  - Shops, restaurants, childcare, offices, research and builders move in. Workshops may not, below homes. A new city starts with shops in the old centre.
-  - The map marks shops on the ground floor with a stripe along the street. In 3D they have shop windows and awnings, and a click says for example “12 two-room flats above 2 small business units”.
-  - Measured in three test cities: after 25 years, 34 to 46% of the buildings with several floors on busy streets in and around the centre have shops below, before there were none. After 30 years the cities have about 5% fewer people than before, less polluted air and slightly more office jobs. Over 100 years all twelve cities of the full check pass, with 5% more people in all. Single cities differ by up to a third either way; “worn debt”, which starts year 30 in debt, falls most, from 57,000 to 37,000.
-  - Found on the way: the city could clear a plot for a large public building while a private house was still going up there. The house was then finished inside the school, and the rent its residents paid vanished. The city now waits or looks for another place.
-  - Look at: busy streets in and around the centre; whether there are enough shops, or too many.
 - [ ] T95 No huge gardens behind offices, shops and homes, and T97 hotels in buildings of their own.
   - The gardens came from former factories, whose plots reach 60 to 115 m back. The simulation let an office cover more than half of such a plot, but it is drawn along the street with one wing at most. Now it counts as large as it is drawn.
   - So the owner sells what lies further back: as plots along the other street, or as open land if there is none yet, where a new street may come. When a factory makes way for something else, and also behind buildings that stand already, bit by bit, mostly from 115 to 63 m. Plots that others enclose on all sides stay as they are.
@@ -23,22 +15,14 @@ None open.
   - The number of guests has not changed, so there are few: one or two in a city of 60,000. Before, up to 81 tiny ones shared buildings with others; in a running city nearly all of them close within a year.
   - Measured: after 28 to 32 years offices and shops on such deep plots are gone, and at most one home per city is left on one. After 30 years the cities are about a tenth smaller in two of three lands, after 100 years all twelve cities of the full check pass with as many people in all. Single cities differ by up to a fifth either way. In the gentle land people are less content after 30 years (0.37–0.47 instead of 0.50–0.64), not in the other two; after 100 years there is no difference.
   - Look at: the land behind offices and flats that replaced factories; whether hotels can be found and look right.
-- [ ] T109 Several buildings of a service at once in a very large city.
-  - Where even one and a half of the largest projects would not close the gap, a minister proposes a bundle, for example “6 police headquarters”, each in the district that lacks most after those before it. One building, half of the bundle and all of it can be chosen, or saved up for. The map shows every place.
-  - A bundle has at most a quarter as many buildings as the city has of that service, and no more than 12. So it starts with eight of a kind, and smaller cities work as before.
-  - Single projects of other services are paid for first. For a bundle the city borrows only while it owes less than three months of income.
-  - Found on the way: ministers proposed large plots on which the city had built already. Such a proposal is impossible, and where every option was, it vanished without a word. That is probably why secondary schools had no proposal in Esther's city; not checked there.
-  - Measured in four stand-ins for a very large city, with facilities a quarter as large and people suddenly expecting twice as much: after five years services work at 73% instead of 67% on average.
-  - Over 100 years all twelve cities of the full check pass, with as many people in all as before. One small gentle city (gentle 6) ends about 12% smaller, in all six runs with slightly different numbers of founders. That comes from no longer proposing built-up plots, not from the bundles, which never appear there; why it costs that city people is not known.
-  - Esther, 2026-12-29 (`inbox/2026-12-29-192501-…`, city 7, year 222, 830,000 people): much better, supply follows demand. In cities started before, fire stations crowd together in some places and are missing in others, and this is not put right within a few years; that is acceptable. She tests it once more in a new city.
-  - Look at: police, fire stations and primary schools in the city of almost a million over some ten years; whether secondary schools are proposed now; how long the city takes to prepare the proposals in autumn.
 
 ## Next
 
-1. T112: a building line, so that streets can be widened later. Before T100, which hands out the land next to the streets.
-2. T100: no awkward gaps between plots.
-3. T114: a town hall.
-4. T113: realistic streets and traffic, a new topic (Esther, 2026-12-29). Perhaps after T92.
+1. T115, T116 and T117: public buildings and parks in the right places. Seen in every long game, so before the new topics. T117 waits for Esther's report.
+2. T112: a building line, so that streets can be widened later. Before T100, which hands out the land next to the streets.
+3. T100: no awkward gaps between plots.
+4. T114: a town hall.
+5. T113: realistic streets and traffic, a new topic (Esther, 2026-12-29). Perhaps after T92.
 
 T92 (trees) fits in whenever a small graphics task does.
 
@@ -72,6 +56,9 @@ Decided on 2026-12-24:
 
 - [ ] T6 Forecasts: demand per department, cost and return of each proposal, and the city's finances.
 - [ ] T75 The bill for neglect. After years of too little staff, Esther set a city of 500,000 back to 100%. The worst service came only then: it borrowed 6 billion for worn-out facilities, and the interest almost broke it. That this is dear is right, but the budget should show it coming: what the backlog of renewals would cost by now, next to what a cut saves. Check whether everything is renewed at once, so that works close many facilities in the same years. Repairs work better since T85, so measure again first. With T6.
+- [ ] T115 Fewer pocket parks (Esther, 2026-12-30, after T109). Cities still build too many of them, and then extend them with more land. Rather fewer and larger parks. Measure first how many parks of each size a city has after 50 and 100 years, and why the minister prefers the small one. Changes the economy.
+- [ ] T116 Large public buildings where they belong (Esther, 2026-12-30). A city built its university behind all the dirty industry, far from homes, because there was no plot large enough elsewhere. To weigh when building it: a smaller or taller building, several plots bought together, or waiting for a better place. Related: T80, step 3 (schools that grow upwards). Changes the economy.
+- [ ] T117 Schools that are no longer needed (Esther, 2026-12-30). When offices crowd homes out of the centre, the schools stay and never close for lack of pupils. Today the city closes one only if less than a fifth of its places are used, the others have room to spare and hardly anybody would be worse off. Waits for Esther's report. Changes the economy.
 - [ ] T114 A town hall (Esther, 2026-12-29). The staff of Finance, Planning and Social security have no building; they work nowhere. Give them a town hall that is extended as the staff grows, as courts are, with a pattern of its own in 3D. Decide when building it: what happens while there is too little room, and whether a very large city adds district offices. Changes the economy.
 - [ ] T110 Panels per department, better organised and easier to take in (Esther, 2026-12-29, after T106). Waits for Esther: more experience with the game first, then directions.
 - [ ] T12 Who is for and against a proposal, and why, from the model's figures; where the interests of departments conflict. Needs T6.
