@@ -1,10 +1,10 @@
 # Backlog
 
-Milestone 1, Trustworthy, is reached (Esther, 2026-12-28): ten cities on all kinds of land survive up to 100 years, and changes can be checked. Now milestone 2, Playable. Topics are in priority order, and so are the tasks within them.
+Milestone 1, Trustworthy, is reached (Esther, 2026-12-28): cities on all kinds of land survive up to 100 years, by now twelve in `npm run verify full`, and changes can be checked. Now milestone 2, Playable. Topics are in priority order, and so are the tasks within them.
 
 ## Decisions
 
-None open.
+None open. Those made are in `DECISIONS.md`.
 
 ## Ready to test
 
@@ -41,7 +41,7 @@ T92 (trees) fits in whenever a small graphics task does.
     - 3c: plants for power, water, waste and sewage, bus depots and landmarks; parks are done with T108. Then their letter signs go as well (T103).
 - [ ] T92 Trees of one kind. In the woods and on open land they are smooth balls and cones up to 25 m high, in gardens leafy ones of about 6 m (`inbox/2026-12-28-144407-…`). Esther prefers the garden trees, but wants to keep the trees that are typical of each climate zone. Draw the wild ones with leaves in the same way, one shape per typical tree (broad crowns, firs, cypresses, palms), at sizes that go with the houses, and let gardens use some of them. Watch the speed: there are many more of them, so from afar they stay simple, in the same colours and outlines. Some also stand in the street (`inbox/2026-12-28-145255-…`).
 - [ ] T4 `npm run shots`: pictures of fixed scenes (lands, seasons, near and far, map layers) in a headless browser, before and after side by side. The scripts that made the pictures for T84 are a start.
-- [ ] T9 Visual clues in the city: decay, vacancy, wealth, jams, missing services. Start with two or three pictures to choose from. After T84, step 2, because the clues sit on the new walls and roofs.
+- [ ] T9 Visual clues in the city: decay, vacancy, wealth, jams, missing services. Start with two or three pictures to choose from. The clues sit on the realistic walls and roofs of T84, which are there now.
 - [ ] T24 Several buildings on one plot. Changes the economy.
 - [ ] T121 Buildings at corners (Esther, 2026-12-30, city 29, year 139, `inbox/2026-12-30-140014-…`). They may cover more of their plot, and their wings follow the angle between the two streets. Needs patterns that adapt more. The larger share changes the economy. After T120.
 
@@ -54,11 +54,11 @@ T92 (trees) fits in whenever a small graphics task does.
 Done when: the same land, played twice for 50 years with different priorities, gives two clearly different cities, no budget was a formality, and the cause of every surprise can be found. Reasons and findings: https://claude.ai/artifact/TaXTCmLreU1hDmwjENyZMW
 
 Decided on 2026-12-24:
-- The game stops every New Year with a prepared budget that one click accepts. In between only an alarm stops it.
+- The game stops every New Year with a prepared budget that one click accepts. In between nothing stops it since 2026-12-26: ministers pay for urgent matters, up to 5% of income a year, and what costs more waits. Whether a crisis stops it again is decided with T7.
 - A city that cannot pay cuts services; the game goes on.
 - Banks have capital of their own and borrow the rest outside at the world's interest rate. They lend only if they expect loan and interest back. Bad loans eat their capital, and they lend less to everybody.
 - Crises are rare but dangerous, about one a decade. A city with a reserve gets through.
-- One running city is saved automatically.
+- One running city is saved automatically. Done with T52.
 
 - [ ] T6 Forecasts: demand per department, cost and return of each proposal, and the city's finances.
 - [ ] T75 The bill for neglect. After years of too little staff, Esther set a city of 500,000 back to 100%. The worst service came only then: it borrowed 6 billion for worn-out facilities, and the interest almost broke it. That this is dear is right, but the budget should show it coming: what the backlog of renewals would cost by now, next to what a cut saves. Check whether everything is renewed at once, so that works close many facilities in the same years. Repairs work better since T85, so measure again first. With T6.
@@ -86,6 +86,8 @@ Decided on 2026-12-25: lands differ in difficulty, but on none may a city be doo
 
 ## Streets and traffic (changes the economy, new baseline)
 
+The street pattern stays as it is (Esther, 2026-12-28). Widening works: of 348 jammed streets, 27 were still jammed a year later and 43 after five years. But they then carry about 65% more cars, and jams appear elsewhere, mostly in the centre and in new industrial zones. Most time in jams is lost by people driving to work, only 1 to 6% by lorries. Shopping trips are not counted.
+
 - [ ] T120 Plots cut from the block as they are bought (Esther, 2026-12-30, `inbox/T120-plots-proposal.png`, `inbox/2026-12-30-165215-…`). Until step 2, plots were cut along a street in advance, and since T100 owners filled the gaps with rays, which left jagged hedges like fingers. Esther's rules:
   - Whoever comes first decides the width and depth of their plot.
   - If that leaves too little for another plot with a house, they have to buy all the land to the next street, behind and at the sides. That rest of the block is part of the price of the plot.
@@ -100,10 +102,8 @@ Decided on 2026-12-25: lands differ in difficulty, but on none may a city be doo
   - Still open: whoever cannot pay for the whole rest of a block should choose another size or place.
 - [ ] T123 Side streets with no or hardly any traffic are given up (Esther, 2026-12-30, city 29, year 137, `inbox/2026-12-30-172322-…`: a dead end runs into the middle of a park). The park grows, or neighbours buy the land; if nobody wants it, it becomes a footpath to the park. No plot may lose its only street. With T120.
 - [ ] T107 Roads to other towns take credible routes (Esther, `inbox/2026-12-29-132403-…`, city 1, year 209). The road leaving in the south-east follows the coast, turns north through a side valley past three lakes and ends in a tunnel, though the land looks flat enough for a direct way along the coast or past the first lake. Find out where it is meant to lead, and what makes the direct way dearer. Saved cities keep the roads they have, or can no longer be opened: check first.
-The street pattern stays as it is (Esther, 2026-12-28). Widening works: of 348 jammed streets, 27 were still jammed a year later and 43 after five years. But they then carry about 65% more cars, and jams appear elsewhere, mostly in the centre and in new industrial zones. Most time in jams is lost by people driving to work, only 1 to 6% by lorries. Shopping trips are not counted.
-
 - [ ] T113 Realistic streets and traffic (Esther, 2026-12-29). A direction for now, to be split into tasks that can be tested one by one. A first order:
-  - Streets drawn with lanes, pavements and pedestrian crossings, at widths that match the lanes the simulation counts. T112 is done. Before it is widened, a main street leaves a narrow green gap to the front gardens (Esther, 2026-12-30): the street should reach the gardens at any width.
+  - Streets drawn with lanes, pavements and pedestrian crossings, at widths that match the lanes the simulation counts. The building line keeps the room for them. Before it is widened, a main street leaves a narrow green gap to the front gardens (Esther, 2026-12-30): the street should reach the gardens at any width.
   - Public buildings keep their distance from their own street only, not from a second street at a corner (left over from T112).
   - Junctions: roundabouts, traffic signals, right of way. First drawn, then with an effect on how many cars get through.
   - Cars, lorries and buses that follow lanes and wait at junctions, so that jams can be seen where the simulation has them. Watch the speed in large cities.
@@ -117,7 +117,7 @@ The street pattern stays as it is (Esther, 2026-12-28). Widening works: of 348 j
 ## Later
 
 - [ ] T76 Other connections to the outside world, as Esther suggests: rail (the former T34), highway, airport and harbour. Today everything leaves by road. Not every land allows each of them: a harbour needs a coast or a large river, an airport much flat land and distance from homes because of its noise, rail gentle slopes or expensive tunnels, a highway room for wide curves. So the land shapes which economy suits a city. To explore first: what each carries (freight, commuters, visitors), what it costs, when a city is large enough, what it does to its neighbours, and how to say why one is not possible here. Rail is good for exports and tourism, but little help against jams.
-- [ ] T118 The late city that has bought every tile (Esther, 2026-12-30, after T95). A mountainous city of over 500,000 people used the land freed by T95 for dense buildings, and all its industry gave way to homes and shops: no jobs left in export firms, no unemployment, plenty of money, services at 99%. She sees it as the end of a playable city, where little is left to do, and the economy becomes less credible. To weigh: what such a city lives on (offices already sell to the outside world), whether zoning should keep land for industry, and what goals are left. Belongs with T13 and T46.
+- [ ] T118 The late city that has bought every tile (Esther, 2026-12-30, after T95). A mountainous city of over 500,000 people used the land freed by T95 for dense buildings, and all its industry gave way to homes and shops: no jobs left in export firms, no unemployment, plenty of money, services at 99%. Esther sees it as the end of a playable city, where little is left to do, and the economy becomes less credible. To weigh: what such a city lives on (offices already sell to the outside world), whether zoning should keep land for industry, and what goals are left. Belongs with T13 and T46.
 - [ ] T46 The economics of technology: what imported and local know-how cost and bring, what research firms sell and to whom, and what a city gains from its own university. Esther wants this apart from the schools (T45).
 - [ ] T13 A richer economy, starting with where food comes from: farming that depends on land and weather.
 - [ ] T80, step 3: streets of their own inside a site, private campuses and shopping centres, schools that grow upwards instead of outwards, new prices for new sizes, factories of 10,000 m².
