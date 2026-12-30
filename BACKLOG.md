@@ -12,7 +12,7 @@ None open.
   - A building that is less than half full closes, whatever its kind, if the others have room and hardly anybody is worse off. Tiny parks close once they are worn.
   - Esther, 2026-12-30: no oddly empty public buildings noticed in more than 100 years, probably good. The economy hardly shifted in that city, so it is still open whether enough closes in a decline.
   - Look at: whether empty buildings close after a slump, and whether something closes that is still needed.
-- [ ] T100 No awkward gaps between plots. Owners buy the strips and wedges next to their plot, up to the street or the neighbour (at most 20 m), and gardens, hedges, fences and parks follow the new outline; buildings stay as they are. What is large enough for a plot of its own, and what a street needs, stays free. The owner pays the land price and land tax for it. Over twelve starts: 5.6% fewer people after 30 years (2.5 standard errors), no difference left after 60 years. A month takes about 5% longer to compute. Look at: a saved city gets its gardens in the first month after loading; odd outlines at corners and bends (about 45 small gaps per city remain); parks; whether the page still runs smoothly in a large city.
+- [ ] T120, step 1: a test page (`npm run plots`, `plots.html`) that sells the blocks of six real cities plot by plot by Esther's rules. The game is unchanged. Esther gives feedback on it first, before T117 and T114 (2026-12-30). Look at: whether the shapes are simple enough; whether deep blocks may end with one buyer owning a large courtyard, or access lanes should open them more often.
 - [ ] T114 A town hall for the staff of Finance, Planning and Social security.
   - Every new city starts with one of 300 desks. Finance proposes extensions, a larger building in its place and, beyond 1,800 desks, district offices. Those without a desk work in rented rooms and get a quarter less done.
   - Saved cities have none at first; Finance proposes one for the next budget.
@@ -21,7 +21,7 @@ None open.
 
 ## Next
 
-1. T120: plots cut from the block as they are bought. Replaces the jagged outlines of T100.
+1. T120: plots cut from the block as they are bought. Replaces the jagged outlines of T100, which works in principle and is closed (Esther, 2026-12-30). Step 2 waits for feedback on step 1.
 2. T123: side streets hardly anybody uses give way. Needs T120.
 3. T122: fewer, larger parks that serve more people.
 4. T113: realistic streets and traffic, a new topic (Esther, 2026-12-29). Perhaps after T92.
