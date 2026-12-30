@@ -18,7 +18,7 @@ None open.
 
 ## Next
 
-1. T115, T116 and T117: public buildings and parks in the right places. Seen in every long game, so before the new topics. T117 waits for Esther's report.
+1. T115, T116 and T117: public buildings and parks in the right places. Seen in every long game, so before the new topics.
 2. T112: a building line, so that streets can be widened later. Before T100, which hands out the land next to the streets.
 3. T100: no awkward gaps between plots.
 4. T114: a town hall.
@@ -56,9 +56,11 @@ Decided on 2026-12-24:
 
 - [ ] T6 Forecasts: demand per department, cost and return of each proposal, and the city's finances.
 - [ ] T75 The bill for neglect. After years of too little staff, Esther set a city of 500,000 back to 100%. The worst service came only then: it borrowed 6 billion for worn-out facilities, and the interest almost broke it. That this is dear is right, but the budget should show it coming: what the backlog of renewals would cost by now, next to what a cut saves. Check whether everything is renewed at once, so that works close many facilities in the same years. Repairs work better since T85, so measure again first. With T6.
-- [ ] T115 Fewer pocket parks (Esther, 2026-12-30, after T109). Cities still build too many of them, and then extend them with more land. Rather fewer and larger parks. Measure first how many parks of each size a city has after 50 and 100 years, and why the minister prefers the small one. Changes the economy.
-- [ ] T116 Large public buildings where they belong (Esther, 2026-12-30). A city built its university behind all the dirty industry, far from homes, because there was no plot large enough elsewhere. To weigh when building it: a smaller or taller building, several plots bought together, or waiting for a better place. Related: T80, step 3 (schools that grow upwards). Changes the economy.
-- [ ] T117 Schools that are no longer needed (Esther, 2026-12-30). When offices crowd homes out of the centre, the schools stay and never close for lack of pupils. Today the city closes one only if less than a fifth of its places are used, the others have room to spare and hardly anybody would be worse off. Waits for Esther's report. Changes the economy.
+- [ ] T115 Fewer pocket parks (Esther, 2026-12-30, after T109). Cities still build too many of them, and then extend them with more land. They never close or merge into a larger one (`inbox/2026-12-30-034613-…`, city 7, year 254). Rather fewer and larger parks. Measure first how many parks of each size a city has after 50 and 100 years, and why the minister prefers the small one. Changes the economy.
+- [ ] T116 Large public buildings where they belong (Esther, 2026-12-30). A city built its university behind all the dirty industry, far from homes, because there was no plot large enough elsewhere. To weigh when building it: a smaller or taller building, several plots bought together, or waiting for a better place. What counts is where the students live, not where land is free. Related: T80, step 3 (schools that grow upwards). Changes the economy.
+- [ ] T117 Schools that are no longer needed (Esther, 2026-12-30). When offices crowd homes out of the centre, the schools stay and never close for lack of pupils. Today the city closes one only if less than a fifth of its places are used, the others have room to spare and hardly anybody would be worse off. Changes the economy.
+  - Esther's report (`inbox/2026-12-30-034613-…`, city 7, year 254): it concerns all public buildings. The city's uses shift, the buildings stay where they are and almost never close. Look for other misplaced ones too.
+  - Why it matters: they cost the city money; they cause traffic, at the latest once trips to school count (T113); and the city could sell land that is poorly used.
 - [ ] T114 A town hall (Esther, 2026-12-29). The staff of Finance, Planning and Social security have no building; they work nowhere. Give them a town hall that is extended as the staff grows, as courts are, with a pattern of its own in 3D. Decide when building it: what happens while there is too little room, and whether a very large city adds district offices. Changes the economy.
 - [ ] T110 Panels per department, better organised and easier to take in (Esther, 2026-12-29, after T106). Waits for Esther: more experience with the game first, then directions.
 - [ ] T12 Who is for and against a proposal, and why, from the model's figures; where the interests of departments conflict. Needs T6.
