@@ -1,12 +1,12 @@
-/** Public buildings: schools, universities, hospitals, police, fire stations, courts and prisons. Each fits its blocks to the plot and fills the yard with what belongs there. */
+/** Public buildings: schools, universities, hospitals, police, fire stations, courts, prisons and town halls. Each fits its blocks to the plot and fills the yard with what belongs there. */
 import { ASPHALT, BRICK, CONCRETE, GRASS, GRAVEL, METAL, PAVING, PLAIN, PLASTER, TILES, WOOD, rgb, type Opening, type Rgb, type V3 } from './kit.ts'
 import { unit } from './rng.ts'
 import { CLADDING, DARK_FRAME, FLAT_WALLS, GREENS, LAWN, LINE, OLD_BRICK, ROOFS, SLABS, STONE, STONES, TAR, clamp, darker, facade, plant, type Lot, type Pattern, type Skin } from './patterns.ts'
 
 /** Which part of a public building stands on a plot: 0 the main one, on the largest plot, then the others by size. `seed` is the same for all of them, so that they look alike. */
 export interface Civic { part: number; of: number; size: number; seed: number; /** where ways lead on to the next plot of a park, x and z as for the plot */ gates?: [number, number][]; /** which stretches of the border of its ground lie between the plots of a park */ open?: number[] }
-export type CivicId = 'school' | 'university' | 'hospital' | 'police' | 'fire' | 'court' | 'prison' | 'park'
-type Trade = 'primary' | 'secondary' | 'vocational'
+export type CivicId = 'school' | 'university' | 'hospital' | 'police' | 'fire' | 'court' | 'prison' | 'hall' | 'park'
+type Trade = 'primary' | 'secondary' | 'vocational' | 'branch'
 /** floor space in m² at size 1, the most floors, and what the plots after the first are for */
 interface Program { id: CivicId; trade?: Trade; room: number; most: number; parts: string[] }
 const PROGRAMS: Record<number, Program> = {
@@ -20,16 +20,17 @@ const PROGRAMS: Record<number, Program> = {
   11: { id: 'university', room: 12000, most: 7, parts: ['library', 'block', 'green', 'block', 'block', 'green', 'block'] },
   16: { id: 'prison', room: 5000, most: 4, parts: ['main'] },
   17: { id: 'court', room: 2200, most: 5, parts: ['block', 'green'] },
+  18: { id: 'hall', room: 2400, most: 8, parts: ['block', 'green', 'block', 'block'] },
 }
 const OPEN = new Set(['play', 'sport', 'green', 'cars', 'yard']), LOW = new Set(['gym', 'works'])
 /** What the plots of a public building hold, from its kind, its size and the area of each plot; undefined where there is no pattern yet. */
-export const civicOf = (kind: number, size: number, areas: number[], seed: number): { id: CivicId; trade?: Trade; floors: number; civic: Civic }[] | undefined => {
+export const civicOf = (kind: number, size: number, areas: number[], seed: number, branch = false): { id: CivicId; trade?: Trade; floors: number; civic: Civic }[] | undefined => {
   const p = PROGRAMS[kind]
   if (!p) return
   const order = areas.map((_, i) => i).sort((a, b) => areas[b] - areas[a]), part = areas.map((_, i) => order.indexOf(i))
   // the floor space is spread over the plots with buildings; small plots are built up more densely
   const built = areas.reduce((s, a, i) => { const role = roleOf(p, part[i]); return s + (OPEN.has(role) || LOW.has(role) ? 0 : a * cover(a)) }, 0), floors = clamp(Math.round(p.room * size / Math.max(1, built)), p.id === 'park' || p.id === 'fire' || p.trade === 'primary' ? 1 : 2, p.most)
-  return areas.map((_, i) => ({ id: p.id, trade: p.trade, floors, civic: { part: part[i], of: areas.length, size, seed } }))
+  return areas.map((_, i) => ({ id: p.id, trade: branch ? 'branch' : p.trade, floors, civic: { part: part[i], of: areas.length, size, seed } }))
 }
 /** whether a kind of public building can be told by its shape */
 export const shaped = (kind: number) => !!PROGRAMS[kind]
@@ -408,6 +409,40 @@ export const court: Pattern = {
       if (w > 18) flags(p, at + 6, navy)
     })
     p.drive(-14); p.park(27.5, .7); p.green(1.2, 'hedge'); p.avenue(); finish(p)
+  },
+}
+
+/** The town hall has a tower with a clock above its entrance and a square in front; an office in a district is a plain building. */
+export const townHall: Pattern = {
+  name: 'Town hall', params: [{ key: 'depth', label: 'Depth of a wing', min: 9, max: 20, step: .5, value: 15, unit: ' m' }, { key: 'tower', label: 'Height of the tower above the roof', min: 4, max: 24, step: 1, value: 11, unit: ' m' }],
+  build(lot, set) {
+    const p = new Plot(lot), { kit } = lot, f = lot.site.floors, branch = lot.site.trade === 'branch', old = !branch && p.style() < .7, stone = p.of(STONES), brick = old && p.style() < .4, tint = brick ? p.of(OLD_BRICK) : stone, roof = p.of(ROOFS), green = rgb(0x5f8f7c), colour = p.of([0x9c2f2a, 0x2a4f7a, 0x2f6b4a].map(rgb))
+    if (openPlot(p, at0('hall', undefined, p.id.part))) return
+    const look: Look = { skin: old ? { style: 'rooms', kind: brick ? BRICK : PLASTER, tint, frame: rgb(0xf2efe8) } : { style: branch ? 'bands' : 'grid', kind: CONCRETE, tint: stone, frame: DARK_FRAME }, S: branch ? 4.2 : 5, H: 3.7, roof: old && f < 5 ? 'pitched' : 'flat', tiles: roof, cover: old ? GREY : GREENROOF, panels: !old, base: old ? STONE : darker(stone, .82) }, area = zone(p)
+    p.ground(PAVING)
+    const list = blocks(p.W, p.D, Math.min(set('depth'), p.D), Math.max(100, area * cover(area)), f, p.side, 60)
+    list.forEach((b, i) => {
+      const { at, top } = mass(p, b, look, i ? -1 : .5, i > 0 && b.x1 - b.x0 < 11.2 && b.z1 < -5), w = b.x1 - b.x0, d = b.z1 - b.z0
+      if (i || p.id.part) return
+      if (branch) { kit.put(`sign:${clamp(Math.round(w * .2), 3, 6)}`, at, look.S - .6, .05, 0, colour); if (w > 18) flags(p, at + 6, colour); return }
+      if (old && w > 12) portico(p, at, Math.min(12, w * .55), look.S - .5, STONE, roof); else kit.put(`sign:${clamp(Math.round(w * .2), 3, 6)}`, at, look.S - .6, .05, 0, colour)
+      const s = Math.min(6, w * .4, d * .6), x0 = at - s / 2, x1 = at + s / 2, y0 = top - .4, y = top + set('tower') + (look.roof === 'pitched' ? 2 : 0), z1 = b.z1 - .3, z0 = z1 - s, m = (z0 + z1) / 2, kind = old ? look.skin.kind : CONCRETE, wall = old ? tint : darker(stone, .9)
+      kit.box(x0, y0, z0, x1, y, z1, kind, wall, PLAIN, STONE)
+      kit.box(x0 - .2, y - .5, z0 - .2, x1 + .2, y, z1 + .2, PLAIN, STONE)
+      const k = Math.min(1.5, s / 2.4)
+      for (const [x, z, turn] of [[at, z1 + .03, 0], [x1 + .03, m, Math.PI / 2], [at, z0 - .03, Math.PI], [x0 - .03, m, -Math.PI / 2]]) kit.put('clock', x, y - 1.7 * k, z, turn, undefined, k)
+      if (old) {
+        // a steep roof of copper
+        const h = s * 1.15, tip: V3 = [at, y + h, m], q: V3[] = [[x0 - .3, y, z1 + .3], [x1 + .3, y, z1 + .3], [x1 + .3, y, z0 - .3], [x0 - .3, y, z0 - .3]]
+        q.forEach((a, j) => kit.flat([a, q[(j + 1) % 4], tip], METAL, green)); kit.put('flag', at, y + h - .4, m, 0, colour)
+      } else kit.put('flag', at, y, m, 0, colour)
+      if (w > 20) for (const e of [-1, 1]) flags(p, at + e * Math.min(w * .36, 14), colour)
+    })
+    // a fountain, where the square is large enough
+    if (!branch && !p.id.part && p.street > 9) { const x = p.side * -p.W * .28, z = p.street - 4.5; if (lot.free(x - 3, z - 3, x + 3, z + 3, .3)) { kit.put('fountain:2.4', x, lot.ground(x, z), z); lot.take(x - 3, z - 3, x + 3, z + 3) } }
+    p.drive(-14); p.park(40, .7)
+    for (let k = 0; k < 12; k++) { const x = p.x0 + 1 + k * .65; if (lot.free(x - .25, .5, x + .25, 2.3, .1)) kit.put('bike', x, lot.ground(x, 1.4) + .03, 1.4, .15, lot.pick(COURT_GROUND)) }
+    p.green(1.2, 'hedge'); p.avenue(); finish(p)
   },
 }
 

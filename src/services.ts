@@ -45,7 +45,7 @@ export const KINDS: Kind[] = [
   { id: 'university', names: ['Small university', 'University', 'Large university'], plots: [4, 8, 8], wide: [.8, 2, 5], capacity: 600, cost: 42e6, staff: 130, running: 70000, reach: 15, by: 'minutes', effect: .1, radius: 600, weight: .05, share: .012, users: 'students' },
 ]
 const K = KINDS.length
-export const SCHOOL = 2, HOSPITAL = 3, WATER = 4, SECONDARY = 8, PARK = 9, ESSENTIAL = 9, VOCATIONAL = 10, UNIVERSITY = 11, LANDMARK = 12, STREET = 13, CROSSING = 14, BUS = 15, PRISON = 16, COURT = 17
+export const SCHOOL = 2, HOSPITAL = 3, WATER = 4, SECONDARY = 8, PARK = 9, ESSENTIAL = 9, VOCATIONAL = 10, UNIVERSITY = 11, LANDMARK = 12, STREET = 13, CROSSING = 14, BUS = 15, PRISON = 16, COURT = 17, HALL = 18
 /** schools of all kinds grow upwards where many live near: up to this many times the usual floors */
 const STOREYS = 3
 export const teaches = (k: number) => k === SCHOOL || k === SECONDARY || k === VOCATIONAL || k === UNIVERSITY
@@ -53,7 +53,7 @@ export const teaches = (k: number) => k === SCHOOL || k === SECONDARY || k === V
 export const GOALS = 3
 export type Move = 'up' | 'down' | 'remove'
 /** good for the city, but it can do without: it saves up for them */
-const useful = (k: number) => k === VOCATIONAL || k === UNIVERSITY || k === BUS || k === PRISON || k === COURT
+const useful = (k: number) => k === VOCATIONAL || k === UNIVERSITY || k === BUS || k === PRISON || k === COURT || k === HALL
 /** residents from which on a city thinks about them. A university comes first, for research is worth more to a town. */
 const FROM: Record<number, number> = { [VOCATIONAL]: 20000, [UNIVERSITY]: 12000 }
 /** A city this much larger asks for them even if some basic service lags behind, as one always does while it grows. Otherwise a city that starts slowly would never get a university. */
@@ -67,10 +67,20 @@ const DEPOT = { names: ['Bus depot', 'Bus depot', 'Bus depot'], plots: [4, 4, 4]
 const JAIL = { names: ['Small prison', 'Prison', 'Large prison'], plots: [4, 8, 8], wide: [.8, 2, 3.5], capacity: 100, cost: 26e6, staff: 450, running: 900000, effect: -.14, radius: 400 }
 /** Its capacity is cases a month, and it needs judges and clerks for those it hears. */
 const LAW = { names: ['Small court', 'Court', 'Court of justice'], plots: [1, 2, 4], wide: [0, .3, .8], capacity: 80, cost: 24e6, staff: 480, running: 250000, effect: .03, radius: 200 }
-const spec = (kind: number) => KINDS[kind] ?? (kind === PRISON ? JAIL : kind === COURT ? LAW : DEPOT)
+/** Its capacity is desks for the staff of Finance, Planning and Social security, who are paid by their departments. */
+const TOWN = { names: ['Small town hall', 'Town hall', 'City hall'], plots: [1, 2, 4], wide: [0, .3, .8], capacity: 300, cost: 18e6, staff: 0, running: 100000, effect: .04, radius: 250 }
+/** what one without a desk of their own gets less done, in rented rooms all over the city */
+const APART = .25
+/** the largest town hall, in units of the usual one: beyond that, offices open in the districts, of up to so many times the largest class */
+const HALL_MOST = 6, BRANCH = 3
+/** metres from the other town halls at which a district office does the most good */
+const OUT_THERE = 1500
+const spec = (kind: number) => KINDS[kind] ?? (kind === PRISON ? JAIL : kind === COURT ? LAW : kind === HALL ? TOWN : DEPOT)
+/** prisons, courts and town halls: not for a district, but for the whole city */
+const central = (k: number) => k === PRISON || k === COURT || k === HALL
 /** residents from which on a court of its own is considered */
 const COURT_PEOPLE = 15000
-/** years of growth a new prison or court has room for */
+/** years of growth a new prison, court or town hall has room for */
 const AHEAD = 10
 /** residents from which on a prison of its own is considered, and cells missing */
 const PRISON_PEOPLE = 15000, PRISON_LACK = 12
@@ -210,7 +220,7 @@ export class Services {
   sim: Sim; list: Facility[] = []; proposals: Proposal[] = []
   /** quality per kind and junction at [kind * nodes + node], and effects of streets and facilities on the homes there */
   cover: Float32Array; /** what cover would be with all staff in place and nothing worn: distance and room only */ served: Float32Array; ext: Float32Array
-  residents: Float64Array; /** per kind: who uses it at each junction. Everybody, except for schools */ users: Float64Array[]; without: Uint8Array; running = 0; keep = 0; /** the same per department */ runs = new Float64Array(DEPARTMENTS.length); keeps = new Float64Array(DEPARTMENTS.length); /** what renewals cost it a month in the long run, and those due within a year */ gives = new Float64Array(DEPARTMENTS.length); worn = new Float64Array(DEPARTMENTS.length); provision = 0; retry = new Float64Array(COURT + 1); nextId = 1; mean = new Float64Array(K).fill(1); uncovered = 0
+  residents: Float64Array; /** per kind: who uses it at each junction. Everybody, except for schools */ users: Float64Array[]; without: Uint8Array; running = 0; keep = 0; /** the same per department */ runs = new Float64Array(DEPARTMENTS.length); keeps = new Float64Array(DEPARTMENTS.length); /** what renewals cost it a month in the long run, and those due within a year */ gives = new Float64Array(DEPARTMENTS.length); worn = new Float64Array(DEPARTMENTS.length); provision = 0; retry = new Float64Array(HALL + 1); nextId = 1; mean = new Float64Array(K).fill(1); uncovered = 0
   /** share of the wanted staff the budget pays for */
   /** per department: the part of the staff it asks for that the budget pays */ funded = new Float64Array(DEPARTMENTS.length).fill(1); nodePlots: number[][]; homes = 0; growth = .02
   log: { month: number; text: string }[] = []
@@ -278,11 +288,16 @@ export class Services {
         this.build(k, s, true); this.assign(k)
       }
     }
+    const staff = sim.o.people * .012 * 1.2, level = staff <= TOWN.capacity * CLASSES[0].size ? 0 : staff <= TOWN.capacity ? 1 : 2, hall = this.ownSite(HALL, level, clamp(Math.ceil(staff / TOWN.capacity / CLASSES[level].size), 1, HALL_MOST / 2))
+    if (hall) this.build(HALL, hall, true)
+    this.seat()
   }
 
   step() {
     const { sim } = this, { map: m, month } = sim
     this.raise()
+    // cities from before there were town halls
+    if (this.retry.length <= HALL) { const r = new Float64Array(HALL + 1); r.set(this.retry); this.retry = r }
     this.residents.fill(0)
     for (let h = 0; h < sim.hTop; h++) if (sim.hUnit[h] >= 0 && sim.hSize[h]) this.residents[sim.node(sim.hUnit[h])] += sim.hSize[h]
     this.count()
@@ -297,6 +312,7 @@ export class Services {
     for (const f of this.list) if (f.opens === month && month) {
       for (const p of f.plots) sim.bBusy[p] = 0
       f.quality = .7; this.log.push({ month, text: `${this.nameOf(f)} opened` })
+      if (f.kind === HALL) this.seat()
     }
     for (const f of this.list.filter(f => f.closes && f.closes <= month)) {
       // its staff move on to the one that takes over
@@ -322,7 +338,7 @@ export class Services {
       // each kind has its turn every three years
       if (sim.o.merge && month >= 60) this.gather(month / 3 % (UNIVERSITY + 1))
       this.widen(); this.cross()
-      this.lockUp(); this.judge(); if (sim.o.buses && (month % 6 === 0 || this.again.has(BUS))) this.ride()
+      this.lockUp(); this.judge(); this.house(); if (sim.o.buses && (month % 6 === 0 || this.again.has(BUS))) this.ride()
       done()
     }
     if (sim.o.buses) this.dispatch()
@@ -353,6 +369,8 @@ export class Services {
   get university() { return this.list.some(f => f.kind === UNIVERSITY && f.opens <= this.sim.month) }
 
   staffed(f: Facility) {
+    // those who work there belong to three departments
+    if (f.kind === HALL) return
     f.firm = this.sim.newFirm(3, new Rng(this.sim.o.seed, this.nextId++, this.sim.month, 81), -1, 0); this.sim.fNode[f.firm] = f.node; if (this.sim.o.trades) this.sim.fTrade[f.firm] = [0, 0, 3, 2, 1, 1, 0, 1, 3, 0, 3, 3, 0, 0, 0, 0, 0, LAWYER][f.kind] ?? 0
     this.sim.fTarget[f.firm] = this.sim.month ? 4 : spec(f.kind).staff * spec(f.kind).capacity * f.size * .4 / 1000 + 2
   }
@@ -454,6 +472,7 @@ export class Services {
       else if (f.kind === BUS) run += this.busesAt(f) * BUS_RUNNING * this.sim.level
       else if (f.kind === PRISON) run += JAIL.running * CLASSES[f.level].running * f.load / 1000 * this.sim.level
       else if (f.kind === COURT) run += LAW.running * CLASSES[f.level].running * f.load / 1000 * this.sim.level
+      else if (f.kind === HALL) run += TOWN.running * CLASSES[f.level].running * f.load / 1000 * this.sim.level
       else run += KINDS[f.kind].running * CLASSES[f.level].running * Math.min(f.load, this.room(f.kind, f.size)) / 1000 * this.expect * this.sim.level
       runs[d] += run - ran; keeps[d] += keep - kept
       if (f.opens >= begun && f.opens) this.added[d] += run - ran + keep - kept + v * .65 / this.life(f) / 12 / DUE
@@ -480,16 +499,17 @@ export class Services {
   condition(f: Facility) { return !this.sim.o.ageing ? 1 : clamp(1 - (this.age(f) / this.life(f) - .7) * 1.1, .35, 1) * (f.works > this.sim.month ? .8 : 1) }
   /** what it would cost to build today, without land */
   value(f: Facility) { return (f.mark < 0 ? spec(f.kind).cost * CLASSES[f.level].cost * f.size / CLASSES[f.level].size : LANDMARKS[f.mark].cost * f.size) * this.sim.publicPrice }
-  nameOf(f: Facility) { return f.mark < 0 ? spec(f.kind).names[f.level] : LANDMARKS[f.mark].name }
+  nameOf(f: Facility) { return f.kind === HALL && this.branch(f) ? 'District office' : f.mark < 0 ? spec(f.kind).names[f.level] : LANDMARKS[f.mark].name }
 
   /** staff at hand, against what is needed, up to the most that makes a difference */
   crew(f: Facility, need: number) { const { sim } = this; return f.manned = f.firm < 0 || sim.month < 6 ? 1 : Math.min(MOST, Math.max(0, sim.fL[f.firm]) / Math.max(.5, need)) }
   /** Landmarks please as much as their staff allows. Plants, parks and landmarks with too few hands to look after them age faster: with half the staff by almost half. */
   tend() {
     const { sim } = this
+    const work = this.desks()
     // the first two years offices are still being staffed
     if (sim.month >= 24) for (const [d, firms] of [[FINANCE, sim.offices], [PLANNING, [this.planners]], [SOCIAL, [this.social]]] as const) {
-      const part = firms.reduce((s, f) => s + sim.fL[f], 0) / Math.max(.5, this.asked[d])
+      const part = work * firms.reduce((s, f) => s + sim.fL[f], 0) / Math.max(.5, this.asked[d])
       this.skill[d] += (Math.min(1, part / ENOUGH) - this.skill[d]) * .2
       if (this.skill[d] > .99 && part >= ENOUGH) this.skill[d] = 1
     }
@@ -852,15 +872,15 @@ export class Services {
     if (s.mark >= 0) return this.list.some(f => f.mark === s.mark) ? undefined : this.landmarkSite(s.mark) ?? undefined
     if (s.what === 'line') return this.lineSite(s.bus!)
     if (s.what === 'depot') return this.depotSite(s.bus!)
-    if (kind === PRISON || kind === COURT) return this.ownSite(kind, s.level)
+    if (central(kind)) return this.ownSite(kind, s.level, s.size / CLASSES[s.level].size)
     return this.search(kind, [s.level], sim.month, false)[0]
   }
   forget(g: { id: number; site: Site }) { this.rank(g.id, 'remove'); this.log.push({ month: this.sim.month, text: `No longer needed: ${g.site.name}. The savings stay in the fund` }) }
   /** Left to itself, a city that has saved in vain for years settles for the smallest one; a mayor decides for themselves. */
   modest(g: { kind: number; site: Site; since: number }): Site | undefined {
     const { sim } = this, { kind, site: s } = g
-    if (!sim.policy.wait || !useful(kind) || kind === BUS || s.what !== 'new' || !s.level || sim.month - g.since < IN_VAIN) return
-    const small = kind === PRISON || kind === COURT ? this.ownSite(kind, 0) : this.search(kind, [0], sim.month, false)[0]
+    if (!sim.policy.wait || !useful(kind) || kind === BUS || kind === HALL && this.list.some(f => f.kind === HALL) || s.what !== 'new' || !s.level || sim.month - g.since < IN_VAIN) return
+    const small = central(kind) ? this.ownSite(kind, 0) : this.search(kind, [0], sim.month, false)[0]
     return small && small.price < s.price ? small : undefined
   }
   /** builds what the city saved up for once the money is there */
@@ -890,8 +910,8 @@ export class Services {
   }
   /** A larger building of the next class in place of an old one, on the land the city has there, with neighbouring plots where that is too little. */
   inPlace(f: Facility, gone?: Facility[]): Site | undefined {
-    const { sim } = this, { map: m } = sim, k = f.kind, level = f.level + 1, e = KINDS[k], c = CLASSES[level]
-    if (f.mark >= 0 || k >= ESSENTIAL || !c || !this.permitted(f.node, k, level)) return
+    const { sim } = this, { map: m } = sim, k = f.kind, level = f.level + 1, e = k === HALL ? TOWN : KINDS[k], c = CLASSES[level]
+    if (f.mark >= 0 || k >= ESSENTIAL && k !== HALL || !c || !this.permitted(f.node, k, level)) return
     // noticeably larger than the old one with all its extensions
     const size = c.size * Math.max(1, Math.ceil(f.size * 1.2 / c.size * 2) / 2), least = this.least(e.wide[level], f.node, k) * Math.sqrt(size / c.size), plots = [...f.plots], more: number[] = []
     let area = plots.reduce((s, p) => s + m.area[p], 0)
@@ -961,7 +981,7 @@ export class Services {
       const grow = next && (next.price - sites[1].price) / (next.size - f.size) < spec(f.kind).cost * EXTEND_RISE * this.sim.publicPrice
       // the next class, if it pays for itself
       const clean = f.mark < 0 && deeds.length > 2 && f.kind < ESSENTIAL && sites[2].price - sites[1].price < this.saves15(f)
-      this.offer({ id: this.nextId++, kind: f.kind, topic: 'renew', state: this.condition(f), month, far: 0, pop: Math.round(f.load), cap: Math.round(f.kind === PRISON || f.kind === COURT ? this.jailRoom(f.size, f.kind) : f.kind < K ? this.room(f.kind, f.size) : 0), sites, pick: grow ? sites.length - 1 : clean ? 2 : 1 })
+      this.offer({ id: this.nextId++, kind: f.kind, topic: 'renew', state: this.condition(f), month, far: 0, pop: Math.round(f.load), cap: Math.round(central(f.kind) ? this.jailRoom(f.size, f.kind) : f.kind < K ? this.room(f.kind, f.size) : 0), sites, pick: grow ? sites.length - 1 : clean ? 2 : 1 })
     }
   }
   /** a landmark for prestige and visitors, once the basics are paid for */
@@ -1039,9 +1059,9 @@ export class Services {
   /** a large plot faces a street between two junctions: it belongs to the one it was looked for at */
   private move(p: number, node: number) { const { pnode } = this.sim.map, list = this.nodePlots[pnode[p]]; list.splice(list.indexOf(p), 1); pnode[p] = node; this.nodePlots[node].push(p) }
   /** some junctions beside open land */
-  /** How far a place lies from where people live, 0 to 1: schools, hospitals and courts belong among homes, not wherever land is cheap. */
+  /** How far a place lies from where people live, 0 to 1: schools, hospitals, courts and district offices belong among homes, not wherever land is cheap. */
   lonely(kind: number, town: number[]): (n: number) => number {
-    if (!teaches(kind) && kind !== HOSPITAL && kind !== COURT) return () => 0
+    if (!teaches(kind) && kind !== HOSPITAL && kind !== COURT && kind !== HALL) return () => 0
     const { map: m } = this.sim, seen = new Map<number, number>()
     const around = (n: number) => { let x = seen.get(n); if (x === undefined) { x = 0; for (let k = 0; k < m.nodes; k++) if (this.residents[k] && Math.hypot(m.nx[k] - m.nx[n], m.ny[k] - m.ny[n]) < AMONG) x += this.residents[k]; seen.set(n, x) } return x }
     // what most people see around their home, not what the empty edge of the city looks like
@@ -1053,7 +1073,7 @@ export class Services {
   }
   /** The streets that have to be wider before a facility opens, as far as the next main street, or its employees and visitors would block their own way: once for every lane each way. */
   approach(kind: number, level: number, size: number, node: number): { links: number[]; price: number } {
-    const { map: m, traffic: t, publicPrice } = this.sim, e = spec(kind), staff = e.staff * CLASSES[level].staff * e.capacity * size / 1000, links: number[] = []
+    const { map: m, traffic: t, publicPrice } = this.sim, e = spec(kind), staff = kind === HALL ? TOWN.capacity * size : e.staff * CLASSES[level].staff * e.capacity * size / 1000, links: number[] = []
     let price = 0, n = node, came = -1
     for (let step = 0; step < 6; step++) {
       const ways = [] as number[]
@@ -1120,7 +1140,7 @@ export class Services {
 
   // ---------- prisons ----------
   policeCells(f: Facility) { return Math.floor(cellsOf(f.level, f.size / CLASSES[f.level].size)) }
-  /** cells in a prison, or cases a month in a court */
+  /** cells in a prison, cases a month in a court, or desks in a town hall */
   jailRoom(size: number, kind = PRISON) { return spec(kind).capacity * size }
   /** staff a prison needs for those in it, and a few for empty cells */
   guards(f: Facility) { return JAIL.staff * CLASSES[f.level].staff * Math.max(f.load, JAIL.capacity * f.size * .3) / 1000 }
@@ -1175,6 +1195,59 @@ export class Services {
     if (!sites.length) { this.retry[COURT] = month + 12; return }
     this.offer({ id: this.nextId++, kind: COURT, topic: 'build', state: 1, month, far: Math.round(court.wait), pop: Math.round(court.usual), cap: Math.round(this.hearingsSoon()), sites, pick })
   }
+  // ---------- town halls ----------
+  /** an office in a district, besides the town hall */
+  branch(f: Facility) { return this.list.find(x => x.kind === HALL) !== f }
+  /** the offices of Finance, Planning and Social security */
+  clerks() { return [...this.sim.offices, this.planners, this.social].filter(f => f >= 0) }
+  /** what part of their work those in the offices get done: all of it if there is a desk for each. Worn rooms are of use to fewer. */
+  desks() {
+    const { sim } = this, halls = this.list.filter(f => f.kind === HALL && f.opens <= sim.month), staff = this.clerks().reduce((s, f) => s + sim.fL[f], 0)
+    let room = 0
+    for (const f of halls) room += TOWN.capacity * f.size * (f.quality = this.condition(f))
+    for (const f of halls) f.load = Math.min(staff, room) * TOWN.capacity * f.size * f.quality / room
+    this.seated = Math.min(staff, room); this.clerked = staff
+    return staff > room ? 1 - APART * (1 - room / staff) : 1
+  }
+  /** people in the offices, and those of them with a desk in a town hall */ clerked = 0; seated = 0
+  /** Who works where: Planning, Social security and the first office of Finance in the town hall, the other offices of Finance where most desks are left. A district office brings one with it. */
+  seat() {
+    const { sim } = this, halls = this.list.filter(f => f.kind === HALL && f.opens <= sim.month), [main] = halls
+    if (!main) return
+    while (sim.offices.length < halls.length) { const f = sim.newFirm(3, new Rng(sim.o.seed, this.nextId++, sim.month, 87), -1, 0); sim.fTarget[f] = 1; sim.offices.push(f) }
+    for (const f of [this.planners, this.social]) if (f >= 0) sim.fNode[f] = main.node
+    const each = 1 / sim.offices.length, all = halls.reduce((s, f) => s + f.size, 0), left = halls.map((f, i) => f.size / all - (i ? 0 : .2))
+    sim.offices.forEach((f, i) => { const k = i ? left.indexOf(Math.max(...left)) : 0; sim.fNode[f] = halls[k].node; left[k] -= each })
+  }
+  /** Desks before they run out: more floors for the town hall, a larger one in its place, or, once it is as large as they get, offices in the districts. */
+  house() {
+    const { sim } = this, { month } = sim, halls = this.list.filter(f => f.kind === HALL && !f.closes), under = halls.filter(f => f.opens > month || f.works > month).length
+    const staff = [FINANCE, PLANNING, SOCIAL].reduce((s, d) => s + this.asked[d] * Math.min(1, this.funded[d]), 0), need = staff * (1 + clamp(this.growth * 3, .05, .25)), room = (s: { size: number }) => TOWN.capacity * s.size, built = halls.reduce((s, f) => s + room(f), 0), short = need - built
+    if (month < Math.max(48, this.retry[HALL]) || this.saves(HALL) || this.proposals.some(p => p.kind === HALL)) return
+    if (short <= 0) {
+      // fewer people need fewer offices
+      const last = halls.at(-1)
+      if (halls.length > 1 && !under && last && month - last.opens > 60 && staff * 1.25 < built - room(last)) { this.close(last); this.seat() }
+      return
+    }
+    // a city that lacks many builds one after the other without a break
+    if (under > (short > .2 * need ? 1 : 0)) return
+    const later = short + need * ((1 + clamp(this.growth, .02, .05)) ** AHEAD - 1), sites: Site[] = [], more: number[] = [], add = (s: Site | undefined, x: number) => { if (s) { sites.push(s); more.push(x) } }
+    const free = (f: Facility) => f.opens <= month && f.works <= month && !this.spoken(f), [main] = halls
+    const grow = halls.filter(f => free(f) && f.steps < 4 && f.size + CLASSES[f.level].size * .5 <= HALL_MOST).sort((a, b) => a.steps - b.steps || b.size - a.size)[0]
+    if (grow) { const s = this.site(grow, 'extend'); add(s, room(s)) }
+    if (main && free(main) && main.level < 2) { const s = this.inPlace(main); add(s, s ? room(s) - room(main) : 0) }
+    // district offices only where the town hall has no room for all
+    if (!main || !more.some(x => x >= short)) for (const level of [0, 1, 2]) {
+      const c = CLASSES[level], high = level < 2 ? 1 : clamp(Math.ceil(later / (TOWN.capacity * c.size)), 1, BRANCH)
+      if (TOWN.capacity * c.size * high < Math.min(later, TOWN.capacity * CLASSES[2].size * BRANCH) * .4) continue
+      add(this.ownSite(HALL, level, high), TOWN.capacity * c.size * high)
+    }
+    if (!sites.length) { this.retry[HALL] = month + 12; return }
+    // what costs least per desk used in the years to come, among those that make up for what is missing
+    const lack = Math.min(short, Math.max(...more)), cost = sites.map((s, i) => s.price / Math.min(more[i], later) + (more[i] < lack ? 1e12 : 0))
+    this.offer({ id: this.nextId++, kind: HALL, topic: 'build', state: 1, month, far: Math.round(Math.max(0, this.clerked - this.seated)), pop: Math.round(staff), cap: Math.round(built), sites, pick: cost.indexOf(Math.min(...cost)) })
+  }
   /** Prisons and courts: rather one that lasts for years and is extended as demand rises than a small one every few years. `lack` is missing today, of `need` in all. */
   private fewer(kind: number, lack: number, need: number): { sites: Site[]; pick: number } {
     const { capacity } = spec(kind), mine = this.list.filter(f => f.kind === kind), old = mine.filter(f => f.steps < 4 && !f.closes).sort((a, b) => b.level - a.level || a.steps - b.steps)[0]
@@ -1185,19 +1258,19 @@ export class Services {
     // the cheapest that is large enough for the years to come, or else the largest
     return { sites, pick: sites.reduce((b, s, i) => room(s) >= later ? room(sites[b]) < later || s.price < sites[b].price ? i : b : s.size > sites[b].size ? i : b, 0) }
   }
-  /** Cheap land: for a prison where few live, for a court near the centre. */
-  ownSite(kind: number, level: number): Site | undefined {
-    const { sim } = this, { map: m } = sim, c = CLASSES[level], e = spec(kind), count = e.plots[level], r = new Rng(sim.o.seed, level, sim.month, kind === PRISON ? 92 : 93), all = this.town(), inner = kind === COURT ? all.filter(n => sim.zone(n) === 0) : all, town = inner.length ? inner : all, cost = e.cost * c.cost * sim.publicPrice, effect = effectOf(kind, level), wide = e.wide[level] ? this.roomy(r, 25, town) : [], lonely = this.lonely(kind, all)
+  /** Cheap land: for a prison where few live, for a court or a town hall near the centre, for a district office among people far from it. `high`: so many times larger than usual. */
+  ownSite(kind: number, level: number, high = 1): Site | undefined {
+    const { sim } = this, { map: m } = sim, c = CLASSES[level], e = spec(kind), count = e.plots[level], r = new Rng(sim.o.seed, level, sim.month, kind === PRISON ? 92 : kind === COURT ? 93 : 94), all = this.town(), halls = kind === HALL ? this.list.filter(f => f.kind === HALL) : [], size = c.size * high, inner = kind === COURT || kind === HALL && !halls.length ? all.filter(n => sim.zone(n) === 0) : all, town = inner.length ? inner : all, cost = e.cost * c.cost * high * sim.publicPrice, effect = effectOf(kind, level), broad = e.wide[level] * Math.sqrt(high), wide = broad ? this.roomy(r, 25, town) : [], lonely = this.lonely(kind, all)
     let best: Site | undefined, top = -1e18
     for (let i = 0; i < 40 + wide.length && town.length; i++) {
       const node = i < 40 ? town[r.int(town.length)] : wide[i - 40]
-      const way = this.approach(kind, level, c.size, node)
+      const way = this.approach(kind, level, size, node), off = Math.min(...halls.map(f => Math.hypot(m.nx[f.node] - m.nx[node], m.ny[f.node] - m.ny[node])))
       let near = 0
       for (let n = 0; n < m.nodes; n++) if (this.residents[n] && Math.hypot(m.nx[n] - m.nx[node], m.ny[n] - m.ny[node]) < e.radius) near += this.residents[n]
-      for (const plots of i < 40 ? this.nodePlots[node].map(p => this.lot(p, count, this.least(e.wide[level], node))) : this.sites(e.wide[level], node).map(p => [p])) {
+      for (const plots of i < 40 ? this.nodePlots[node].map(p => this.lot(p, count, this.least(broad, node))) : this.sites(broad, node).map(p => [p])) {
         if (!plots) continue
-        const land = plots.reduce((s, q) => s + sim.worth(q) * 1.1, 0), price = cost + land + this.dig(plots) + way.price, score = -price - plots.reduce((s, q) => s + sim.count(q), 0) * 40000 + (kind === PRISON ? near * effect * 20000 : -sim.centreDist[node] * 1e7) + (i < 40 ? 0 : cost * ROOMY) - lonely(node) * cost
-        if (score > top) { top = score; best = { what: 'new', name: e.names[level], mark: -1, links: way.links, level, plots, node, size: c.size, land, price, gain: 0, harm: 0, near, effect, monthly: cost * UPKEEP + (e.staff * c.staff * sim.meanWageNow + e.running * c.running * sim.level) * e.capacity * c.size / 1000 } }
+        const land = plots.reduce((s, q) => s + sim.worth(q) * 1.1, 0), price = cost + land + this.dig(plots) + way.price, score = -price - plots.reduce((s, q) => s + sim.count(q), 0) * 40000 + (kind === PRISON ? near * effect * 20000 : halls.length ? cost * Math.min(1, off / OUT_THERE) : -sim.centreDist[node] * 1e7) + (i < 40 ? 0 : cost * ROOMY) - lonely(node) * cost
+        if (score > top) { top = score; best = { what: 'new', name: halls.length ? `District office for ${Math.round(e.capacity * size)}` : e.names[level], mark: -1, links: way.links, level, plots, node, size, land, price, gain: 0, harm: 0, near, effect, monthly: cost * UPKEEP + (e.staff * c.staff * sim.meanWageNow + e.running * c.running * sim.level) * e.capacity * size / 1000 } }
       }
     }
     return best

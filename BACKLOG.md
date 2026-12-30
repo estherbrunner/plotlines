@@ -13,11 +13,18 @@ None open.
   - Esther, 2026-12-30: no oddly empty public buildings noticed in more than 100 years, probably good. The economy hardly shifted in that city, so it is still open whether enough closes in a decline.
   - Look at: whether empty buildings close after a slump, and whether something closes that is still needed.
 - [ ] T100 No awkward gaps between plots. Owners buy the strips and wedges next to their plot, up to the street or the neighbour (at most 20 m), and gardens, hedges, fences and parks follow the new outline; buildings stay as they are. What is large enough for a plot of its own, and what a street needs, stays free. The owner pays the land price and land tax for it. Over twelve starts: 5.6% fewer people after 30 years (2.5 standard errors), no difference left after 60 years. A month takes about 5% longer to compute. Look at: a saved city gets its gardens in the first month after loading; odd outlines at corners and bends (about 45 small gaps per city remain); parks; whether the page still runs smoothly in a large city.
+- [ ] T114 A town hall for the staff of Finance, Planning and Social security.
+  - Every new city starts with one of 300 desks. Finance proposes extensions, a larger building in its place and, beyond 1,800 desks, district offices. Those without a desk work in rented rooms and get a quarter less done.
+  - Saved cities have none at first; Finance proposes one for the next budget.
+  - Measured: no difference over twelve starts and 60 years. After 100 years the twelve test cities have 9% fewer people on average (2.8 standard errors). Nothing malfunctions: desks are short only now and then, halls cost about 1% of the city's income, and the city rarely saves up for them for long. Esther finds a somewhat smaller city plausible and right, because these offices used to be free (2026-12-30).
+  - Look at: the building in 3D, small, extended and in a large city; whether proposals come at the right time and size; the line about desks under Finance, Planning and Social security.
 
 ## Next
 
-1. T114: a town hall.
-2. T113: realistic streets and traffic, a new topic (Esther, 2026-12-29). Perhaps after T92.
+1. T120: plots cut from the block as they are bought. Replaces the jagged outlines of T100.
+2. T123: side streets hardly anybody uses give way. Needs T120.
+3. T122: fewer, larger parks that serve more people.
+4. T113: realistic streets and traffic, a new topic (Esther, 2026-12-29). Perhaps after T92.
 
 T92 (trees) fits in whenever a small graphics task does.
 
@@ -33,6 +40,7 @@ T92 (trees) fits in whenever a small graphics task does.
 - [ ] T4 `npm run shots`: pictures of fixed scenes (lands, seasons, near and far, map layers) in a headless browser, before and after side by side. The scripts that made the pictures for T84 are a start.
 - [ ] T9 Visual clues in the city: decay, vacancy, wealth, jams, missing services. Start with two or three pictures to choose from. After T84, step 2, because the clues sit on the new walls and roofs.
 - [ ] T24 Several buildings on one plot. Changes the economy.
+- [ ] T121 Buildings at corners (Esther, 2026-12-30, city 29, year 139, `inbox/2026-12-30-140014-…`). They may cover more of their plot, and their wings follow the angle between the two streets. Needs patterns that adapt more. The larger share changes the economy. After T120.
 
 ## Safe running cities
 
@@ -51,7 +59,7 @@ Decided on 2026-12-24:
 
 - [ ] T6 Forecasts: demand per department, cost and return of each proposal, and the city's finances.
 - [ ] T75 The bill for neglect. After years of too little staff, Esther set a city of 500,000 back to 100%. The worst service came only then: it borrowed 6 billion for worn-out facilities, and the interest almost broke it. That this is dear is right, but the budget should show it coming: what the backlog of renewals would cost by now, next to what a cut saves. Check whether everything is renewed at once, so that works close many facilities in the same years. Repairs work better since T85, so measure again first. With T6.
-- [ ] T114 A town hall (Esther, 2026-12-29). The staff of Finance, Planning and Social security have no building; they work nowhere. Give them a town hall that is extended as the staff grows, as courts are, with a pattern of its own in 3D. Decide when building it: what happens while there is too little room, and whether a very large city adds district offices. Changes the economy.
+- [ ] T122 Too many larger parks by now (Esther, 2026-12-30, city 29, year 192, `inbox/2026-12-30-151355-…`, after T115). A park should serve more people and reach further. Later, streets with trees and benches and walks along rivers could count as parks too; with T113. Changes the economy.
 - [ ] T110 Panels per department, better organised and easier to take in (Esther, 2026-12-29, after T106). Waits for Esther: more experience with the game first, then directions.
 - [ ] T12 Who is for and against a proposal, and why, from the model's figures; where the interests of departments conflict. Needs T6.
 - [ ] T10 Move the automatic decisions out of the player's options, but keep them for tests. Needs T7, T9 and T12. Ends the milestone with a playtest.
@@ -75,6 +83,16 @@ Decided on 2026-12-25: lands differ in difficulty, but on none may a city be doo
 
 ## Streets and traffic (changes the economy, new baseline)
 
+- [ ] T120 Plots cut from the block as they are bought (Esther, 2026-12-30, `inbox/T120-plots-proposal.png`, `inbox/2026-12-30-165215-…`). Today plots are cut along a street in advance, always with four corners, and since T100 owners fill the gaps with rays, which leaves jagged hedges like fingers. Esther's rules:
+  - Whoever comes first decides the width and depth of their plot.
+  - If that leaves too little for another plot with a house, they have to buy all the land to the next street, behind and at the sides.
+  - Those who come later buy a piece of what is left in the block.
+  - Where a building is sold with its plot, the owners may split it and sell parts to neighbours or back to the city.
+  - Every plot and all land left over faces a street. Where land inside the block belongs to nobody, room for a dead-end street of at least 5 m is spared to reach it.
+  - Outlines as simple as possible, right angles preferred.
+  - Step 1: only drawn, on a test page, blocks from real cities divided by these rules, for Esther to judge. Step 2: in the simulation, instead of the rows of plots and the rays. Step 3: splitting and selling parts.
+  - To solve: every plot has four corners in the tables, buildings, merging (T97) and saved cities; the outline has to become a polygon, with a rectangle inside for the building. A lane of 5 m is narrower than the building line of side streets (T112), so it is a kind of its own that is never widened. Whoever cannot pay for the whole rest chooses another size or place.
+- [ ] T123 Side streets with no or hardly any traffic are given up (Esther, 2026-12-30, city 29, year 137, `inbox/2026-12-30-172322-…`: a dead end runs into the middle of a park). The park grows, or neighbours buy the land; if nobody wants it, it becomes a footpath to the park. No plot may lose its only street. With T120.
 - [ ] T107 Roads to other towns take credible routes (Esther, `inbox/2026-12-29-132403-…`, city 1, year 209). The road leaving in the south-east follows the coast, turns north through a side valley past three lakes and ends in a tunnel, though the land looks flat enough for a direct way along the coast or past the first lake. Find out where it is meant to lead, and what makes the direct way dearer. Saved cities keep the roads they have, or can no longer be opened: check first.
 The street pattern stays as it is (Esther, 2026-12-28). Widening works: of 348 jammed streets, 27 were still jammed a year later and 43 after five years. But they then carry about 65% more cars, and jams appear elsewhere, mostly in the centre and in new industrial zones. Most time in jams is lost by people driving to work, only 1 to 6% by lorries. Shopping trips are not counted.
 

@@ -24,8 +24,8 @@ export interface Look { map: Mapping; view: View; city?: PublicInfo; /** in the 
 
 const FLOOR = 3.1, DECK = 3.5
 /** height in metres of each kind of public building, and of each landmark */
-const TALL = [10, 9, 11, 22, 8, 32, 14, 6, 14, 0, 12, 20, 0, 0, 0, 7, 12, 16], PRIDE = [18, 8, 28, 110, 20, 34, 36, 24]
-const LETTERS = 'PF1HWEGD2KVU★↔BOJC'
+const TALL = [10, 9, 11, 22, 8, 32, 14, 6, 14, 0, 12, 20, 0, 0, 0, 7, 12, 16, 20], PRIDE = [18, 8, 28, 110, 20, 34, 36, 24]
+const LETTERS = 'PF1HWEGD2KVU★↔BOJCT'
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x
 
 /** everything drawn for one land tile */
@@ -260,7 +260,7 @@ export class CityScene {
     const { map: m, view: v, city } = look
     this.original = m.woods
     const role = new Map<number, Role>()
-    for (const f of city?.facilities ?? []) { const civic = f.mark < 0 ? civicOf(f.kind, f.size, f.plots.map(p => quad(m.poly, p)), f.plots[0]) : undefined; if (civic && f.kind === PARK && f.plots.length > 1) { if (f.plots.some(p => m.yards.has(p))) this.shared(m, f.plots).forEach((x, k) => { Object.assign(civic[k].civic, x) }); else gatesOf(m.poly, f.plots, this.shift).forEach((g, k) => { civic[k].civic.gates = g }) } f.plots.forEach((p, k) => role.set(p, { civic: civic?.[k], h: f.mark >= 0 ? PRIDE[f.mark] : TALL[f.kind] * (.7 + .3 * Math.min(3, f.size)), park: f.kind === PARK, ready: f.ready })) }
+    for (const f of city?.facilities ?? []) { const civic = f.mark < 0 ? civicOf(f.kind, f.size, f.plots.map(p => quad(m.poly, p)), f.plots[0], f.branch) : undefined; if (civic && f.kind === PARK && f.plots.length > 1) { if (f.plots.some(p => m.yards.has(p))) this.shared(m, f.plots).forEach((x, k) => { Object.assign(civic[k].civic, x) }); else gatesOf(m.poly, f.plots, this.shift).forEach((g, k) => { civic[k].civic.gates = g }) } f.plots.forEach((p, k) => role.set(p, { civic: civic?.[k], h: f.mark >= 0 ? PRIDE[f.mark] : TALL[f.kind] * (.7 + .3 * Math.min(3, f.size)), park: f.kind === PARK, ready: f.ready })) }
     this.shown = v.built; if (this.nearOf !== m) { this.nearOf = m; this.near = passing(m, e => m.over[e] === 2) } this.takeIn(m); this.level(m)
     for (let t = 0; t < this.parts.length; t++) {
       const part = this.parts[t]
