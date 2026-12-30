@@ -8,24 +8,10 @@ None open.
 
 ## Ready to test
 
-- [ ] T112 A building line (Esther, 2026-12-29), so that streets can be widened later.
-  - Nobody builds nearer to the middle than 8 m on a side street and 13 m on a main street, as decided on 2026-12-29. At a corner it holds for both streets. Owners may use the strip in front as a garden, forecourt or parking.
-  - When a street is widened a second or third time, the city buys the strip it needs of the plots beside it, at the price of their land plus 10%. The proposal says how much of its price that is. The first widening fits between the street and the plots.
-  - Buildings in the way: none has to be bought. Where there is room they stand 11 m from the middle of a side street and 14 m from that of a main street, as before, and that is enough for all three widenings. Only a building that would not fit otherwise moves up to the line, and the city can still widen the street there.
-  - In a saved city of 230,000 people, 28 buildings reached into a widened street; now 3 do, on small plots. Its older widenings took no land and are not charged again.
-  - Twelve starts over 60 years: people, contentment, density of the centre, commuting and the number of widenings differ no more than by chance; twelve test cities after 100 years have 0.4% fewer people in all. Strips are cheap: 8 million in two years in the city of 230,000.
-  - Not covered: public buildings keep their distance from their own street only, not from a second street at a corner.
-  - Look at: whether houses keep a credible distance from widened streets; the price of a widening in a dense centre.
-- [ ] T115 Fewer pocket parks, T116 large public buildings where people live, T117 closing what is no longer needed.
-  - Analysed in four cities of about 180,000 people after 100 years, and in Esther's city (`inbox/2026-12-30-034613-…`, city 7), replayed up to year 175 and 360,000 people; the replay differs in detail. Parks: 28 to 39 pocket parks of 350 m² against 2 to 5 larger ones, in the replay 112 against 4. Higher education: the later ones on the edge of the city; in the replay a university between factories, 0% used, nobody living within 500 m. Empty buildings: hardly any up to 180,000 people, in the replay about 20 of 300, whose land is worth one month of income.
-  - Causes: a pocket park counted as room for 4,000 people however small it was; parks, vocational schools and universities never closed; how few people live around a place hardly counted.
-  - Now a park has room for as many people as its land allows. Larger ones take the place of pocket parks within 300 m, and no new pocket park is laid out that close to another park. Tiny ones close once they are worn. Older parks lose their surplus room slowly, so coverage falls at first in a running city.
-  - Universities, vocational schools and hospitals look for a place where many people live. A building that is less than half full closes, whatever its kind, if the others have room and hardly anybody is worse off.
-  - Measured: the replayed city has 19 pocket parks and 30 larger ones after 25 years with the changes, and all its universities stand where many people live and are at least three quarters full. Four new cities, with an almost final version, had 9 to 20 parks after 100 years instead of 31 to 40. There is still no city park of the largest size.
-  - Cities grow a little more slowly: after 70 years, twelve different starts on two gentle lands have about 7% fewer people, just more than chance explains, probably because there is less room in their parks; contentment differs little (0.60 instead of 0.63). After 100 years all twelve cities of the full check pass, with 1.5% fewer people in all. Single cities differ by up to a third either way; “worn debt”, which starts year 30 in debt, falls from 44,500 to 28,200.
-  - A city pays more for park land only as far as it has money to spare. Paying city prices at any time cost young cities more growth.
-  - Look at: whether parks merge in a running city; where new universities go; whether something closes that is still needed.
-  - Esther, 2026-12-30: not much change yet in her existing city of a million; still to be tested in a new city.
+- [ ] T117 Closing public buildings that are no longer needed.
+  - A building that is less than half full closes, whatever its kind, if the others have room and hardly anybody is worse off. Tiny parks close once they are worn.
+  - Esther, 2026-12-30: no oddly empty public buildings noticed in more than 100 years, probably good. The economy hardly shifted in that city, so it is still open whether enough closes in a decline.
+  - Look at: whether empty buildings close after a slump, and whether something closes that is still needed.
 
 ## Next
 
@@ -93,7 +79,8 @@ Decided on 2026-12-25: lands differ in difficulty, but on none may a city be doo
 The street pattern stays as it is (Esther, 2026-12-28). Widening works: of 348 jammed streets, 27 were still jammed a year later and 43 after five years. But they then carry about 65% more cars, and jams appear elsewhere, mostly in the centre and in new industrial zones. Most time in jams is lost by people driving to work, only 1 to 6% by lorries. Shopping trips are not counted.
 
 - [ ] T113 Realistic streets and traffic (Esther, 2026-12-29). A direction for now, to be split into tasks that can be tested one by one. A first order:
-  - Streets drawn with lanes, pavements and pedestrian crossings, at widths that match the lanes the simulation counts. T112 is done.
+  - Streets drawn with lanes, pavements and pedestrian crossings, at widths that match the lanes the simulation counts. T112 is done. Before it is widened, a main street leaves a narrow green gap to the front gardens (Esther, 2026-12-30): the street should reach the gardens at any width.
+  - Public buildings keep their distance from their own street only, not from a second street at a corner (left over from T112).
   - Junctions: roundabouts, traffic signals, right of way. First drawn, then with an effect on how many cars get through.
   - Cars, lorries and buses that follow lanes and wait at junctions, so that jams can be seen where the simulation has them. Watch the speed in large cities.
   - Trips other than to work: shopping, school, leisure, and buses for them as well. Today buses only carry commuters, and shopping trips are not counted. Changes the economy.
