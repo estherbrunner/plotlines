@@ -16,16 +16,6 @@ None open.
   - Twelve starts over 60 years: people, contentment, density of the centre, commuting and the number of widenings differ no more than by chance; twelve test cities after 100 years have 0.4% fewer people in all. Strips are cheap: 8 million in two years in the city of 230,000.
   - Not covered: public buildings keep their distance from their own street only, not from a second street at a corner.
   - Look at: whether houses keep a credible distance from widened streets; the price of a widening in a dense centre.
-- [ ] T119 No hidden limit to the number of people (Esther, 2026-12-30: `inbox/2026-12-30-090153-…`, city 7, year 250, which collapsed after reaching 920,000 people).
-  - Above 919,600 people nobody could move in. The tables for people, households, homes and firms now grow with the city, also in saved cities.
-  - The limit does cause the decline. Three cities of about 33,000 people, where nobody could move in from year 35 on: within 20 years wages rose by a fifth to a quarter, export jobs fell by about a third, rents by about 40%, and debt grew. The same cities without a limit kept growing.
-  - Cities that only stopped buying land kept growing for the 60 years tested, by building more densely, without this decline.
-  - Lifting the limit after 20 years: debt rises for about another 10 years, wages are back to normal after about 10, and by year 25 the cities are a third to nearly a half larger. Contentment falls below what it was, to about 0.4.
-  - Not measured: speed and memory of a healthy city well beyond a million people.
-  - Look at: whether people move in again in the city that collapsed, and whether wages come down over the next ten years; whether the game stays fast enough beyond a million.
-- [ ] T97 Hotels one can tell from flats (Esther, 2026-12-30: after a long search she found two small ones, which looked like flats above shops).
-  - The name stands on the facade, on the roof of larger ones, and a roof covers the way in. In the garden there is a pool, and a restaurant in a pavilion where there is room. Without a garden the pool lies on the roof.
-  - There are still only few hotels: one or two in a city of 60,000.
 - [ ] T115 Fewer pocket parks, T116 large public buildings where people live, T117 closing what is no longer needed.
   - Analysed in four cities of about 180,000 people after 100 years, and in Esther's city (`inbox/2026-12-30-034613-…`, city 7), replayed up to year 175 and 360,000 people; the replay differs in detail. Parks: 28 to 39 pocket parks of 350 m² against 2 to 5 larger ones, in the replay 112 against 4. Higher education: the later ones on the edge of the city; in the replay a university between factories, 0% used, nobody living within 500 m. Empty buildings: hardly any up to 180,000 people, in the replay about 20 of 300, whose land is worth one month of income.
   - Causes: a pocket park counted as room for 4,000 people however small it was; parks, vocational schools and universities never closed; how few people live around a place hardly counted.
@@ -35,6 +25,7 @@ None open.
   - Cities grow a little more slowly: after 70 years, twelve different starts on two gentle lands have about 7% fewer people, just more than chance explains, probably because there is less room in their parks; contentment differs little (0.60 instead of 0.63). After 100 years all twelve cities of the full check pass, with 1.5% fewer people in all. Single cities differ by up to a third either way; “worn debt”, which starts year 30 in debt, falls from 44,500 to 28,200.
   - A city pays more for park land only as far as it has money to spare. Paying city prices at any time cost young cities more growth.
   - Look at: whether parks merge in a running city; where new universities go; whether something closes that is still needed.
+  - Esther, 2026-12-30: not much change yet in her existing city of a million; still to be tested in a new city.
 
 ## Next
 
@@ -49,7 +40,7 @@ T92 (trees) fits in whenever a small graphics task does.
 - [ ] T84 Realistic buildings in the city. Step 1 is done: a pattern book (`buildings.html`) with a home, flats above a shop and a factory that adapt to plot, slope, street, sun and floors.
   - Step 2 is done, confirmed by Esther on 2026-12-28.
   - Step 3: patterns for the rest, in parts that can be tested one by one. Until then they stay plain.
-    - 3a, offices, research, shops and hotels, is done: Esther recognises offices and shops, and stepped blocks convince (2026-12-28). Hotels are drawn but hardly ever appear, see T97.
+    - 3a, offices, research, shops and hotels, is done: Esther recognises offices and shops, and stepped blocks convince (2026-12-28). Hotels are recognisable too (Esther, 2026-12-30).
     - 3b, schools, universities, hospitals, police, fire stations, courts and prisons, is done: Esther finds them quite recognisable (2026-12-29).
     - 3c: plants for power, water, waste and sewage, bus depots and landmarks; parks are done with T108. Then their letter signs go as well (T103).
 - [ ] T92 Trees of one kind. In the woods and on open land they are smooth balls and cones up to 25 m high, in gardens leafy ones of about 6 m (`inbox/2026-12-28-144407-…`). Esther prefers the garden trees, but wants to keep the trees that are typical of each climate zone. Draw the wild ones with leaves in the same way, one shape per typical tree (broad crowns, firs, cypresses, palms), at sizes that go with the houses, and let gardens use some of them. Watch the speed: there are many more of them, so from afar they stay simple, in the same colours and outlines. Some also stand in the street (`inbox/2026-12-28-145255-…`).
