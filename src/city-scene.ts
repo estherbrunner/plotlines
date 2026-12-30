@@ -8,7 +8,7 @@ import { PARK, LANDMARK } from './services.ts'
 import { footprint } from './footprint.ts'
 import { HALF, LANE } from './streets.ts'
 import { buildable, passing, yard } from './line.ts'
-import { rough, turning, within, yard as yardWithin, type Border, type Yard } from './yard.ts'
+import { rough, turning, size as yardSize, within, yard as yardWithin, type Border, type Yard } from './yard.ts'
 import { forget } from './building-scene.ts'
 import { CityBuildings, LEVEL, LIFT, patternOf, type Built } from './city-buildings.ts'
 import { civicOf, shaped } from './civic.ts'
@@ -311,8 +311,12 @@ export class CityScene {
       for (let b = 0; b < D; b++) for (let a = 0; a < N; a++) { const o = base + b * (N + 1) + a; idx.push(o, o + N + 1, o + 1, o + 1, o + N + 1, o + N + 2) }
       if (ground) for (const q of ground.rough.pieces.slice(1)) {
         const o = pos.length / 3, up = turning(q) < 0
+        // the drive to works that lie behind other plots: the part at the street
+        const mx = q.reduce((t, v, i) => i % 2 ? t : t + v, 0) / (q.length / 2), my = q.reduce((t, v, i) => i % 2 ? t + v : t, 0) / (q.length / 2)
+        const drive = r && !r.park && large && yardSize(q) < 2000 && ground.rough.edges.some(e => { if (e[4]) return false; const x = (e[0] + e[2]) / 2, y = (e[1] + e[3]) / 2, l = Math.hypot(mx - x, my - y) || 1; return within(q, x + (mx - x) / l * .5, y + (my - y) / l * .5) })
+        const tint = drive ? [.11, .12, .15] : tone
         // long ones in several pieces, to follow the ground
-        const n = q.length === 8 ? Math.max(1, Math.ceil(Math.hypot(q[2] - q[0], q[3] - q[1]) / 12)) : 0, put = (x: number, z: number) => { pos.push(x, this.land.heightAt(x, z) + .15, z); col.push(...tone) }, face = (a: number, b: number, c: number) => idx.push(o + a, o + (up ? b : c), o + (up ? c : b))
+        const n = q.length === 8 ? Math.max(1, Math.ceil(Math.hypot(q[2] - q[0], q[3] - q[1]) / 12)) : 0, put = (x: number, z: number) => { pos.push(x, this.land.heightAt(x, z) + .15, z); col.push(...tint) }, face = (a: number, b: number, c: number) => idx.push(o + a, o + (up ? b : c), o + (up ? c : b))
         if (!n) { for (let k = 0; k < q.length; k += 2) put(q[k], q[k + 1]); for (let k = 1; k + 1 < q.length / 2; k++) face(0, k, k + 1) }
         for (let k = 0; n && k <= n; k++) for (const [i, j] of [[0, 2], [6, 4]]) put(q[i] + (q[j] - q[i]) * k / n, q[i + 1] + (q[j + 1] - q[i + 1]) * k / n)
         for (let k = 0; k < n; k++) { face(k * 2, k * 2 + 2, k * 2 + 3); face(k * 2, k * 2 + 3, k * 2 + 1) }

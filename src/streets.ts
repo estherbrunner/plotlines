@@ -12,6 +12,8 @@ export const INCLINE = .1
 export const HALF = [5, 8]
 /** between the edge of a street and the plots along it */
 export const VERGE = 1.5
+/** how wide the drive is to a large plot that lies behind others */
+export const DRIVE = 9
 /** how often the city can widen a street, and by how many metres to each side */
 /** metres within which a road to a neighbour joins one that is there already */
 const MERGES = 42

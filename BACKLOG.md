@@ -19,6 +19,7 @@ None open.
   - Cities saved before this cannot be opened any more.
   - A lane costs the city nothing so far, and traffic is counted on the street it leaves.
   - Measured over twelve starts: 17% fewer people after 30 years (5.9 standard errors), 13% after 45, 10% after 60 (2.2 standard errors); wellbeing equal or better, shorter ways to work, less debt. There are about 30% fewer, larger plots at the start, so fewer owners build at a time, and the city lays fewer new streets. Founding a city takes about 10 s instead of 6 s.
+  - First finding (Esther, 2026-12-30, `inbox/T120-ponds-along-road.png`, `T120-landfill-along-road.png`): settling ponds, landfill and coal plant stood in a row along the street. The founders had filled every plot with houses first and then cleared a row of them, half a hectare instead of three to five. Now power plants, waste and sewage get one large plot behind those at the street, with a drive nine metres wide. Existing works stay where they are until they are replaced. Not yet for prisons. Twelve starts: no fewer people after 60 years.
   - Look at: the shapes of plots in the city and as it grows; lanes; very large gardens or yards where one owner took the rest of a block; whether growth feels too slow.
 
 ## Next

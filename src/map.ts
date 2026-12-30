@@ -1,8 +1,8 @@
 import { Rng } from './rng.ts'
-import { plan, HALF, INCLINE, VERGE, type Branch, type Network, type Street } from './streets.ts'
+import { plan, DRIVE, HALF, INCLINE, VERGE, type Branch, type Network, type Street } from './streets.ts'
 import type { Ground } from './ground.ts'
 import { buildable, passing } from './line.ts'
-import { area as extentOf, facing, inside, LAND, LANE, settle, SIDE, MAIN, split, touch, type Opening, type Piece, type Point } from './blocks.ts'
+import { area as extentOf, facing, inside, LAND, LANE, settle, SIDE, MAIN, split, pt, touch, type Opening, type Piece, type Point } from './blocks.ts'
 import { beside, border, box, covers, leftovers, lot, minus, needed, road, shaven, stretch, united } from './parcels.ts'
 
 export const BLOCK = 100
@@ -18,6 +18,8 @@ const DEPTHS = [30, 24, 18]
 const SMALL = 250, LARGE = .03
 /** metres between a plot and the water */
 const BANK = 4
+/** metres from the street to a remote site behind the plots there */
+const BEHIND = [40, 65, 100]
 /** how far a large plot may lie behind a bend of its street, tried in this order, and metres between it and the water */
 const RECESS = [1, 7, 15], SHORE = 8
 /** proportions tried for a large plot: depth to width */
@@ -53,7 +55,7 @@ class Cells {
   }
 }
 
-export interface Lot { q: number[]; x: number; y: number; area: number; s: number; /** 0 to 1 along its street */ near: number; site?: boolean; slope?: number; /** the ordinary plots there */ under?: number[]; shape: Piece }
+export interface Lot { q: number[]; x: number; y: number; area: number; s: number; /** 0 to 1 along its street */ near: number; site?: boolean; /** of its street, 1 or -1 */ side?: number; slope?: number; /** the ordinary plots there */ under?: number[]; shape: Piece }
 
 /** Do two shapes of four corners overlap, or come nearer to each other than `gap`? The second starts at `o` in its list. */
 const overlap = (a: ArrayLike<number>, b: ArrayLike<number>, o = 0, gap = 0) => {
@@ -403,14 +405,16 @@ export class CityMap {
   private within(s: Piece, land: Piece) { let x = 0, y = 0; for (const c of s.at) { x += c[0] / s.at.length; y += c[1] / s.at.length } return s.at.every(c => inside(land, c[0] * .95 + x * .05, c[1] * .95 + y * .05)) }
   /** land that is nearly all water or steep is not offered at all */
   private shed(q: Piece) { const [x0, y0, x1, y1] = box(q); let n = 0, all = 0; for (let x = x0 + 5; x < x1; x += 10) for (let y = y0 + 5; y < y1; y += 10) if (inside(q, x, y)) { all++; if (this.firm(x, y)) n++ } return n > all * .15 ? [q] : [] }
-  /** Large plots of about so many m² that could be laid out along street e, for one building. They may take the place of ordinary plots, but not of `fixed` ones, and lie on tiles that `own` allows. */
-  sites(e: number, area: number, fixed: (p: number) => boolean, own: (tile: number) => number): Lot[] {
+  /** Large plots of about so many m² that could be laid out along street e, for one building. They may take the place of ordinary plots, but not of `fixed` ones, and lie on tiles that `own` allows. `remote`: behind the plots at the street, with a drive of their own. */
+  sites(e: number, area: number, fixed: (p: number) => boolean, own: (tile: number) => number, remote = false): Lot[] {
     const s = e >> 1, { path: p, major } = this.net.streets[s], L = p.length, { ground } = this, found: Lot[] = []
     if (this.crossing[e] >= 0 || this.plots + 40 > this.area.length) return found
-    const m = (L >> 2) * 2, ax = p[Math.max(0, m - 4)], ay = p[Math.max(0, m - 4) + 1], bx = p[Math.min(L - 2, m + 4)], by = p[Math.min(L - 2, m + 4) + 1], l = Math.hypot(bx - ax, by - ay) || 1, ux = (bx - ax) / l, uy = (by - ay) / l
+    for (const m of remote ? [(L >> 2) * 2, (L >> 3) * 2, (L * 3 >> 3) * 2] : [(L >> 2) * 2]) {
+    const ax = p[Math.max(0, m - 4)], ay = p[Math.max(0, m - 4) + 1], bx = p[Math.min(L - 2, m + 4)], by = p[Math.min(L - 2, m + 4) + 1], l = Math.hypot(bx - ax, by - ay) || 1, ux = (bx - ax) / l, uy = (by - ay) / l
     for (const side of [1, -1]) {
       const vx = -uy * side, vy = ux * side
-      search: for (const part of [1, .75]) for (const shape of SHAPES) for (const back of RECESS) for (const slide of [0, .3, -.3]) {
+      if (found.some(l => l.side === side)) continue
+      search: for (const part of remote ? [1, .75, .56] : [1, .75]) for (const shape of SHAPES) for (const back of remote ? BEHIND : RECESS) for (const slide of [0, .3, -.3]) {
         const deep = Math.sqrt(area * part * shape), wide = area * part / deep, edge = Math.max(HALF[+major] + VERGE, this.half(e)) + back
         const put = (a: number, b: number) => [p[m] + ux * (a + slide * wide) + vx * b, p[m + 1] + uy * (a + slide * wide) + vy * b], q = [...put(-wide / 2, edge), ...put(wide / 2, edge), ...put(wide / 2, edge + deep), ...put(-wide / 2, edge + deep)], [x, y] = put(0, edge + deep / 2)
         if (Math.min(...q) < 10 || Math.max(...q) > this.size - 10 || [0, 2, 4, 6].some(k => !own(this.tileAt(q[k], q[k + 1])))) continue
@@ -420,18 +424,23 @@ export class CityMap {
         const x0 = Math.min(q[0], q[2], q[4], q[6]), x1 = Math.max(q[0], q[2], q[4], q[6]), y0 = Math.min(q[1], q[3], q[5], q[7]), y1 = Math.max(q[1], q[3], q[5], q[7])
         for (const k of this.ways.within(x0, y0, x1, y1)) if (overlap(q, this.strips[k])) { bad = true; break }
         if (bad) continue
-        const under = [...this.plotsAt(q)]
+        const near = Math.max(HALF[+major] + VERGE, this.half(e)) + RECESS[0], drive = remote ? [[-DRIVE / 2, near], [DRIVE / 2, near], [DRIVE / 2, edge], [-DRIVE / 2, edge]].map(([a, b]) => [p[m] + ux * a + vx * b, p[m + 1] + uy * a + vy * b]) : [], way = drive.flat()
+        if (remote && (Array.from({ length: Math.ceil((edge - near) / 4) + 1 }, (_, k) => put(-slide * wide, Math.min(edge, near + k * 4))).some(([x, y]) => !own(this.tileAt(x, y)) || !this.firm(x, y)) || [...this.ways.within(Math.min(...drive.map(c => c[0])), Math.min(...drive.map(c => c[1])), Math.max(...drive.map(c => c[0])), Math.max(...drive.map(c => c[1])))].some(k => overlap(way, this.strips[k])))) continue
+        const under = [...new Set([...this.plotsAt(q), ...remote ? this.plotsAt(way) : []])]
         if (under.some(fixed)) continue
         let slope = 0, n = 0
         for (let a = -wide / 2; a <= wide / 2 && !bad; a += 15) for (let b = edge; b <= edge + deep; b += 15) { const [gx, gy] = put(a, b), g = ground.slope(gx, gy); slope += g; n++; if (g > STEEP || ground.shore(gx, gy) < SHORE || ground.tidal(gx, gy)) { bad = true; break } }
         if (bad || slope / (n || 1) > TILTED) continue
         // from the left to the right, seen from the street
-        found.push({ q: side > 0 ? q : [q[2], q[3], q[0], q[1], q[6], q[7], q[4], q[5]], x, y, area: wide * deep, s, near: .5 + slide, site: true, slope: slope / (n || 1), under, shape: { at: (side > 0 ? [0, 2, 4, 6] : [0, 2, 4, 6]).map(k => [q[k], q[k + 1]] as Point), by: [major ? MAIN : SIDE, 0, 0, 0] } })
+        const quad = side > 0 ? q : [q[2], q[3], q[0], q[1], q[6], q[7], q[4], q[5]], [c0, c1, c2, c3] = [0, 2, 4, 6].map(k => pt(quad[k], quad[k + 1])), [d0, d1, d2, d3] = (side > 0 ? drive : [drive[1], drive[0], drive[3], drive[2]]).map(c => c && pt(c[0], c[1])), kind = major ? MAIN : SIDE
+        found.push({ side, q: quad, x, y, area: wide * deep, s, near: remote ? .5 : .5 + slide, site: true, slope: slope / (n || 1), under, shape: remote ? { at: [d0, d1, d2, c1, c2, c3, c0, d3], by: [kind, 0, 0, 0, 0, 0, 0, 0] } : { at: [c0, c1, c2, c3], by: [kind, 0, 0, 0] } })
         break search
       }
-    }
+    } }
     return found
   }
+  /** does a large plot lie behind others, with a drive to the street? */
+  remote(p: number) { return this.site[p] > 0 && this.shapes[p]!.at.length > 6 }
   /** gives plot p other land */
   redraw(p: number, to: Piece) {
     const a = extentOf(to)

@@ -143,6 +143,8 @@ const TIGHT = [.25, .35, .5], SMALL_PARK = .15, TOGETHER = 16
 const settles = (s: Site) => s.what === 'new' || s.what === 'replace' || s.what === 'depot'
 /** what having all the plots it wants is worth to a facility, as a share of what it costs to build */
 const SPACE = .25
+/** power plants, waste and sewage lie behind the plots at the street where there is room */
+const remote = (k: number) => k < ESSENTIAL && KINDS[k].effect < -.2
 /** metres within which people count as living around a place */
 const AMONG = 400
 /** a place with fewer people around it than this part of what most have around their home is lonely, and what that costs a facility at worst, as a share of what it costs to build: a school that children walk to, and one that serves the whole city */
@@ -279,13 +281,13 @@ export class Services {
       for (let i = 0; i < n; i++) {
         const [s] = this.search(k, [level], 100 + i, true)
         if (s) this.build(k, s, true)
-        this.assign(k)
+        this.tidy(); this.assign(k)
       }
       // a large one also needs them near enough to everybody
       for (let i = 0; i < 8 && k !== PARK && this.outOfReach(k) > Math.min(1500, sim.o.people * .04) * share(k); i++) {
         const [s] = this.search(k, [0], 200 + i, true)
         if (!s) break
-        this.build(k, s, true); this.assign(k)
+        this.build(k, s, true); this.tidy(); this.assign(k)
       }
     }
     const staff = sim.o.people * .012 * 1.2, level = staff <= TOWN.capacity * CLASSES[0].size ? 0 : staff <= TOWN.capacity ? 1 : 2, hall = this.ownSite(HALL, level, clamp(Math.ceil(staff / TOWN.capacity / CLASSES[level].size), 1, HALL_MOST / 2))
@@ -1047,13 +1049,13 @@ export class Services {
 
   /** large plots laid out while ministers look around, for as long as one of them wants to build there */
   trial = new Set<number>()
-  /** Large plots at a junction for a building that would really take so many hectares, laid out where there is room: on open land, or on plots nobody has built on. */
-  sites(wide: number, node: number): number[] {
+  /** Large plots at a junction for a building that would really take so many hectares, laid out where there is room: on open land, or on plots nobody has built on. `remote`: behind the plots at the street, with a drive. Founders may clear the houses in the way: nobody has moved in yet. */
+  sites(wide: number, node: number, remote = false, founding = false): number[] {
     const { sim } = this, { map: m, traffic: t } = sim, out: number[] = []
     if (!wide) return out
-    for (const p of this.nodePlots[node]) if (this.trial.has(p) && !this.meant.has(p) && !sim.bPub[p] && !sim.underway(p) && m.area[p] > wide * 1e4 * FITS[0] && m.area[p] < wide * 1e4 * FITS[1]) out.push(p)
+    for (const p of this.nodePlots[node]) if (this.trial.has(p) && m.remote(p) === remote && !this.meant.has(p) && !sim.bPub[p] && !sim.underway(p) && m.area[p] > wide * 1e4 * FITS[0] && m.area[p] < wide * 1e4 * FITS[1]) out.push(p)
     if (out.length) return out
-    for (let j = m.inStart[node]; j < m.inStart[node + 1]; j++) { const e = m.inLink[j] & ~1; if (t.built[e]) for (const l of m.sites(e, wide * 1e4, sim.fixed, k => sim.open[k])) { const p = sim.outline(l); m.pnode[p] === node || this.move(p, node); this.trial.add(p); out.push(p) } }
+    for (let j = m.inStart[node]; j < m.inStart[node + 1]; j++) { const e = m.inLink[j] & ~1; if (t.built[e]) for (const l of m.sites(e, wide * 1e4, founding ? p => sim.bPub[p] > 0 || m.site[p] > 0 : sim.fixed, k => sim.open[k], remote)) { const p = sim.outline(l); m.pnode[p] === node || this.move(p, node); this.trial.add(p); out.push(p) } }
     return out
   }
   /** a large plot faces a street between two junctions: it belongs to the one it was looked for at */
@@ -1497,7 +1499,9 @@ export class Services {
       const good = spots.filter(x => this.permitted(x.node, k, level)).sort((a, b) => value(b) - value(a))
       // rather a little cramped in the right place than spacious in the wrong one
       const area = e.wide[level], lots = (count: number, from: typeof spots, least: boolean) => { for (const x of from) for (const p of this.nodePlots[x.node]) look(x, this.lot(p, count, least ? this.least(area, x.node, k) : 0), SPACE * count / e.plots[level]) }
-      if (area) {
+      // works people would rather not see need a lorry's way to the street, not a place at it
+      if (area && remote(k)) for (let i = 0; !best && i < good.length; i += 12) for (const x of good.slice(i, i + 12)) for (const p of this.sites(area, x.node, true, founding)) look(x, [p], ROOMY)
+      if (area && !best) {
         lots(e.plots[level], good.slice(0, 16), true)
         const large = (from: typeof spots) => { /* a pocket park needs no site of its own */ if (k !== PARK || level) for (const x of from) for (const p of this.sites(area, x.node)) look(x, [p], ROOMY) }
         large([...good.slice(0, 16), ...good.filter((x, i) => i > 15 && wide.includes(x.node)).slice(0, 12)])
@@ -1555,7 +1559,7 @@ export class Services {
     // the streets that lead there are ready before it opens
     if (!free && (s.what === 'new' || s.what === 'replace')) for (const e of s.links ?? []) sim.broaden(e)
     for (const p of s.plots) this.bought.delete(p)
-    if (free) { for (const p of s.plots) if (sim.bCls[p] >= 0) sim.demolish(p) }
+    if (free) { for (const p of s.plots) { if (sim.bCls[p] >= 0) sim.demolish(p); if (sim.map.site[p]) sim.gather(p, 0) } }
     else for (const p of s.plots) sim.buyPlot(p, s.land / s.plots.length)
     const plots = free || k === PARK ? s.plots : this.unite(s.plots)
     for (const p of plots) { sim.bPub[p] = k + 1; sim.bCls[p] = -1; sim.setOwner(p, -1); if (k !== PARK) sim.woods[p] = 0; sim.bBusy[p] = free ? 0 : 1 }
