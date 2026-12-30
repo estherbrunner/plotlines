@@ -8,6 +8,13 @@ None open.
 
 ## Ready to test
 
+- [ ] T119 No hidden limit to the number of people (Esther, 2026-12-30: `inbox/2026-12-30-090153-…`, city 7, year 250, which collapsed after reaching 920,000 people).
+  - Above 919,600 people nobody could move in. The tables for people, households, homes and firms now grow with the city, also in saved cities.
+  - The limit does cause the decline. Three cities of about 33,000 people, where nobody could move in from year 35 on: within 20 years wages rose by a fifth to a quarter, export jobs fell by about a third, rents by about 40%, and debt grew. The same cities without a limit kept growing.
+  - Cities that only stopped buying land kept growing for the 60 years tested, by building more densely, without this decline.
+  - Lifting the limit after 20 years: debt rises for about another 10 years, wages are back to normal after about 10, and by year 25 the cities are a third to nearly a half larger. Contentment falls below what it was, to about 0.4.
+  - Not measured: speed and memory of a healthy city well beyond a million people.
+  - Look at: whether people move in again in the city that collapsed, and whether wages come down over the next ten years; whether the game stays fast enough beyond a million.
 - [ ] T97 Hotels one can tell from flats (Esther, 2026-12-30: after a long search she found two small ones, which looked like flats above shops).
   - The name stands on the facade, on the roof of larger ones, and a roof covers the way in. In the garden there is a pool, and a restaurant in a pavilion where there is room. Without a garden the pool lies on the roof.
   - There are still only few hotels: one or two in a city of 60,000.
@@ -23,11 +30,10 @@ None open.
 
 ## Next
 
-1. T119: no hidden limit at 919,600 people. A fault, and it probably ruined a city of Esther's.
-2. T112: a building line, so that streets can be widened later. Before T100, which hands out the land next to the streets.
-3. T100: no awkward gaps between plots.
-4. T114: a town hall.
-5. T113: realistic streets and traffic, a new topic (Esther, 2026-12-29). Perhaps after T92.
+1. T112: a building line, so that streets can be widened later. Before T100, which hands out the land next to the streets.
+2. T100: no awkward gaps between plots.
+3. T114: a town hall.
+4. T113: realistic streets and traffic, a new topic (Esther, 2026-12-29). Perhaps after T92.
 
 T92 (trees) fits in whenever a small graphics task does.
 
@@ -46,7 +52,6 @@ T92 (trees) fits in whenever a small graphics task does.
 
 ## Safe running cities
 
-- [ ] T119 No hidden limit to the number of people (Esther, 2026-12-30: a city of 915,414 people that collapsed after year 200). The tables for people hold 968,000 on the usual map, and at 95% of that, 919,600, nobody can move in any more (`pCap` in `src/sim.ts`). In her charts the number of people is a flat line from then on; at the same time wages begin to rise and rents and land prices to fall, later the city runs into debt. Probably firms no longer find workers, pay more and more, and exports no longer pay; to be checked. The tables should grow with the city, also in saved cities, or the game has to say why nobody comes. Look at the speed and memory beyond a million people, and at whether a city that stops growing for another reason, such as lack of land, declines the same way.
 - [ ] T3 Replay a report: bring a city to the reported month and camera. It has to run in the browser: replays there are exact, but Node rounds exp, sin and the like differently and ends up with another city. A browser update can do the same to old reports, so compare the fingerprint and say so. As cities are saved now (T52), a report could carry the saved city instead, about 10 to 40 MB. A start: `inbox/tools/rec.mjs` replays a report in the browser's worker and keeps what it sent, `play.mjs` shows it again within seconds; all nine reports of 2026-12-28 came out exactly.
 
 ## Budget and ministers

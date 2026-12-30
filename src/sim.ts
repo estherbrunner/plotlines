@@ -317,7 +317,7 @@ export class Sim {
     this.traffic = new Traffic(m, reached)
     this.bLand = f32(B)
     this.into = m.into; this.after = m.after; this.before = m.before
-    // room to grow to the whole map
+    // enough for most cities; `room` makes more
     const P = this.pCap = Math.max(o.people * 3 + 60000, o.tiles ? T * T * 8000 : 0), H = this.hCap = P, U = this.uCap = P + 4000, F = this.fCap = Math.max(o.people * .4 + 12000, P * .15) | 0
     this.pUid = i32(P); this.pAge = new Int16Array(P); this.pHh = i32(P).fill(-1); this.pFirm = i32(P).fill(-1); this.pSkill = f32(P); this.pNext = i32(P).fill(-1)
     this.pTaste = f32(P * WANTS); this.pCar = new Uint8Array(P); this.pBus = new Uint8Array(P); this.pMin = f32(P); this.pSchool = f32(P)
@@ -739,6 +739,25 @@ export class Sim {
     this.offices = Array.from({ length: this.fTop }, (_, f) => f).filter(f => this.fSector[f] === CITY)
     this.services.found()
     for (let h = 0; h < this.hTop; h++) this.hLook[h] = 1
+  }
+
+  /** Larger tables for people, households, units and firms before they are full, with room to spare for the month ahead. Only between two steps, when nobody holds on to a table. */
+  room() {
+    const all = this as unknown as Record<string, unknown>
+    for (const k of ['p', 'h', 'u', 'f']) {
+      const cap = all[k + 'Cap'] as number
+      if (all[k + 'Top'] as number < cap * .85) continue
+      const more = Math.ceil(cap * 1.25)
+      for (const [name, a] of Object.entries(all)) {
+        if (name[0] !== k || !/^.[A-Z]/.test(name) || !(ArrayBuffer.isView(a))) continue
+        const old = a as Float64Array, width = old.length / cap
+        if (!Number.isInteger(width)) throw Error(`${name} does not belong to its table`)
+        // the end was never used, so it still holds what the table was filled with
+        const b = new (old.constructor as Float64ArrayConstructor)(more * width).fill(old[old.length - 1])
+        b.set(old); all[name] = b
+      }
+      all[k + 'Cap'] = more
+    }
   }
 
   newPerson(h: number, ageMonths: number, r: Rng, a = -1, b = a) {
@@ -1852,8 +1871,6 @@ export class Sim {
       if (settled && h01(o.seed, this.hUid[h], month, 53) < 1 / (1 + Math.exp((gap + .55) / .12))) { this.c.left += this.hSize[h]; this.dissolve(h, -1) }
     }
     if (!settled) return
-    // the tables have a fixed size; births still need room
-    if (this.pTop - this.pFree.length > this.pCap * .95) return
     const n = Math.ceil(this.hTop * .012 * o.drive), pay = this.meanWage() / WAGE0
     let eager = 0
     for (let k = 0; k < n; k++) {
@@ -2456,6 +2473,7 @@ export class Sim {
 
   // ---------- one month ----------
   step() {
+    this.room()
     const c = this.c
     for (const k of Object.keys(c) as (keyof typeof c)[]) c[k] = 0
     const run = (name: string, fn: () => void) => { const t = performance.now(); fn(); this.timing[name] = (this.timing[name] ?? 0) + performance.now() - t }

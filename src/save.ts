@@ -12,7 +12,7 @@ type Table = Float32Array | Float64Array | Int8Array | Int16Array | Int32Array |
 const TABLES = Object.fromEntries([Float32Array, Float64Array, Int8Array, Int16Array, Int32Array, Uint8Array, Uint16Array, Uint32Array].map(T => [T.name, T])) as unknown as Record<string, new (n: number) => Table>
 const plain = (x: object) => { const p = Object.getPrototypeOf(x); return p === Object.prototype || p === null }
 
-/** How much of a table differs from its last value, which fills most of it. Compares four bytes at a time, as the tables have room for a million people. */
+/** How much of a table differs from its last value, which fills most of it. Compares four bytes at a time, as the tables have room for a million people and more. */
 const filled = (a: Table) => {
   const B = a.BYTES_PER_ELEMENT, f = a[a.length - 1]
   let n = a.length
@@ -49,7 +49,7 @@ export const freeze = (root: object, without: object[] = []) => {
   return go(root)
 }
 
-/** Fields added since, which older cities do without: they keep what a new city has, and tables start empty. Only for what may start at any time. */
+/** Fields added since, which older cities do without: they keep what a new city has, and tables start empty. Only for what may start at any time, and not for tables of people, households, units or firms: those of a saved city may be longer than a new city's. */
 const SINCE = new Set(['pots', 'gives', 'worn', 'added', 'crews', 'bShops', 'bShopCls', 'bInn', 'split', 'callers'])
 
 /** Puts a frozen state into `root`, which was just made the usual way from the same land and options. It keeps its own objects, because its methods hold on to them. */
