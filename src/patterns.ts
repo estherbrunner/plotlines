@@ -3,7 +3,7 @@ import { FRONT, footprint, type Footprint } from './footprint.ts'
 import { unit } from './rng.ts'
 import { court, fire, hospital, police, prison, school, university, type Civic, type CivicId } from './civic.ts'
 import { park } from './park.ts'
-import { ASPHALT, BRICK, CONCRETE, GLASS, GRASS, GRAVEL, Kit, METAL, PAVING, PLAIN, PLASTER, SEAM, TILES, WOOD, rgb, type Opening, type Rgb, type V3 } from './kit.ts'
+import { ASPHALT, BRICK, CONCRETE, GLASS, GRASS, GRAVEL, Kit, METAL, PAVING, PLAIN, PLASTER, SEAM, TILES, WATER, WOOD, rgb, type Opening, type Rgb, type V3 } from './kit.ts'
 
 /** a plot as the simulation knows it: corners x, z (two at the street, then the two at the back), share under the building, floors */
 export interface Site { poly: ArrayLike<number>; share: number; floors: number; seed: number; height: (x: number, z: number) => number; /** where the sun stands at noon, as a unit vector on the map */ sun: readonly [number, number]; /** a shop at the street; flats have one unless it says no */ shop?: boolean; /** what offices are used for, if not for offices */ trade?: 'lab' | 'works' | 'primary' | 'secondary' | 'vocational'; /** which part of a public building this is */ civic?: Civic; /** the plot lies in a hole cut out of the land */ rim?: boolean
@@ -545,12 +545,12 @@ export const FLAT_WALLS = hex(0xefe6d2, 0xe3cfa8, 0xd9b79a, 0xd6d8d2, 0xc3cdd0, 
 /** width of a bay on the ground floor of a block, as a rule */
 const SHOP_BAY = 3.7
 /** Where things go on the plot of a block along the street: a yard for cars or a garage below, a wing behind, the entrance, shops and their doors. Lays the ground and the foundations. */
-const arrange = (lot: Lot, d: number, /** height of the ground floor */ S: number, shops: boolean, draw: boolean, raised: boolean, frame: Rgb) => {
+const arrange = (lot: Lot, d: number, /** height of the ground floor */ S: number, shops: boolean, draw: boolean, raised: boolean, frame: Rgb, /** the ground behind is a garden, and cars park below the house */ garden = false) => {
   const W = lot.wide, x0 = -W / 2, x1 = W / 2
   const gaps = lot.gaps(x0, x1, d), back = lot.behind(0, d), street = (lot.corners[0][1] + lot.corners[1][1]) / 2
   // The yard behind is level, as far as a ramp from the street can reach its height. Where that would take high walls, or cars cannot get there, they park below the building.
   const way = gaps[1] > gaps[0] ? 1 : -1, gap = Math.max(...gaps), lane = way > 0 ? x1 + .1 : x0 - 3.2, m = lane + 1.55, long = d + lot.front(m), yard = lot.street(m) + clamp(lot.natural(0, -d - 6) - lot.street(m), -RAMP * long, RAMP * long)
-  const wanted = back > 11 && W > 9, cars = gap > 3.2 && wanted && [x0, 0, x1].every(x => [-d - 1, -d - 6, -d - 11.4].every(z => !lot.holds(x, z, 0) || Math.abs(lot.natural(x, z) - yard) < 1.7))
+  const wanted = back > 11 && W > 9, cars = !garden && gap > 3.2 && wanted && [x0, 0, x1].every(x => [-d - 1, -d - 6, -d - 11.4].every(z => !lot.holds(x, z, 0) || Math.abs(lot.natural(x, z) - yard) < 1.7))
   // a deep plot gets a wing: along the side that shades the yard least, but never in the way of the cars, and only as far back as the ground does not bury it
   const right = cars ? way < 0 : lot.sunny(1, 0) < lot.sunny(-1, 0), wx: [number, number] = right ? [x1 - 10, x1] : [x0, x0 + 10]
   let wz = -lot.deep
@@ -841,6 +841,54 @@ const office: Pattern = {
   },
 }
 
+const TURQUOISE = rgb(0x2fb4c8), DECK = rgb(0xb8936a)
+/** A deck with a pool in it, from x0 to x1 and z0 to z1, its top at height y; it reaches down to `foot`. */
+const poolDeck = (lot: Lot, x0: number, x1: number, z0: number, z1: number, y: number, foot: number, brand: Rgb, edge = 1.3) => {
+  const { kit } = lot, w = x1 - x0, d = z1 - z0, along = w >= d
+  // people lie on one of the long sides, and walk around the others
+  const beds = (along ? d : w) > 6.4 ? 2.6 : edge, a = along ? x0 + edge : x0 + beds, b = x1 - edge, c = along ? z0 + beds : z0 + edge, e = z1 - edge
+  for (const [p, q, r, s] of [[x0, z0, x1, c], [x0, e, x1, z1], [x0, c, a, e], [b, c, x1, e]]) kit.box(p, foot, q, r, y, s, CONCRETE, STONE, WOOD, DECK)
+  kit.flat([[a, y - .18, e], [b, y - .18, e], [b, y - .18, c], [a, y - .18, c]], WATER, TURQUOISE)
+  if (beds > edge) for (let k = 0, n = Math.floor((along ? b - a : e - c) / 1.5); k < n; k++) {
+    const t = (k + .5) / n, x = along ? a + (b - a) * t : x0 + 1.1, z = along ? z0 + 1.1 : c + (e - c) * t
+    kit.put('lounger', x, y, z, along ? 0 : Math.PI / 2); if (k % 3 === 1) kit.put('parasol', x + (along ? .75 : 0), y, z + (along ? 0 : .75), 0, brand)
+  }
+}
+/** The garden of a hotel: a terrace of the restaurant next to the house, a pool, and a pavilion where there is room for one. Returns whether the pool fits. */
+const hotelGarden = (lot: Lot, plan: ReturnType<typeof arrange>, d: number, frame: Rgb, brand: Rgb) => {
+  const { kit } = lot, W = lot.wide, { wing, right, wx, wz } = plan, l0 = wing && !right ? wx[1] + .6 : -W / 2, r0 = wing && right ? wx[0] - .6 : W / 2, lies = (x0: number, x1: number, z0: number, z1: number) => { const h = [x0, (x0 + x1) / 2, x1].flatMap(x => [z0, (z0 + z1) / 2, z1].map(z => lot.natural(x, z))); return { low: Math.min(...h), high: Math.max(...h) } }
+  // one pool is enough for a house in several sections
+  if (lot.joint(-1) !== undefined) return true
+  // the largest that fits, straight behind the house or further to the back
+  let best: { x0: number; x1: number; z0: number; z1: number; y: number; low: number } | undefined, most = 0
+  const deepest = Math.min(...lot.corners.map(c => c[1]))
+  for (const long of [16, 14, 12, 10, 8.5, 7]) for (const deep of [8, 7, 6, 5]) if (deep <= long && long * deep > most) for (const off of [5.4, 4, .8]) for (const turned of [false, true]) for (const place of [.5, 0, 1]) {
+    const w = turned ? deep : long, h = turned ? long : deep, side = 1.2, [lo, hi] = lot.reach(-d - off - h / 2), a = Math.max(lo + side, wing && !right ? l0 : -1e9), b = Math.min(hi - side, wing && right ? r0 : 1e9), x0 = a + (b - a - w) * place, z1 = -d - off
+    if (long * deep <= most || b - a < w || z1 - h < deepest || !lot.free(x0, z1 - h, x0 + w, z1, .6)) continue
+    const { low, high } = lies(x0, x0 + w, z1 - h, z1)
+    if (high - low > 2.6 || high > 1.6) continue
+    most = long * deep; best = { x0, x1: x0 + w, z0: z1 - h, z1, y: high + .3, low: low - .4 }
+  }
+  if (!best) return false
+  const { x0, x1, z0, z1, y, low } = best
+  poolDeck(lot, x0, x1, z0, z1, y, low, brand); lot.take(x0 - .3, z0 - .3, x1 + .3, z1 + .3); lot.solid.push([x0, z0, x1, z1])
+  // the pavilion of the restaurant: glass under a flat roof, with tables in front of it
+  for (const [w, h] of [[9, 6], [7, 5], [5.5, 4.5]]) for (const [a, c] of [[x1 + 1.2, z1 - h], [x0 - 1.2 - w, z1 - h], [x0, z0 - 1.4 - h], [x1 - w, z0 - 1.4 - h]]) {
+    if (!lot.free(a, c, a + w, c + h, .8)) continue
+    const { low: l, high: t } = lies(a, a + w, c, c + h)
+    if (t - l > 2 || t > 2) continue
+    const Y = t + .3
+    kit.box(a, l - .4, c, a + w, Y, c + h, CONCRETE, STONE, WOOD, DECK)
+    facade(lot, [a + .5, a + w - .5, c + .4, c + h * .6], 0, 1, Y, 3.1, [false, false, false, false], { style: 'glass', kind: METAL, tint: rgb(0x6f777c), frame })
+    kit.box(a - .1, Y + 3.1, c, a + w + .1, Y + 3.35, c + h, PLAIN, frame, GRASS, rgb(0x7f8f52))
+    for (const x of [a + .2, a + w - .2]) kit.box(x - .08, Y, c + h - .28, x + .08, Y + 3.1, c + h - .12, WOOD, DECK)
+    for (let x = a + 1.4; x < a + w - 1; x += 2.2) kit.put('table', x, Y, c + h * .8, x)
+    lot.take(a - .2, c - .2, a + w + .2, c + h + .2); lot.solid.push([a, c, a + w, c + h])
+    return true
+  }
+  return true
+}
+
 const hotel: Pattern = {
   name: 'Hotel', step: 3.1,
   params: [
@@ -850,15 +898,18 @@ const hotel: Pattern = {
   build(lot, set) {
     const { kit } = lot, c = () => lot.chance(), H = 3.1, f = Math.max(2, lot.site.floors), W = lot.wide, x0 = -W / 2, x1 = W / 2, d = Math.min(lot.deep, set('depth')), raised = lot.lift(), S = set('ground')
     const tint = lot.pick(FLAT_WALLS), frame = lot.pick(FRAMES), brand = lot.pick(SHOPS), sunny = lot.sunny(0, 1) >= lot.sunny(0, -1) ? 0 : 2, skin: Skin = { style: 'rooms', kind: PLASTER, tint, frame, sunny: sunny === 2 && lot.behind(0, d) < 2 ? 0 : sunny }
-    const plan = arrange(lot, d, S, true, c() < .5, raised, frame), { gaps, back, wing, wx, wz, right, n, door, under, below, glass } = plan, near = (g: number) => g < 1.6, dx = plan.at(door), top = S + (f - 1) * H
+    const plan = arrange(lot, d, S, true, c() < .5, raised, frame, true), { gaps, wing, wx, right, n, door, under, below, glass } = plan, near = (g: number) => g < 1.6, dx = plan.at(door), top = S + (f - 1) * H, garden = hotelGarden(lot, plan, d, frame, brand)
     street0(lot, plan, d, S, false, CONCRETE, darker(tint, .75), frame, brand)
     for (let k = 0; k < n; k++) if (k !== door && (k !== under || below) && glass >= 1) kit.put(`awning:${glass}`, plan.at(k), S - 1.05, .05, 0, brand)
     facade(lot, [x0, x1, -d, 0], 1, f, S, H, [false, near(gaps[1]), false, near(gaps[0])], skin, -1, wing ? [wx[0], wx[1], Math.max(1, f - 1)] : undefined)
     annex(lot, plan, d, f, S, H, [CONCRETE, darker(tint, .75)], { ...skin, sunny: right ? 3 : 1 }, [GRASS, rgb(0x7f8f52)], brand)
-    // a name one can read from down the street, and flags at the door
-    if (f > 2) kit.put(`tower:${Math.min(9, (f - 1) * 3)}`, dx < 0 ? x0 + .3 : x1 - .3, S + .5, 0, 0, brand); else kit.put(`sign:${clamp(Math.round(W * .3), 3, 6)}`, 0, S - .62, .02, 0, brand)
+    // a name one can read from down the street, a roof over the way in, and flags beside it
+    if (f > 2) { const h = f > 4 ? 1.5 : .9, x = dx < 0 ? x0 + .1 : x1 - .1; for (const s of [1, -1]) kit.put(`hotel:${h}:1`, x, S + .4, 1, s * Math.PI / 2, brand) }
+    if (W > 9 && !lot.taken.some(t => t[0] < dx + 2.4 && t[2] > dx - 2.4 && t[1] < 3 && t[3] > .4 && t[2] - t[0] > 3)) { const a = Math.max(x0, dx - 2.6), b = Math.min(x1, dx + 2.6), z = Math.min(3.4, plan.street - .5); if (z > 1.5) { kit.box(a, 3.35, .1, b, 3.65, z, PLAIN, brand); for (const x of [a + .25, b - .25]) kit.box(x - .1, lot.ground(x, z - .3) - .1, z - .4, x + .1, 3.35, z - .2, METAL, frame) } }
     for (const e of [-1.5, 1.5]) if (lot.free(dx + e - .1, .9, dx + e + .1, 1.1, 0)) kit.put('flag', dx + e, lot.ground(dx + e, 1), 1, 0, e < 0 ? brand : rgb(0xf0ece0))
-    if (f <= set('pitched')) {
+    // where no garden has room for it, the pool lies on the roof
+    if (f <= set('pitched') && garden) {
+      kit.put(`hotel:${f > 2 ? .9 : .7}`, clamp(-dx * .4, x0 + 3, x1 - 3), S - .1, .25, 0, brand)
       const roof = lot.gable('x', x0, x1, -d, 0, top, .78, .45, TILES, lot.pick(ROOFS), PLASTER, tint, false, { w: 1.3, h: 1.6, up: .6, fit: 'sash:1.3:1.6', tint: frame }, [(lot.joint(1) ?? -1) >= 0, (lot.joint(-1) ?? -1) >= 0]), k = Math.max(1, Math.floor((W - 1) / 4))
       for (const s of [1, -1]) for (let i = 0; i < k; i++) roof.on('dormer:1.7', s, x0 + W * (i + .5) / k, .2, rgb(0x5a5753), true, -.1)
       roof.on('chimney', -1, x1 - .8, .9, undefined, true)
@@ -866,10 +917,13 @@ const hotel: Pattern = {
       // breakfast on the roof
       lot.flatRoof(x0, x1, -d, 0, top, PAVING, SLABS, PLASTER, tint, 1)
       kit.box(x0 - .12, top + .8, -.02, x1 + .12, top + 1.02, .16, PLAIN, STONE)
-      const m = (plan.entrance ? -1 : 1) * W * .28, bar = Math.min(W * .4, 9)
+      const m = (plan.entrance ? -1 : 1) * W * .28, bar = Math.min(W * .4, 9), swim = (plan.entrance ? 1 : -1) * W * .22, half = Math.min(W * .24, 6)
+      kit.put(`hotel:${clamp(W * .09, 1.2, 2.4).toFixed(1)}`, 0, top + 1.1, -.25, 0, brand)
+      const pool = !garden && d > 9 && half > 2.6
+      if (pool) poolDeck(lot, swim - half, swim + half, -d + 1.4, -2.4, top + .9, top - .1, brand, .9)
       facade(lot, [m - bar / 2, m + bar / 2, -d + 1.2, -d * .45], 0, 1, top, H, [false, false, false, false], { style: 'glass', kind: METAL, tint: rgb(0x6f777c), frame })
       kit.box(m - bar / 2 - .4, top + H, -d + .8, m + bar / 2 + .4, top + H + .25, -d * .45 + 1.2, PLAIN, rgb(0x55585c), GRAVEL, rgb(0xa9a59b))
-      for (let x = x0 + 2; x < x1 - 1.5; x += 3) for (const z of [-2.2, -d + 2.6]) if (z > -d * .45 + 2 || Math.abs(x - m) > bar / 2 + 1.6) { kit.put('table', x, top, z, x); kit.put('parasol', x, top, z, 0, brand) }
+      for (let x = x0 + 2; x < x1 - 1.5; x += 3) for (const z of [-2.2, -d + 2.6]) if ((z > -d * .45 + 2 || Math.abs(x - m) > bar / 2 + 1.6) && !(pool && Math.abs(x - swim) < half + 1.4)) { kit.put('table', x, top, z, x); kit.put('parasol', x, top, z, 0, brand) }
     }
     outside(lot, plan, d, true, brand)
     lot.finish()

@@ -46,7 +46,7 @@ const CASES: Record<PatternId, Case[]> = {
     { label: 'Corner shop', wide: 16, deep: 26, share: .4, floors: 1 }, { label: 'Shop on two floors', wide: 22, deep: 28, share: .45, floors: 2 }, { label: 'Supermarket', wide: 58, deep: 60, share: .42, floors: 1 }, { label: 'Supermarket with parking', wide: 74, deep: 42, share: .42, floors: 1, right: .02 }, { label: 'Department store', wide: 44, deep: 48, share: .5, floors: 2 }, { label: 'On a slope', wide: 40, deep: 46, share: .42, floors: 1, back: .1, right: .05 },
   ],
   hotel: [
-    { label: 'Inn', wide: 24, deep: 36, share: .35, floors: 2 }, { label: 'Hotel', wide: 32, deep: 42, share: .45, floors: 5 }, { label: 'Hotel on a slope', wide: 50, deep: 44, share: .4, floors: 5, right: .13 },
+    { label: 'Inn', wide: 24, deep: 36, share: .35, floors: 2 }, { label: 'Hotel', wide: 32, deep: 42, share: .45, floors: 5 }, { label: 'Hotel on a slope', wide: 50, deep: 44, share: .4, floors: 5, right: .13 }, { label: 'Hotel without a garden', wide: 28, deep: 22, share: .7, floors: 6 }, { label: 'Hotel on a large plot', wide: 48, deep: 60, share: .2, floors: 4, back: .05 },
   ],
   factory: [
     { label: 'Ordinary plot', wide: 72, deep: 82, share: .36, floors: 1 }, { label: 'Small', wide: 34, deep: 46, share: .4, floors: 1 }, { label: 'Deep', wide: 48, deep: 96, share: .45, floors: 1 }, { label: 'Two floors, sloping', wide: 60, deep: 70, share: .4, floors: 2, right: .06 }, { label: 'Slanting', wide: 62, deep: 74, share: .4, floors: 1, skew: 20 }, { label: 'Yard behind, little room beside', wide: 38, deep: 80, share: .55, floors: 1 }, { label: 'No way past', wide: 15, deep: 60, share: .6, floors: 1 },

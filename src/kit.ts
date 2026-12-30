@@ -186,6 +186,16 @@ const PIECES: Record<string, (...n: number[]) => Shape> = {
   bars: (w, h) => { const s = glazed(w, h, 0, 0, .06, DARK, FIXED); for (let k = 0; k <= 6; k++) { const x = -w / 2 + .05 + (w - .1) * k / 6; s.box(x - .015, 0, -.06, x + .015, h, -.03, GREY, STEEL) } return s },
   /** a square sign with an H, for hospitals */
   hsign: w => { const s = new Shape().box(-w / 2, 0, 0, w / 2, w, .15, rgb(0x1d5fa8)), t = w * .1; for (const [a, b, c, d] of [[-.28, .2, -.28 + .1, .8], [.18, .2, .28, .8], [-.18, .45, .18, .55]]) s.box(a * w, b * w, .15, c * w, d * w, .15 + t * .1, WHITE); return s },
+  /** HOTEL in letters of this height, next to each other or, `down`, below each other; both to be read from the front */
+  hotel: (h, down = 0) => {
+    const s = new Shape(), w = h * .62, t = h * .19, gap = h * .2, LETTERS = [[[0, 0, t, h], [w - t, 0, w, h], [t, h / 2 - t / 2, w - t, h / 2 + t / 2]], [[0, 0, t, h], [w - t, 0, w, h], [t, 0, w - t, t], [t, h - t, w - t, h]], [[w / 2 - t / 2, 0, w / 2 + t / 2, h - t], [0, h - t, w, h]], [[0, 0, t, h], [t, 0, w, t], [t, h - t, w, h], [t, h / 2 - t / 2, w * .85, h / 2 + t / 2]], [[0, 0, t, h], [t, 0, w, t]]]
+    const long = 5 * w + 4 * gap, high = 5 * h + 6 * gap
+    if (down) s.box(-w / 2 - gap, 0, 0, w / 2 + gap, high, .16, WHITE, TINTED)
+    else for (const y of [h * .2, h * .75]) s.box(-long / 2, y, -.06, long / 2, y + .06, 0, DARK, STEEL)
+    LETTERS.forEach((l, k) => { const x = down ? -w / 2 : -long / 2 + k * (w + gap), y = down ? high - (k + 1) * (h + gap) : 0; for (const [a, b, c, d] of l) down ? s.box(x + a, y + b, .16, x + c, y + d, .22, FRAME) : s.box(x + a, y + b, 0, x + c, y + d, .12, WHITE, TINTED) })
+    return s
+  },
+  lounger: () => new Shape().box(-.32, .28, -.35, .32, .36, .95, rgb(0xf4f0e6)).quad([-.32, .36, -.35], [.32, .36, -.35], [.32, .75, -.95], [-.32, .75, -.95], rgb(0xf4f0e6)).quad([.32, .3, -.35], [-.32, .3, -.35], [-.32, .69, -.95], [.32, .69, -.95], rgb(0xd8d2c4)).box(-.3, 0, -.3, -.24, .28, -.24, DARK).box(.24, 0, -.3, .3, .28, -.24, DARK).box(-.3, 0, .8, -.24, .28, .86, DARK).box(.24, 0, .8, .3, .28, .86, DARK),
   helipad: () => { const s = new Shape(), ring = (r0: number, r1: number, y: number, c: Rgb) => { for (let k = 0; k < 32; k++) { const p = (i: number, r: number): V3 => [r * Math.cos(i / 32 * 6.2832), y, -r * Math.sin(i / 32 * 6.2832)]; if (r0) s.quad(p(k, r0), p(k, r1), p(k + 1, r1), p(k + 1, r0), c); else s.tri([0, y, 0], p(k, r1), p(k + 1, r1), c) } }; ring(0, 5.4, .02, rgb(0x3f6b58)); ring(4.6, 5, .04, WHITE); for (const [a, b, c, d] of [[-1.4, -1.8, -.8, 1.8], [.8, -1.8, 1.4, 1.8], [-.8, -.3, .8, .3]]) s.quad([a, .05, d], [c, .05, d], [c, .05, b], [a, .05, b], WHITE); return s },
   mast: () => new Shape().round(0, 0, 0, 7, .09, .04, 6, GREY, STEEL).box(-.7, 5.2, -.03, .7, 5.26, .03, GREY, STEEL).box(-.03, 6, -.5, .03, 6.06, .5, GREY, STEEL).round(.3, 3.6, 0, 3.7, .45, .45, 12, FRAME),
   bluelamp: () => new Shape().box(-.05, 0, 0, .05, .08, .25, DARK).box(-.13, -.35, .1, .13, 0, .36, rgb(0x2a62d8), PAINT),
