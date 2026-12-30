@@ -7,7 +7,7 @@ The main decisions, collected from the Git history and from talks up to 2026-12-
 - "None recorded" means that no alternative is known, not that there was none.
 - Sources are commits, tasks (T) and early questions (D). Closed tasks are in the history of `BACKLOG.md`: `git log -S'T100' -- BACKLOG.md`. "Talk" means that there is no commit for it.
 
-New entries go into their topic, with the same five lines. When a decision is reversed, change its entry and move the old one to Rejected.
+When and how to add or change an entry: see Decisions in `WORKFLOW.md`.
 
 ## Game and role
 
