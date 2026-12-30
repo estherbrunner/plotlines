@@ -136,7 +136,7 @@ const KNOWHOW = .4, LOCAL_GOODS = .5
 const TECH_STEP = .08, TECH_COST = 26, TECH_FADE = .995
 const KIDS_PER_CARER = 5, FOOD_K = 7500, FOOD_IMPORT = .35
 /** guest nights per month, supplies per night, what a hotel costs elsewhere, floor space per employee, and what guests spend in town: per night, and on a day trip */
-const HOTEL_K = 80, HOTEL_IMPORT = 35, ELSE_NIGHT = 170, HOTEL_AREA = 30, GUEST_SPEND = 85, TRIP_SPEND = 45
+const HOTEL_K = 80, HOTEL_IMPORT = 35, ELSE_NIGHT = 170, HOTEL_AREA = 30, /** staff of the largest hotel; what a house of its own is to guests against rooms among offices; the share of its beds a hotel should fill; months an empty one waits for guests; money to open one */ HOTEL_STAFF = 24, ROOMS = .4, BOOKED = .8, SHUT = 24, OPENING = 150000, /** what a guest night leaves for house and land */ STAY = 45, GUEST_SPEND = 85, TRIP_SPEND = 45
 /** street upkeep a month per resident, and per metre of extra lane */
 /** What levelling costs homes, commerce and halls, against each other: homes can step down a slope, a hall needs one floor. The wider the building, the higher the bank it has to cut, so the cost per m² grows with its width; LOT is the width in metres where it is as usual. */
 const LEVEL = [.7, 1, 1.5], LOT = 20
@@ -202,7 +202,7 @@ const TRY_FLOORS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20], TRY_COVER = [.2, .3, .
 const f32 = (n: number) => new Float32Array(n), f64 = (n: number) => new Float64Array(n), i32 = (n: number) => new Int32Array(n)
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x
 
-interface Project { plot: number; cls: number; units: number; /** premises on the ground floor, below the rest */ shops?: number; shopCls?: number; floors: number; cover: number; cost: number; left: number; escrow: number }
+interface Project { plot: number; cls: number; units: number; /** premises on the ground floor, below the rest */ shops?: number; shopCls?: number; /** 1: a hotel */ inn?: number; floors: number; cover: number; cost: number; left: number; escrow: number }
 
 export interface Stats {
   month: number; pop: number; households: number; homeless: number; workers: number; unemployment: number
@@ -235,6 +235,9 @@ const joined = (a: ArrayLike<number>, b: ArrayLike<number>): Float32Array | unde
 const DEEPER = [60, 85, 115]
 /** a tile is almost as good as the best one if it takes up to this many times as long to pay for itself */
 const NEARLY = 1.5
+/** the usual depth of a plot in metres, what has to be left behind it to make another, and the most of its ground a building covers when the rest is sold. Further back than FRONT there is only room for a wing, REAR of what fits along the street, unless it is a hall. */
+const FRONT = 42, BEHIND = 16, SNUG = .55, REAR = .3
+const usable = (deep: number) => deep > FRONT + 4 ? (FRONT + REAR * (deep - FRONT)) / deep : 1
 /** what open land costs, against the same area cut into plots with a street in front */
 const RAW = .25
 
@@ -255,7 +258,7 @@ export class Sim {
   // units (homes and business premises)
   uCap: number; uPlot: Int32Array; uCls: Uint8Array; uRent: Float32Array; uHh: Int32Array; uFirm: Int32Array; uEmpty: Int16Array; uTop = 0; uFree: number[] = []
   // plots; one building each
-  bBuilt: Int16Array; bFloors: Uint8Array; bCover: Float32Array; bCls: Int8Array; bUnits: Int16Array; /** business premises on the ground floor of a building that is something else above, homes or larger premises: how many, and of what class */ bShops: Int16Array; bShopCls: Int8Array; bFirst: Int32Array; uNext: Int32Array
+  bBuilt: Int16Array; bFloors: Uint8Array; bCover: Float32Array; bCls: Int8Array; bUnits: Int16Array; /** business premises on the ground floor of a building that is something else above, homes or larger premises: how many, and of what class */ bShops: Int16Array; bShopCls: Int8Array; /** 1: a hotel, for hotels only */ bInn: Uint8Array; bFirst: Int32Array; uNext: Int32Array
   bOwner: Int32Array; bOwnerUid: Int32Array; bDebt: Float64Array; bLand: Float32Array; bBusy: Uint8Array; bIncome: Float32Array; bPub: Uint8Array; /** 1: a minister asked for this land, so nobody may start building; 2: the city has bought it already */ bHeld: Uint8Array
   // firms
   fCap: number; fUid: Int32Array; fSector: Int8Array; fUnit: Int32Array; fNode: Int32Array; fCash: Float64Array; fWage: Float32Array; fA: Float32Array
@@ -324,7 +327,7 @@ export class Sim {
     this.hTaste = f32(H * WANTS); this.hShop = i32(H * BASKETS).fill(-1); this.hLook = new Uint8Array(H); this.hOut = new Int16Array(H)
     this.hCar = new Uint8Array(H); this.hDiv = f64(H); this.hU = f32(H); this.hMoved = i32(H).fill(-1); this.hWasRent = f32(H); this.hWasMin = f32(H); this.hWasArea = f32(H)
     this.uPlot = i32(U).fill(-1); this.uCls = new Uint8Array(U); this.uRent = f32(U); this.uHh = i32(U).fill(-1); this.uFirm = i32(U).fill(-1); this.uEmpty = new Int16Array(U); this.uNext = i32(U).fill(-1)
-    this.bBuilt = new Int16Array(B); this.bFloors = new Uint8Array(B); this.bCover = f32(B); this.bCls = new Int8Array(B).fill(-1); this.bUnits = new Int16Array(B); this.bShops = new Int16Array(B); this.bShopCls = new Int8Array(B); this.bFirst = i32(B).fill(-1)
+    this.bBuilt = new Int16Array(B); this.bFloors = new Uint8Array(B); this.bCover = f32(B); this.bCls = new Int8Array(B).fill(-1); this.bUnits = new Int16Array(B); this.bShops = new Int16Array(B); this.bShopCls = new Int8Array(B); this.bInn = new Uint8Array(B); this.bFirst = i32(B).fill(-1)
     this.bOwner = i32(B).fill(-1); this.bOwnerUid = i32(B); this.bDebt = f64(B); this.bBusy = new Uint8Array(B); this.bIncome = f32(B); this.bPub = new Uint8Array(B); this.bHeld = new Uint8Array(B)
     this.fUid = i32(F); this.fSector = new Int8Array(F).fill(-1); this.fUnit = i32(F).fill(-1); this.fNode = i32(F); this.fCash = f64(F); this.fWage = f32(F); this.fA = f32(F)
     this.fL = f32(F); this.fHeads = i32(F); this.fTarget = f32(F); this.fVac = i32(F); this.fPosted = i32(F); this.fPrice = f32(F); this.fDemand = f64(F); this.fServed = f32(F).fill(1)
@@ -708,7 +711,11 @@ export class Sim {
     this.foundStreets((wantRes * 75 + wantCom) / .6)
     const order = Array.from({ length: m.plots }, (_, p) => p).filter(p => this.ready[p])
       .sort((a, b) => this.centreDist[m.pnode[a]] + h01(o.seed, a, 3, 0) * .5 - this.centreDist[m.pnode[b]] - h01(o.seed, b, 3, 0) * .5)
+    // the first hotel, close to the centre
+    const inn = order.find(p => m.area[p] > 500)
+    if (inn !== undefined) { this.erect(inn, RES, 1, 2, clamp(CLASS_AREA[RES] / .85 / 2 / m.area[inn], .1, .5), -r.int(480)); this.bInn[inn] = 1 }
     for (const p of order) {
+      if (p === inn) continue
       if (res >= wantRes && com >= wantCom) break
       const d = this.centreDist[m.pnode[p]], isCom = com < wantCom && (res >= wantRes || r.next() < .45 - .35 * d)
       const cls = isCom ? RES + (r.next() < .45 ? 0 : r.next() < .6 ? 1 : 2) : r.int(4)
@@ -844,7 +851,7 @@ export class Sim {
   level = 1
   get publicPrice() { return this.buildPrice * (.4 + .6 * this.level) }
   /** hotel guests a month, how many there are per bed, what a night costs, and how well a place suits them */
-  nights = 0; guestsPerBed = 1; nightPrice = 170; pull!: Float32Array
+  nights = 0; /** those who would come if a night cost as much as elsewhere */ callers = 0; guestsPerBed = 1; nightPrice = 170; pull!: Float32Array
   /** two-year average of the builders' order books */
   steadyBacklog = 6
   /** output per effective worker: talent of the firm times its technology */
@@ -925,7 +932,7 @@ export class Sim {
     for (let u = this.bFirst[p]; u >= 0;) {
       const n = this.uNext[u]; this.clear(u); u = n
     }
-    this.bFirst[p] = -1; this.bCls[p] = -1; this.bUnits[p] = 0; this.bShops[p] = 0; this.bFloors[p] = 0; this.bCover[p] = 0; this.c.demolished++
+    this.bFirst[p] = -1; this.bCls[p] = -1; this.bUnits[p] = 0; this.bShops[p] = 0; this.bInn[p] = 0; this.bFloors[p] = 0; this.bCover[p] = 0; this.c.demolished++
   }
   wear(p: number) { return Math.max(.72, 1 - .0004 * Math.max(0, this.month - this.bBuilt[p])) }
   node(u: number) { return this.map.pnode[this.uPlot[u]] }
@@ -1377,7 +1384,7 @@ export class Sim {
       return [L, (this.fPrice[f] * KIDS_PER_CARER - 400 - wage) * L - this.overhead(f)]
     }
     if (s === HOTEL) {
-      const L = Math.min(area / HOTEL_AREA, 12), real = L * Math.min(1, .9 * this.guestsPerBed * Math.sqrt(this.pull[node]))
+      const L = Math.min(area / HOTEL_AREA, HOTEL_STAFF), real = L * Math.min(1, .9 * this.guestsPerBed * Math.sqrt(this.pull[node]))
       return [real, this.shopCap(f, real) * (this.fPrice[f] - HOTEL_IMPORT) - wage * real - this.overhead(f)]
     }
     if (s === SHOP || s === FOOD) {
@@ -1400,6 +1407,8 @@ export class Sim {
   /** on a trial, a founder only looks: nothing is signed yet */
   findPremises(f: number, trial = false) {
     const v = this.vacantCom, cur = this.fUnit[f], r = new Rng(this.o.seed, this.fUid[f], this.month, 31), w = this.fWage[f], fumes = this.fumes(f)
+    // a hotel stays where it is; new ones open with a house of their own
+    if (this.fSector[f] === HOTEL) { if (cur < 0) this.checkIn(f, v.find(u => this.uFirm[u] < 0 && this.bInn[this.uPlot[u]])); return }
     let best = cur >= 0 ? this.plan(f, this.fNode[f], CLASS_AREA[this.uCls[cur]], w, this.loudAt(f))[1] - this.uRent[cur] * .95 + 600 : -4000, pick = -1
     this.c.decisions++
     if (!v.length) return
@@ -1407,7 +1416,7 @@ export class Sim {
     for (let k = 0; k < 30; k++) {
       const u = v[r.int(v.length)]
       // no workshops under homes
-      if (this.uFirm[u] >= 0 || !this.allows(this.node(u), fumes) || fumes && this.bCls[this.uPlot[u]] < RES) continue
+      if (this.uFirm[u] >= 0 || this.bInn[this.uPlot[u]] || !this.allows(this.node(u), fumes) || fumes && this.bCls[this.uPlot[u]] < RES) continue
       const x = this.plan(f, this.node(u), CLASS_AREA[this.uCls[u]], w, this.passers(u))[1] - this.uRent[u]
       if (x > best) { best = x; pick = u }
     }
@@ -1415,6 +1424,63 @@ export class Sim {
     if (cur >= 0) this.vacate(cur)
     if (!trial) this.signed(pick)
     this.uFirm[pick] = f; this.fUnit[f] = pick; this.fNode[f] = this.node(pick)
+  }
+
+  /** hotel f moves into a house that is free */
+  checkIn(f: number, u?: number) { if (u !== undefined && u >= 0) { this.signed(u); this.uFirm[u] = f; this.fUnit[f] = u; this.fNode[f] = this.node(u) } }
+  /** guests a hotel of so many m² can take a month */
+  static beds(area: number) { return HOTEL_K * Math.min(area / HOTEL_AREA, HOTEL_STAFF) ** .85 }
+  /** a hotel opens in a house of its own, with money from outside */
+  openInn(p: number) {
+    const r = new Rng(this.o.seed, p, this.month, 67), f = this.newFirm(HOTEL, r, -1, OPENING)
+    this.fromOutside(OPENING); this.checkIn(f, this.bFirst[p]); this.fTarget[f] = 4; this.c.opened++
+  }
+  /** what a night costs in a hotel of so many m² that is as full as it should be */
+  fare(area: number) { return 1.12 * (HOTEL_IMPORT + (this.meanWageNow * area / HOTEL_AREA + FIXED[HOTEL] + this.nightRent * area) / (BOOKED * Sim.beds(area))) }
+  /** average rent of business premises */
+  get nightRent() { let s = 0, n = 0; for (let k = 0; k < this.map.placed; k++) if (this.nodeOpen[k]) { s += this.rentCom[k]; n++ } return s / Math.max(1, n) }
+  /** Investors look at how many guests there are for the hotels in town. They reopen one that is empty, enlarge one, or build another where guests like to stay. */
+  hostels(yieldNeed: number) {
+    const { map: m, month, o } = this, sizes = [RES, RES + 1, RES + 2], beds = sizes.map(c => Sim.beds(CLASS_AREA[c])), empty: number[] = [], grows: number[] = [], most = Math.min(.45, this.policy.maxCoverage)
+    let room = 0
+    for (const x of this.projects) if (x.inn) room += Sim.beds(CLASS_AREA[x.cls])
+    for (let p = 0; p < m.plots; p++) if (this.bInn[p]) {
+      const u = this.bFirst[p]
+      if (u < 0) continue
+      if (this.uFirm[u] < 0) { if (this.uEmpty[u] > SHUT) this.bInn[p] = 0; else empty.push(p); continue }
+      room += Sim.beds(CLASS_AREA[this.uCls[u]])
+      if (this.uCls[u] < RES + 2) grows.push(p)
+    }
+    // as many as would come at a fair price, which is not today's where there are too few hotels
+    const lack = this.callers * (ELSE_NIGHT / (this.fare(CLASS_AREA[RES + 1]) + this.policy.touristTax)) ** 1.3 / BOOKED - room
+    if (lack < beds[0] * .6) return
+    if (empty.length) return this.openInn(empty.reduce((a, b) => this.pull[m.pnode[a]] >= this.pull[m.pnode[b]] ? a : b))
+    // a larger house in place of the best of the small ones
+    for (const p of grows.sort((a, b) => this.pull[m.pnode[b]] - this.pull[m.pnode[a]])) {
+      const u = this.bFirst[p], c = this.uCls[u] + 1, gross = CLASS_AREA[c] / SHELL, floors = Math.max(this.bFloors[p], Math.ceil(gross / (most * m.area[p]))), cost = (gross - CLASS_AREA[c - 1] / SHELL) * BUILD_COST * this.buildPrice, own = this.plotOwner(p), equity = cost * .3
+      if (floors > this.maxFloors(m.pnode[p]) || lack < (beds[c - RES] - beds[c - RES - 1]) * .8 || this.bHeld[p] || own >= 0 && this.hCash[own] < equity) continue
+      if (own >= 0) this.hCash[own] -= equity
+      this.fromOutside(own < 0 ? cost : cost - equity); this.bDebt[p] += cost * .7; this.pool += cost
+      this.bFloors[p] = floors; this.bCover[p] = gross / floors / m.area[p]; this.bCls[p] = this.uCls[u] = c; this.uRent[u] = this.marketRent(u)
+      return
+    }
+    const size = lack > beds[2] * .8 ? 2 : lack > beds[1] * .8 ? 1 : 0, cls = RES + size, wet = this.services.cover, r = new Rng(o.seed, 5, month, 68), gross = CLASS_AREA[cls] / SHELL
+    let best = 0, pick = -1, floors = 0, cover = 0, cost = 0
+    for (let k = 0; k < 80; k++) {
+      const p = r.int(m.plots), n = m.pnode[p], A = m.area[p]
+      if (!this.ready[p] || A < 400 || A > 3000 || this.bBusy[p] || this.bPub[p] || this.bHeld[p] || this.bInn[p] || m.site[p] || [4, 5, 7].some(w => wet[w * m.nodes + n] < .3)) continue
+      const f = Math.max(2, Math.ceil(gross / (most * A))), foot = gross / f
+      if (f > this.maxFloors(n)) continue
+      const price = gross * BUILD_COST * (1 + .035 * (f - 1) ** 1.3) * this.buildPrice + foot * m.slope[p] * GROUNDWORK * this.buildPrice * clamp(Math.sqrt(foot) / LOT, .5, 4)
+      // where guests like to stay, they pay more
+      const v = this.pull[n] * beds[size] * STAY * 12 / yieldNeed - price - this.asks(p)
+      if (v > best) { best = v; pick = p; floors = f; cover = foot / A; cost = price }
+    }
+    if (pick < 0) return
+    const land = this.asks(pick), v = this.bLand[pick]
+    this.fromOutside(land + cost); this.buyPlot(pick, land); this.setOwner(pick, -1); this.bLand[pick] = v; this.bDebt[pick] = (cost + land) * .7
+    this.bBusy[pick] = 1; this.classPipe[cls]++; this.c.started++; this.begun += cost
+    this.projects.push({ plot: pick, cls, units: 1, inn: 1, floors, cover, cost, left: cost, escrow: cost })
   }
 
   firms() {
@@ -1507,6 +1573,8 @@ export class Sim {
     for (let k = 0; k < tries; k++) {
       const s = [EXPORT, SHOP, BUILD, FOOD, CARE, LAB, HOTEL, OFFICE][r.int(8)]
       this.c.decisions++
+      // hotels come with their house
+      if (s === HOTEL) continue
       if (s === LAB && !this.services.university) continue
       if (s === BUILD && Math.min(this.backlog, this.steadyBacklog) < 5) continue
       // of two residents who might, the more enterprising one tries
@@ -2110,10 +2178,11 @@ export class Sim {
     // without a hotel in town, what a founder could charge creeps up
     this.nightPrice = beds ? bill / beds : Math.min(ELSE_NIGHT * 1.5 * this.level, this.nightPrice * 1.02)
     const price = this.nightPrice + P.touristTax
-    const drawn = (this.services.homes * .012 + this.services.draw * clamp(.8 + tables.length / 1500, .8, 1.2)) * (ELSE_NIGHT / price) ** 1.3
+    this.callers = this.services.homes * .012 + this.services.draw * clamp(.8 + tables.length / 1500, .8, 1.2)
+    const drawn = this.callers * (ELSE_NIGHT / price) ** 1.3
     this.nights += (drawn - this.nights) * .1
     this.guestsPerBed += (clamp(this.nights / Math.max(300, beds), .2, 1.5) - this.guestsPerBed) * .2
-    const wish = hotels.map(f => left[f] * (price / this.fPrice[f]) ** 2 * this.pull[this.fNode[f]])
+    const wish = hotels.map(f => left[f] * (price / this.fPrice[f]) ** 2 * this.pull[this.fNode[f]] * (this.bInn[this.uPlot[this.fUnit[f]]] ? 1 : ROOMS))
     let open = this.nights
     for (let pass = 0; pass < 2; pass++) {
       const all = wish.reduce((a, x) => a + x, 0), now = open
@@ -2160,6 +2229,7 @@ export class Sim {
       if (p.escrow > 1) return true
       this.pool += p.escrow
       this.bBusy[p.plot] = 0; this.erect(p.plot, p.cls, p.units, p.floors, p.cover, this.month, p.shops, p.shopCls); this.classPipe[p.cls] -= p.units; if (p.shops) this.classPipe[p.shopCls!] -= p.shops
+      if (p.inn) { this.bInn[p.plot] = 1; this.openInn(p.plot) }
       return false
     })
     this.buildPrice = clamp(this.buildPrice * (1 + .018 * clamp(this.backlog / 6 - 1, -1, 1)), .5, 3)
@@ -2195,7 +2265,8 @@ export class Sim {
       this.bLand[p] += (worth - this.bLand[p]) * .4
       const join = dry || !o.merge ? undefined : this.joining(p, plan, old, luck, occ, yieldNeed), land = join ? join.price : 0
       if (join) plan = join.plan
-      const { value: best, cost } = plan
+      const { value: best } = plan
+      let { cost } = plan
       // with too few planners a permit may take another year, or two
       if (!dry && best * luck > cost * .08 && best * luck - land > old * 1.1 && (able === 1 || h01(o.seed, p, month, 73) < able ** 1.5)) {
         const equity = (cost + land) * .3
@@ -2210,17 +2281,38 @@ export class Sim {
           if (this.bCls[p] >= 0) this.demolish(p)
           if (join) for (const q of join.plots) { const v = this.bLand[q]; this.buyPlot(q, this.asks(q)); this.absorb(p, q, v) }
           if (join?.deep) { this.fromOutside(-join.more!); this.bLand[p] += join.more!; m.redraw(p, join.deep) }
+          // Only halls need all of a deep plot. What lies behind is sold to someone who builds along the next street.
+          if (plan.cls < HALL && m.depth(p) > FRONT + BEHIND) {
+            const less = this.design(p, m.area[p] * FRONT / m.depth(p), m.slope[p], occ, yieldNeed, FRONT)
+            if (less.units > 0 && less.cls < HALL && this.part(p, FRONT)) { plan = less; const more = less.cost - cost; this.fromOutside(more); this.bDebt[p] = Math.max(0, this.bDebt[p] + more * .3); cost = less.cost }
+          }
           this.bDebt[p] += (cost + land) * .7; this.bBusy[p] = 1; this.classPipe[plan.cls] += plan.units; if (plan.shops) this.classPipe[plan.shopCls] += plan.shops; this.c.started++; this.begun += cost
           for (let c = 0; c < CLASSES; c++) occ[c] = occupancy(c)
           this.projects.push({ plot: p, cls: plan.cls, units: plan.units, shops: plan.shops, shopCls: plan.shopCls, floors: plan.floors, cover: plan.cover, cost, left: cost, escrow: cost })
           continue
         }
       }
-      if (!dry && h01(o.seed, p, month, 74) < .3) this.refit(p, occ, yieldNeed)
+      if (!dry && h01(o.seed, p, month, 74) < .3) {
+        this.refit(p, occ, yieldNeed)
+        if (this.bCls[p] >= 0 && this.bCls[p] < HALL) { const deep = m.depth(p), /* a building along the street with one wing at most, whatever it was meant to cover */ front = Math.max(FRONT, deep * Math.min(this.bCover[p] / SNUG, usable(deep))); if (deep > front + BEHIND) this.part(p, front) }
+      }
       if (own >= 0 && (this.hCash[own] < -4000 || r.next() < .02)) this.sell(p, own, r)
       else if (own < 0) this.offer(p, r)
     }
+    this.hostels(yieldNeed)
   }
+  /** The owner keeps what lies up to `front` metres from the street and sells the rest: as plots if they can be reached from another street, else as open land. */
+  part(p: number, front: number) {
+    const { map: m, traffic: t } = this, A = m.area[p], near = this.services.ground(p), { done, fresh } = m.halve(p, front, e => t.built[e] > 0 && this.open[m.ltile[e]] > 0)
+    for (const q of fresh) { this.blank(q); this.admit(q) }
+    if (!done) return false
+    const own = this.plotOwner(p), gone = A - m.area[p], plots = Math.min(gone, fresh.reduce((s, q) => s + m.area[q], 0)), v = plots * Math.max(20, near) + (gone - plots) * Math.max(20, near * RAW)
+    if (own >= 0) { this.hCash[own] += v; this.fromOutside(v) }
+    this.bLand[p] *= m.area[p] / A; this.bCover[p] = Math.min(Math.max(this.bCover[p], SNUG), this.bCover[p] * A / m.area[p]); this.split++
+    return true
+  }
+  /** plots whose back was sold */
+  split = 0
   /** the building that earns most on `A` m² at plot p: use, number and size of units, floors, share of the ground covered */
   /** cars a day that the streets can take from a plot to the next main street: the narrowest place counts, and at a dead end there is only one way out. A project may be as large as they allow, however busy they are today. */
   wayFor(p: number) {
@@ -2260,19 +2352,20 @@ export class Sim {
     this.bShops[p] = shops; this.bShopCls[p] = cls
     this.fit(p, cls, shops)
   }
-  design(p: number, A: number, slope: number, occ: number[], yieldNeed: number): Plan {
+  design(p: number, A: number, slope: number, occ: number[], yieldNeed: number, deep = this.map.depth(p)): Plan {
     const spare = this.wayFor(p)
     const { policy: P } = this, n = this.map.pnode[p], dig = slope * GROUNDWORK * this.buildPrice, out: Plan = { value: -1e12, cls: 0, units: 0, shops: 0, shopCls: 0, floors: 0, cover: 0, cost: 0 }, high = this.maxFloors(n), halls = this.o.merge && this.allows(n, 2)
     const street = [RES, RES + 1].map(c => this.earns(c, p, 2, occ) - OPEX)
     for (let c = 0; c < CLASSES; c++) {
       const hall = c >= HALL
       if (hall && !halls) continue
-      const area = CLASS_AREA[c], above = this.earns(c, p, 1, occ)
+      const area = CLASS_AREA[c], above = this.earns(c, p, 1, occ), part = hall ? 1 : usable(deep)
       for (const f of TRY_FLOORS) {
         if (f > high || hall && f > HALL_FLOORS) break
         const whole = this.earns(c, p, 0, occ, f)
-        for (const cov of TRY_COVER) {
-          if (cov > P.maxCoverage + 1e-6) break
+        for (const dense of TRY_COVER) {
+          if (dense > P.maxCoverage + 1e-6) break
+          const cov = dense * part
           const share = !this.o.merge ? .85 : SHELL - (hall ? 0 : (CORE + CORE_RISE * f) / (A * cov)), floor = A * cov * share
           // the same use on every floor, or smaller premises on the ground floor
           for (let mix = 0; mix < (f > 1 && !hall ? 2 : 1); mix++) {

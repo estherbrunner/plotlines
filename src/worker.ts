@@ -190,7 +190,7 @@ const describe = (s: Sim, p: number): PlotInfo => {
   if (meant) f.push(['Bought by the city for', meant])
   if (c < 0) { info.title = s.bBusy[p] ? 'Building site' : s.bHeld[p] > 1 ? 'Land of the city' : s.kept(p) ? 'Site for a public building' : 'Empty plot'; return info }
   const some = (n: number, k: number) => `${n} ${n > 1 ? use[k] : one[k]}`
-  info.title = `${some(s.bUnits[p], c)}${s.bShops[p] ? ` above ${some(s.bShops[p], s.bShopCls[p])}` : ''}, ${s.bFloors[p]} ${s.bFloors[p] > 1 ? 'floors' : 'floor'}`
+  info.title = `${s.bInn[p] ? 'Hotel' : some(s.bUnits[p], c)}${s.bShops[p] ? ` above ${some(s.bShops[p], s.bShopCls[p])}` : ''}, ${s.bFloors[p]} ${s.bFloors[p] > 1 ? 'floors' : 'floor'}`
   f.push(['Owner earns', `${money(s.bIncome[p])} a month after costs`])
   for (let u = s.bFirst[p]; u >= 0; u = s.uNext[u]) {
     const h = s.uHh[u], k = s.uFirm[u]

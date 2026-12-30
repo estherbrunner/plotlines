@@ -26,6 +26,8 @@ const SHAPES = [.7, 1, 1.4, .5]
 const TILTED = .11
 /** Of land that is dry and not steep, about this share ends up as plots; the rest are streets, and corners nobody can use. Measured on cities grown until nothing was left. */
 const NET = .5
+/** metres of ground behind a plot from which it is worth giving back as open land */
+const WILD = 35
 const FINE = 11
 /** side of the squares in which open land is counted, in metres */
 export const WIDE = 100
@@ -398,6 +400,29 @@ export class CityMap {
     this.spread(p); for (let k = 0; k < 4; k++) this.corners[p * 4 + k] = this.tileAt(q[k * 2], q[k * 2 + 1])
     this.changes.plots.add(p); this.version++
   }
+  /** how far back a plot reaches on average, in metres */
+  depth(p: number) { const q = this.poly, o = p * 8; return (Math.hypot(q[o + 6] - q[o], q[o + 7] - q[o + 1]) + Math.hypot(q[o + 4] - q[o + 2], q[o + 5] - q[o + 3])) / 2 }
+  /** Cuts off what lies more than `deep` metres from the street, if plots along another street can take its place, or if there is open land behind, where a street may come one day; else everything stays. Returns the new plots. */
+  halve(p: number, deep: number, laid: (e: number) => boolean): { done: boolean; fresh: number[] } {
+    const q = this.corner(p), point = (a: number, b: number) => { const l = Math.hypot(q[b] - q[a], q[b + 1] - q[a + 1]) || 1, t = Math.min(1, deep / l); return [q[a] + (q[b] - q[a]) * t, q[a + 1] + (q[b + 1] - q[a + 1]) * t] }
+    const c = point(2, 4), d = point(0, 6), rest = [...d, ...c, q[4], q[5], q[6], q[7]], own = this.plink[p] >> 1, fresh: number[] = [], shape = (to: number[]) => { this.lift(p); this.redraw(p, to) }
+    shape([q[0], q[1], q[2], q[3], ...c, ...d])
+    for (let s = 0; s < this.links / 2; s++) if (s !== own && this.along[s] && laid(s * 2) && this.passes(s, rest)) fresh.push(...this.cut(s * 2))
+    const x = (q[4] + q[6]) / 2, y = (q[5] + q[7]) / 2, dx = x - (c[0] + d[0]) / 2, dy = y - (c[1] + d[1]) / 2, l = Math.hypot(dx, dy) || 1
+    const done = fresh.some(k => overlap(rest, this.poly, k * 8)) || l > WILD && this.isFree(x + dx / l * 25, y + dy / l * 25, 12)
+    if (!done) shape(q); else for (const k of this.beside[p].slice()) if (!overlap(this.corner(p), this.poly, k * 8, 5)) for (const [a, b] of [[p, k], [k, p]]) { const l = this.beside[a], i = l.indexOf(b); if (i >= 0) l.splice(i, 1) }
+    return { done, fresh }
+  }
+  /** does street s run so close to the far side of this ground that a plot along it could reach in? */
+  private passes(s: number, rest: number[]) {
+    const { path: w } = this, most = DEPTHS[0] + HALF[+!!this.major[s * 2]] + VERGE
+    for (let i = this.pathAt[s] * 2; i + 3 < this.pathTo[s] * 2; i += 2) for (const [x, y] of [[rest[4], rest[5]], [rest[6], rest[7]], [(rest[4] + rest[6]) / 2, (rest[5] + rest[7]) / 2]]) {
+      const dx = w[i + 2] - w[i], dy = w[i + 3] - w[i + 1], t = Math.max(0, Math.min(1, ((x - w[i]) * dx + (y - w[i + 1]) * dy) / (dx * dx + dy * dy || 1)))
+      if (Math.hypot(w[i] + dx * t - x, w[i + 1] + dy * t - y) < most) return true
+    }
+    return false
+  }
+  private lift(p: number) { const q = this.corner(p); this.taken.drop(Math.min(q[0], q[2], q[4], q[6]), Math.min(q[1], q[3], q[5], q[7]), Math.max(q[0], q[2], q[4], q[6]), Math.max(q[1], q[3], q[5], q[7]), p) }
   /** enters all the ground a plot covers */
   private spread(p: number) {
     const q = this.corner(p), n = Math.ceil(Math.hypot(q[2] - q[0], q[3] - q[1]) / 40), m = Math.ceil(Math.hypot(q[6] - q[0], q[7] - q[1]) / 40)
@@ -412,12 +437,12 @@ export class CityMap {
   }
   /** a plot is given up: its land is open again */
   remove(p: number) {
-    const s = this.plink[p] >> 1, q = this.corner(p), n = this.nodePlots[this.pnode[p]], cut = (list: number[], x: number) => { const k = list.indexOf(x); if (k >= 0) list.splice(k, 1) }
+    const s = this.plink[p] >> 1, n = this.nodePlots[this.pnode[p]], cut = (list: number[], x: number) => { const k = list.indexOf(x); if (k >= 0) list.splice(k, 1) }
     cut(this.along[s]!, p); cut(n, p)
     for (const k of this.beside[p]) cut(this.beside[k], p)
     if (this.after[p] >= 0) this.before[this.after[p]] = -1
     if (this.before[p] >= 0) this.after[this.before[p]] = -1
-    this.taken.drop(Math.min(q[0], q[2], q[4], q[6]), Math.min(q[1], q[3], q[5], q[7]), Math.max(q[0], q[2], q[4], q[6]), Math.max(q[1], q[3], q[5], q[7]), p)
+    this.lift(p)
     this.laid[this.ptile[p]] -= this.area[p]
     this.beside[p] = []; this.after[p] = this.before[p] = -1; this.area[p] = 0; this.site[p] = 0; this.poly.fill(0, p * 8, p * 8 + 8); this.under.delete(p); this.free.push(p); this.changes.plots.add(p); this.version++
   }
