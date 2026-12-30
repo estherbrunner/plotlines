@@ -8,14 +8,11 @@ None open.
 
 ## Ready to test
 
-- [ ] T117 Closing public buildings that are no longer needed.
-  - A building that is less than half full closes, whatever its kind, if the others have room and hardly anybody is worse off. Tiny parks close once they are worn.
-  - Esther, 2026-12-30: no oddly empty public buildings noticed in more than 100 years, probably good. The economy hardly shifted in that city, so it is still open whether enough closes in a decline.
-  - Look at: whether empty buildings close after a slump, and whether something closes that is still needed.
 - [ ] T114 A town hall for the staff of Finance, Planning and Social security.
   - Every new city starts with one of 300 desks. Finance proposes extensions, a larger building in its place and, beyond 1,800 desks, district offices. Those without a desk work in rented rooms and get a quarter less done.
   - Saved cities have none at first; Finance proposes one for the next budget.
   - Measured: no difference over twelve starts and 60 years. After 100 years the twelve test cities have 9% fewer people on average (2.8 standard errors). Nothing malfunctions: desks are short only now and then, halls cost about 1% of the city's income, and the city rarely saves up for them for long. Esther finds a somewhat smaller city plausible and right, because these offices used to be free (2026-12-30).
+  - Esther still wants to check it in a large new city (2026-12-30).
   - Look at: the building in 3D, small, extended and in a large city; whether proposals come at the right time and size; the line about desks under Finance, Planning and Social security.
 - [ ] T120, step 2: the running city divides its blocks by the plot rules.
   - Buyers cut their plot from what is left of the block, the last one takes what nobody else could use and pays for it, and dead-end lanes open the land inside. Hedges and gardens follow the new outlines. Whoever wants to build larger may now also buy the plot behind. Step 3, splitting and selling parts, is still to come.
