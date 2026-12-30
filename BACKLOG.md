@@ -8,21 +8,25 @@ None open.
 
 ## Ready to test
 
-- [ ] T95 No huge gardens behind offices, shops and homes, and T97 hotels in buildings of their own.
-  - The gardens came from former factories, whose plots reach 60 to 115 m back. The simulation let an office cover more than half of such a plot, but it is drawn along the street with one wing at most. Now it counts as large as it is drawn.
-  - So the owner sells what lies further back: as plots along the other street, or as open land if there is none yet, where a new street may come. When a factory makes way for something else, and also behind buildings that stand already, bit by bit, mostly from 115 to 63 m. Plots that others enclose on all sides stay as they are.
-  - A hotel has a whole building, and a click says “Hotel”. A new city starts with a small inn. When guests need the room, investors reopen an empty hotel, enlarge one or build another where guests like to stay.
-  - The number of guests has not changed, so there are few: one or two in a city of 60,000. Before, up to 81 tiny ones shared buildings with others; in a running city nearly all of them close within a year.
-  - Measured: after 28 to 32 years offices and shops on such deep plots are gone, and at most one home per city is left on one. After 100 years all twelve cities of the full check pass with as many people in all. Single cities differ by up to a fifth either way. A first comparison after 30 years showed cities a tenth smaller and, in the gentle land, people less content. That was chance: it always began with the same city, and the first inn changes that start. With eight different starts on each of two lands there is no difference in size (0 ± 2%) or contentment.
-  - Look at: the land behind offices and flats that replaced factories; whether hotels can be found and look right.
+- [ ] T97 Hotels one can tell from flats (Esther, 2026-12-30: after a long search she found two small ones, which looked like flats above shops).
+  - The name stands on the facade, on the roof of larger ones, and a roof covers the way in. In the garden there is a pool, and a restaurant in a pavilion where there is room. Without a garden the pool lies on the roof.
+  - There are still only few hotels: one or two in a city of 60,000.
+- [ ] T115 Fewer pocket parks, T116 large public buildings where people live, T117 closing what is no longer needed.
+  - Analysed in four cities of about 180,000 people after 100 years, and in Esther's city (`inbox/2026-12-30-034613-…`, city 7), replayed up to year 175 and 360,000 people; the replay differs in detail. Parks: 28 to 39 pocket parks of 350 m² against 2 to 5 larger ones, in the replay 112 against 4. Higher education: the later ones on the edge of the city; in the replay a university between factories, 0% used, nobody living within 500 m. Empty buildings: hardly any up to 180,000 people, in the replay about 20 of 300, whose land is worth one month of income.
+  - Causes: a pocket park counted as room for 4,000 people however small it was; parks, vocational schools and universities never closed; how few people live around a place hardly counted.
+  - Now a park has room for as many people as its land allows. Larger ones take the place of pocket parks within 300 m, and no new pocket park is laid out that close to another park. Tiny ones close once they are worn. Older parks lose their surplus room slowly, so coverage falls at first in a running city.
+  - Universities, vocational schools and hospitals look for a place where many people live. A building that is less than half full closes, whatever its kind, if the others have room and hardly anybody is worse off.
+  - Measured: the replayed city has 19 pocket parks and 30 larger ones after 25 years with the changes, and all its universities stand where many people live and are at least three quarters full. Four new cities, with an almost final version, had 9 to 20 parks after 100 years instead of 31 to 40. There is still no city park of the largest size.
+  - Cities grow a little more slowly: after 70 years, twelve different starts on two gentle lands have about 7% fewer people, just more than chance explains, probably because there is less room in their parks; contentment differs little (0.60 instead of 0.63). After 100 years all twelve cities of the full check pass, with 1.5% fewer people in all. Single cities differ by up to a third either way; “worn debt”, which starts year 30 in debt, falls from 44,500 to 28,200.
+  - A city pays more for park land only as far as it has money to spare. Paying city prices at any time cost young cities more growth.
+  - Look at: whether parks merge in a running city; where new universities go; whether something closes that is still needed.
 
 ## Next
 
-1. T115, T116 and T117: public buildings and parks in the right places. Seen in every long game, so before the new topics.
-2. T112: a building line, so that streets can be widened later. Before T100, which hands out the land next to the streets.
-3. T100: no awkward gaps between plots.
-4. T114: a town hall.
-5. T113: realistic streets and traffic, a new topic (Esther, 2026-12-29). Perhaps after T92.
+1. T112: a building line, so that streets can be widened later. Before T100, which hands out the land next to the streets.
+2. T100: no awkward gaps between plots.
+3. T114: a town hall.
+4. T113: realistic streets and traffic, a new topic (Esther, 2026-12-29). Perhaps after T92.
 
 T92 (trees) fits in whenever a small graphics task does.
 
@@ -56,11 +60,6 @@ Decided on 2026-12-24:
 
 - [ ] T6 Forecasts: demand per department, cost and return of each proposal, and the city's finances.
 - [ ] T75 The bill for neglect. After years of too little staff, Esther set a city of 500,000 back to 100%. The worst service came only then: it borrowed 6 billion for worn-out facilities, and the interest almost broke it. That this is dear is right, but the budget should show it coming: what the backlog of renewals would cost by now, next to what a cut saves. Check whether everything is renewed at once, so that works close many facilities in the same years. Repairs work better since T85, so measure again first. With T6.
-- [ ] T115 Fewer pocket parks (Esther, 2026-12-30, after T109). Cities still build too many of them, and then extend them with more land. They never close or merge into a larger one (`inbox/2026-12-30-034613-…`, city 7, year 254). Rather fewer and larger parks. Measure first how many parks of each size a city has after 50 and 100 years, and why the minister prefers the small one. Changes the economy.
-- [ ] T116 Large public buildings where they belong (Esther, 2026-12-30). A city built its university behind all the dirty industry, far from homes, because there was no plot large enough elsewhere. To weigh when building it: a smaller or taller building, several plots bought together, or waiting for a better place. What counts is where the students live, not where land is free. Related: T80, step 3 (schools that grow upwards). Changes the economy.
-- [ ] T117 Schools that are no longer needed (Esther, 2026-12-30). When offices crowd homes out of the centre, the schools stay and never close for lack of pupils. Today the city closes one only if less than a fifth of its places are used, the others have room to spare and hardly anybody would be worse off. Changes the economy.
-  - Esther's report (`inbox/2026-12-30-034613-…`, city 7, year 254): it concerns all public buildings. The city's uses shift, the buildings stay where they are and almost never close. Look for other misplaced ones too.
-  - Why it matters: they cost the city money; they cause traffic, at the latest once trips to school count (T113); and the city could sell land that is poorly used.
 - [ ] T114 A town hall (Esther, 2026-12-29). The staff of Finance, Planning and Social security have no building; they work nowhere. Give them a town hall that is extended as the staff grows, as courts are, with a pattern of its own in 3D. Decide when building it: what happens while there is too little room, and whether a very large city adds district offices. Changes the economy.
 - [ ] T110 Panels per department, better organised and easier to take in (Esther, 2026-12-29, after T106). Waits for Esther: more experience with the game first, then directions.
 - [ ] T12 Who is for and against a proposal, and why, from the model's figures; where the interests of departments conflict. Needs T6.
@@ -109,6 +108,7 @@ The street pattern stays as it is (Esther, 2026-12-28). Widening works: of 348 j
 ## Later
 
 - [ ] T76 Other connections to the outside world, as Esther suggests: rail (the former T34), highway, airport and harbour. Today everything leaves by road. Not every land allows each of them: a harbour needs a coast or a large river, an airport much flat land and distance from homes because of its noise, rail gentle slopes or expensive tunnels, a highway room for wide curves. So the land shapes which economy suits a city. To explore first: what each carries (freight, commuters, visitors), what it costs, when a city is large enough, what it does to its neighbours, and how to say why one is not possible here. Rail is good for exports and tourism, but little help against jams.
+- [ ] T118 The late city that has bought every tile (Esther, 2026-12-30, after T95). A mountainous city of over 500,000 people used the land freed by T95 for dense buildings, and all its industry gave way to homes and shops: no jobs left in export firms, no unemployment, plenty of money, services at 99%. She sees it as the end of a playable city, where little is left to do, and the economy becomes less credible. To weigh: what such a city lives on (offices already sell to the outside world), whether zoning should keep land for industry, and what goals are left. Belongs with T13 and T46.
 - [ ] T46 The economics of technology: what imported and local know-how cost and bring, what research firms sell and to whom, and what a city gains from its own university. Esther wants this apart from the schools (T45).
 - [ ] T13 A richer economy, starting with where food comes from: farming that depends on land and weather.
 - [ ] T80, step 3: streets of their own inside a site, private campuses and shopping centres, schools that grow upwards instead of outwards, new prices for new sizes, factories of 10,000 m².
