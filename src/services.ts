@@ -869,7 +869,7 @@ export class Services {
     // a cleaner plant needs less land than the old one had
     while (e.wide[level] > e.wide[f.level] && area < least * CRAMPED) {
       let best = -1, low = Infinity
-      for (const x of plots) for (const a of sim.parts.get(x) ?? [x]) for (const b of m.beside[a]) { const q = sim.into[b] < 0 ? b : sim.into[b]; if (!free(q) || off(q) > BESIDE) continue; const v = (sim.worth(q) + sim.bUnits[q] * 40000) / m.area[q]; if (v < low) { low = v; best = q } }
+      for (const x of plots) for (const a of sim.parts.get(x) ?? [x]) for (const b of m.beside[a]) { const q = sim.into[b] < 0 ? b : sim.into[b]; if (!free(q) || off(q) > BESIDE) continue; const v = (sim.worth(q) + sim.count(q) * 40000) / m.area[q]; if (v < low) { low = v; best = q } }
       if (best < 0 || more.length >= ADDED) return
       plots.push(best); more.push(best); area += m.area[best]
     }
@@ -888,7 +888,7 @@ export class Services {
     while (!plots && (more.length < count || area < least)) {
       if (more.length >= TOGETHER) return
       let best = -1, low = Infinity
-      for (const x of [...f.plots, ...more]) for (const a of sim.parts.get(x) ?? [x]) for (const b of m.beside[a]) { const q = sim.into[b] < 0 ? b : sim.into[b]; if (!free(q) || more.includes(q)) continue; const v = (sim.worth(q) + sim.bUnits[q] * 40000) / m.area[q]; if (v < low) { low = v; best = q } }
+      for (const x of [...f.plots, ...more]) for (const a of sim.parts.get(x) ?? [x]) for (const b of m.beside[a]) { const q = sim.into[b] < 0 ? b : sim.into[b]; if (!free(q) || more.includes(q)) continue; const v = (sim.worth(q) + sim.count(q) * 40000) / m.area[q]; if (v < low) { low = v; best = q } }
       if (best < 0) return
       more.push(best); area += m.area[best]
     }
@@ -960,7 +960,7 @@ export class Services {
     const town = this.town(), clear = (node: number) => !this.list.some(f => f.mark >= 0 && Math.hypot(m.nx[f.node] - m.nx[node], m.ny[f.node] - m.ny[node]) < 300)
     const look = (node: number, plots: number[] | null, roomy = 0) => {
       if (!plots) return
-      const land = plots.reduce((s, q) => s + sim.worth(q) * 1.1, 0), moved = plots.reduce((s, q) => s + sim.bUnits[q], 0)
+      const land = plots.reduce((s, q) => s + sim.worth(q) * 1.1, 0), moved = plots.reduce((s, q) => s + sim.count(q), 0)
       const score = cost * (.5 * sim.dine[node] - sim.centreDist[node] + roomy) - land - moved * 40000
       if (score > top) { top = score; best = { what: 'new', name: L.name, mark: i, level: 1, plots, node, size: 1, land, price: cost + land + this.dig(plots), gain: 0, harm: 0, near: 0, effect: .06, monthly: cost * UPKEEP + L.running * sim.level + L.staff * sim.meanWageNow } }
     }
@@ -1001,7 +1001,7 @@ export class Services {
   sites(wide: number, node: number): number[] {
     const { sim } = this, { map: m, traffic: t } = sim, out: number[] = []
     if (!wide) return out
-    for (const p of this.nodePlots[node]) if (this.trial.has(p) && !this.meant.has(p) && !sim.bPub[p] && !sim.bBusy[p] && m.area[p] > wide * 1e4 * FITS[0] && m.area[p] < wide * 1e4 * FITS[1]) out.push(p)
+    for (const p of this.nodePlots[node]) if (this.trial.has(p) && !this.meant.has(p) && !sim.bPub[p] && !sim.underway(p) && m.area[p] > wide * 1e4 * FITS[0] && m.area[p] < wide * 1e4 * FITS[1]) out.push(p)
     if (out.length) return out
     for (let j = m.inStart[node]; j < m.inStart[node + 1]; j++) { const e = m.inLink[j] & ~1; if (t.built[e]) for (const l of m.sites(e, wide * 1e4, sim.fixed, k => sim.open[k])) { const p = sim.outline(l); m.pnode[p] === node || this.move(p, node); this.trial.add(p); out.push(p) } }
     return out
@@ -1074,7 +1074,7 @@ export class Services {
     let any = false
     for (const g of this.goals) {
       const { plots } = g.site
-      if (g.site.what === 'depot' || !settles(g.site) || plots.some(p => this.bought.has(p) || sim.bCls[p] >= 0 || sim.bBusy[p] || sim.bPub[p] || !sim.ready[p])) continue
+      if (g.site.what === 'depot' || !settles(g.site) || plots.some(p => this.bought.has(p) || sim.bCls[p] >= 0 || sim.underway(p) || sim.bPub[p] || !sim.ready[p])) continue
       const each = plots.map(p => sim.worth(p) * 1.1), price = each.reduce((a, x) => a + x, 0), spare = sim.bank.debt ? 0 : sim.free - 2 * sim.cityIncome - sim.saving
       const pot = price <= sim.fund ? 'fund' : price <= spare ? 'cityCash' : undefined
       // the first on the list comes first
@@ -1165,7 +1165,7 @@ export class Services {
       for (let n = 0; n < m.nodes; n++) if (this.residents[n] && Math.hypot(m.nx[n] - m.nx[node], m.ny[n] - m.ny[node]) < e.radius) near += this.residents[n]
       for (const plots of i < 40 ? this.nodePlots[node].map(p => this.lot(p, count, this.least(e.wide[level], node))) : this.sites(e.wide[level], node).map(p => [p])) {
         if (!plots) continue
-        const land = plots.reduce((s, q) => s + sim.worth(q) * 1.1, 0), price = cost + land + this.dig(plots) + way.price, score = -price - plots.reduce((s, q) => s + sim.bUnits[q], 0) * 40000 + (kind === PRISON ? near * effect * 20000 : -sim.centreDist[node] * 1e7) + (i < 40 ? 0 : cost * ROOMY) - lonely(node) * cost
+        const land = plots.reduce((s, q) => s + sim.worth(q) * 1.1, 0), price = cost + land + this.dig(plots) + way.price, score = -price - plots.reduce((s, q) => s + sim.count(q), 0) * 40000 + (kind === PRISON ? near * effect * 20000 : -sim.centreDist[node] * 1e7) + (i < 40 ? 0 : cost * ROOMY) - lonely(node) * cost
         if (score > top) { top = score; best = { what: 'new', name: e.names[level], mark: -1, links: way.links, level, plots, node, size: c.size, land, price, gain: 0, harm: 0, near, effect, monthly: cost * UPKEEP + (e.staff * c.staff * sim.meanWageNow + e.running * c.running * sim.level) * e.capacity * c.size / 1000 } }
       }
     }
@@ -1297,7 +1297,7 @@ export class Services {
       for (const n of this.town()) {
         const far = Math.min(...ends.map(e => Math.hypot(m.nx[e] - m.nx[n], m.ny[e] - m.ny[n])))
         if (far > 700 || !sim.allows(n, 1)) continue
-        for (const p of this.nodePlots[n]) { const lot = this.lot(p, count); if (!lot) continue; const x = lot.reduce((s, q) => s + sim.worth(q) * 1.1 + sim.bUnits[q] * 40000, 0) + this.dig(lot) + far * 2000; if (x < low) { low = x; best = lot } }
+        for (const p of this.nodePlots[n]) { const lot = this.lot(p, count); if (!lot) continue; const x = lot.reduce((s, q) => s + sim.worth(q) * 1.1 + sim.count(q) * 40000, 0) + this.dig(lot) + far * 2000; if (x < low) { low = x; best = lot } }
       }
       return best
     })
@@ -1372,7 +1372,7 @@ export class Services {
         if (!plots) return
         const high = tall(x), cap = usual * high, land = founding ? 0 : plots.reduce((s, q) => s + sim.worth(q) * 1.1, 0), price = land + e.cost * c.cost * high * (founding ? 1 : sim.publicPrice) + (founding ? 0 : this.dig(plots)) + way(x.node, high).price
         // those who live or work there have to move
-        const moved = plots.reduce((s, q) => s + sim.bUnits[q], 0), score = value(x) - price - moved * 40000 + (roomy - lonely(x.node)) * e.cost * c.cost * tall(x)
+        const moved = plots.reduce((s, q) => s + sim.count(q), 0), score = value(x) - price - moved * 40000 + (roomy - lonely(x.node)) * e.cost * c.cost * tall(x)
         if (score > top) { top = score; best = { what: 'new', name: e.names[level] + (high > 1 ? `, ${high === 2 ? 'twice' : 'three times'} as high` : ''), want: teaches(k) ? x.want : undefined, mark: -1, links: way(x.node, high).links, level, plots, node: x.node, size: c.size * high, land, price, gain: Math.round(Math.min(x.gain, cap)), harm: Math.max(0, -x.stir * effect / e.weight / Math.max(1, x.gain)), near: x.near, effect, monthly: e.cost * c.cost * high * sim.publicPrice * UPKEEP + (e.staff * c.staff * sim.meanWageNow + e.running * c.running * sim.level) * this.expect * cap / 1000 } }
       }
       const good = spots.filter(x => this.permitted(x.node, k, level)).sort((a, b) => value(b) - value(a))
@@ -1452,7 +1452,7 @@ export class Services {
 
   /** a proposed site as it is by now: prices move, and nothing is left of it if someone started building there or the rules changed */
   today(k: number, s: Site): Site | undefined {
-    const { sim } = this, taken = () => s.plots.some(q => sim.bBusy[q] || sim.bPub[q] || !sim.ready[q])
+    const { sim } = this, taken = () => s.plots.some(q => sim.underway(q) || sim.bPub[q] || !sim.ready[q])
     if (s.parts) {
       // what is still possible of them
       const left = s.parts.flatMap(x => x.of && (!this.list.includes(x.of) || x.of.closes || x.of.works > sim.month) ? [] : this.today(k, x) ?? [])

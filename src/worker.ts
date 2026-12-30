@@ -11,7 +11,7 @@ import { read, write } from './store.ts'
 import { DEPARTMENTS, ITEMS } from './accounts.ts'
 import { city, type PublicInfo } from './info.ts'
 
-export interface View { use: Int8Array; /** class of each building: 0 to 3 homes, then premises and halls */ cls: Int8Array; floors: Uint8Array; /** share of each plot under its building */ foot: Float32Array; rent: Float32Array; land: Float32Array; empty: Float32Array; busy: Uint8Array; flow: Float32Array
+export interface View { use: Int8Array; /** shops, restaurants or offices on the ground floor, below homes or larger premises */ mixed: Uint8Array; /** class of each building: 0 to 3 homes, then premises and halls */ cls: Int8Array; floors: Uint8Array; /** share of each plot under its building */ foot: Float32Array; rent: Float32Array; land: Float32Array; empty: Float32Array; busy: Uint8Array; flow: Float32Array
   /** per land tile: already part of the city, and the asking price (Infinity: not for sale) */
   open: Uint8Array; price: Float64Array; /** years until a tile has paid for itself */ years: Float64Array
   /** per street and direction: how much longer drivers need than on an empty street, 1 = no delay */ slow: Float32Array
@@ -133,10 +133,10 @@ const character = (s: Sim, h: number) => {
   return `${top.length ? ` Cares a lot about ${top.map(a => a.name).join(' and ')}${low.x < COOL ? `, little about ${low.name}` : ''}.` : low.x < COOL ? ` Cares little about ${low.name}.` : ''}`
 }
 const money = (x: number) => Math.round(x).toLocaleString('en-GB')
-const use = ['small flats', 'two-room flats', 'family flats', 'large homes', 'small premises', 'medium premises', 'large premises', 'halls', 'large halls']
+const use = ['small flats', 'two-room flats', 'family flats', 'large homes', 'small business units', 'medium business units', 'large business units', 'halls', 'large halls'], one = ['small flat', 'two-room flat', 'family flat', 'large home', 'small business unit', 'medium business unit', 'large business unit', 'hall', 'large hall']
 
 const view = (s: Sim): View => {
-  const n = s.map.plots, L = s.map.links, edge = s.frontier(), v: View = { use: s.bCls.slice(0, n), cls: s.bCls.slice(0, n), floors: s.bFloors.slice(0, n), foot: s.bCover.slice(0, n), rent: new Float32Array(n), land: new Float32Array(n), empty: new Float32Array(n), busy: s.bBusy.slice(0, n), held: Uint8Array.from(s.bHeld.subarray(0, n), (x, p) => !s.ready[p] ? 0 : x ? x + 1 : +s.kept(p)), flow: s.traffic.flow.slice(0, L), open: s.open.slice(), price: new Float64Array(0), years: new Float64Array(0), slow: s.traffic.T.slice(0, L).map((t, e) => t / s.traffic.free[e]), zone: Uint8Array.from(s.map.pnode.subarray(0, n), k => s.zone(k)), mergers: s.mergers.splice(0), news: fresh(s), barred: Uint8Array.from(edge.near, (x, t) => x < 0 ? 0 : !edge.area[t] ? 2 : !edge.linked[t] ? 1 : s.landIn ? 3 : 0), cover: new Float32Array(n * KINDS.length), around: new Float32Array(n), lanes: s.traffic.lanes.slice(0, L), built: s.traffic.built.slice(0, L), ready: s.ready.slice(0, n), taste: new Float32Array(n * TASTES.length).fill(-1), smog: s.air.smog.slice(), crime: s.crime.rate.slice(), alive: new Float32Array(s.map.nodes), woods: s.woods.slice(0, n) }
+  const n = s.map.plots, L = s.map.links, edge = s.frontier(), v: View = { use: s.bCls.slice(0, n), mixed: Uint8Array.from(s.bShops.subarray(0, n), x => +(x > 0)), cls: s.bCls.slice(0, n), floors: s.bFloors.slice(0, n), foot: s.bCover.slice(0, n), rent: new Float32Array(n), land: new Float32Array(n), empty: new Float32Array(n), busy: s.bBusy.slice(0, n), held: Uint8Array.from(s.bHeld.subarray(0, n), (x, p) => !s.ready[p] ? 0 : x ? x + 1 : +s.kept(p)), flow: s.traffic.flow.slice(0, L), open: s.open.slice(), price: new Float64Array(0), years: new Float64Array(0), slow: s.traffic.T.slice(0, L).map((t, e) => t / s.traffic.free[e]), zone: Uint8Array.from(s.map.pnode.subarray(0, n), k => s.zone(k)), mergers: s.mergers.splice(0), news: fresh(s), barred: Uint8Array.from(edge.near, (x, t) => x < 0 ? 0 : !edge.area[t] ? 2 : !edge.linked[t] ? 1 : s.landIn ? 3 : 0), cover: new Float32Array(n * KINDS.length), around: new Float32Array(n), lanes: s.traffic.lanes.slice(0, L), built: s.traffic.built.slice(0, L), ready: s.ready.slice(0, n), taste: new Float32Array(n * TASTES.length).fill(-1), smog: s.air.smog.slice(), crime: s.crime.rate.slice(), alive: new Float32Array(s.map.nodes), woods: s.woods.slice(0, n) }
   for (const w of s.services.spans) for (const e of s.map.crossings[w.crossing].links) v.built[e] = v.built[e ^ 1] = 2
   const once = new Float32Array(s.map.nodes)
   // trees felled for buildings do not count as withered
@@ -154,15 +154,16 @@ const view = (s: Sim): View => {
       r += s.uRent[u]; a += CLASS_AREA[s.uCls[u]]
       if (s.uHh[u] < 0 && s.uFirm[u] < 0) e++
       if (s.uHh[u] >= 0) { homes++; for (let t = 0; t < like.length; t++) like[t] += s.likes(s.uHh[u], t) }
+      if (s.storey(u) === 2) continue
       if (s.uFirm[u] >= 0 && [1, 4, 7].includes(s.fSector[s.uFirm[u]])) v.use[p] = 10
       else if (s.uFirm[u] >= 0 && s.fSector[s.uFirm[u]] === 6 && v.use[p] !== 10) v.use[p] = 11
       if (s.uFirm[u] >= 0) { firms++; if (s.fSector[s.uFirm[u]] === 8) desks++; if (s.fSector[s.uFirm[u]] === 7) stays++ }
     }
-    // a shop on the ground floor does not make an office building a shop
+    // who is above the shops says what the building is
     if (desks && desks * 2 >= firms) v.use[p] = 12
     if (stays && stays * 3 >= firms) v.use[p] = 13
     if (homes) for (let t = 0; t < like.length; t++) v.taste[t * n + p] = like[t] / homes
-    if (a) { v.rent[p] = r / a; v.empty[p] = e / s.bUnits[p] }
+    if (a) { v.rent[p] = r / a; v.empty[p] = e / s.count(p) }
   }
   return v
 }
@@ -188,7 +189,8 @@ const describe = (s: Sim, p: number): PlotInfo => {
   const meant = s.services.meantFor(p)
   if (meant) f.push(['Bought by the city for', meant])
   if (c < 0) { info.title = s.bBusy[p] ? 'Building site' : s.bHeld[p] > 1 ? 'Land of the city' : s.kept(p) ? 'Site for a public building' : 'Empty plot'; return info }
-  info.title = `${s.bUnits[p]} ${use[c]}, ${s.bFloors[p]} ${s.bFloors[p] > 1 ? 'floors' : 'floor'}`
+  const some = (n: number, k: number) => `${n} ${n > 1 ? use[k] : one[k]}`
+  info.title = `${some(s.bUnits[p], c)}${s.bShops[p] ? ` above ${some(s.bShops[p], s.bShopCls[p])}` : ''}, ${s.bFloors[p]} ${s.bFloors[p] > 1 ? 'floors' : 'floor'}`
   f.push(['Owner earns', `${money(s.bIncome[p])} a month after costs`])
   for (let u = s.bFirst[p]; u >= 0; u = s.uNext[u]) {
     const h = s.uHh[u], k = s.uFirm[u]

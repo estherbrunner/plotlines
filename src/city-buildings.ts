@@ -9,13 +9,13 @@ import { WORLD } from './terrain.ts'
 
 /** a plot with a realistic building; `poly` in metres from the middle of the land */
 export interface Built extends Omit<Site, 'height' | 'sun'> { id: PatternId }
-/** which pattern fits a building, if any: `cls` its class in the simulation, `use` what it is used for */
-export const patternOf = (cls: number, use: number, floors: number): { id: PatternId; shop?: boolean; trade?: 'lab' | 'works' } | undefined => {
-  if (cls >= 0 && cls < 4) return use === 10 ? { id: 'flats', shop: true } : use > 9 ? undefined : { id: floors < 3 ? 'house' : 'flats', shop: false }
+/** which pattern fits a building, if any: `cls` its class in the simulation, `use` what it is used for, `shop` whether the ground floor is for shops */
+export const patternOf = (cls: number, use: number, floors: number, shop = false): { id: PatternId; shop?: boolean; trade?: 'lab' | 'works' } | undefined => {
+  if (cls >= 0 && cls < 4) return shop ? { id: 'flats', shop } : { id: floors < 3 ? 'house' : 'flats', shop: false }
   if (use === 13) return { id: 'hotel' }
-  if (use === 10) return floors < 3 || cls > 6 ? { id: 'store' } : { id: 'office', shop: true }
-  if (use === 12 || use === 11 && cls < 7) return { id: 'office', trade: use === 11 ? 'lab' : undefined }
-  return use >= 4 && use < 12 ? floors < 3 || cls > 6 ? { id: 'factory' } : { id: 'office', trade: 'works' } : undefined
+  if (use === 10) return !shop && floors < 3 || cls > 6 ? { id: 'store' } : { id: 'office', shop: true }
+  if (use === 12 || use === 11 && cls < 7) return { id: 'office', shop, trade: use === 11 ? 'lab' : undefined }
+  return use >= 4 && use < 12 ? !shop && floors < 3 || cls > 6 ? { id: 'factory' } : { id: 'office', shop, trade: 'works' } : undefined
 }
 
 /** details appear within this distance in metres and stay up to the next, so that small moves do not switch them on and off; the ground is cut within the last */

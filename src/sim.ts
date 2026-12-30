@@ -176,6 +176,11 @@ const LINKED = 2000
 const FARMLAND = 15, LAND_SHARE = .25, TILE_RISE = 1.04
 const FIXED = [11000, 9000, 9000, 0, 4000, 1500, 10000, 4500, 8000], START_SIZE = [14, 8, 10, 10, 6, 4, 6, 6, 8]
 /** the average city elsewhere: rent per m2 and minutes to work */
+/** What passers-by are worth to premises on the ground floor of a mixed building, to those above, and on average in one with a single use, whose lobby takes up part of the front; and how much of a street's noise reaches homes above shops. */
+const STREET = 2, UPSTAIRS = .3, LOBBY = .3, HUSH = .75
+const seen = (level: number, floors: number) => level === 2 ? STREET : level ? UPSTAIRS : Math.min(1, UPSTAIRS + (STREET - LOBBY - UPSTAIRS) / floors)
+/** what a square metre costs that is turned from homes or offices into shops */
+const REFIT = 700
 /** cars a day at which a street is two thirds as busy as a street can feel; what that costs residents and brings shops; how much firms gain from others nearby */
 const BUSY = 500, PASSERS = .35, BUZZ = .045
 export const NOISE = .3
@@ -197,7 +202,7 @@ const TRY_FLOORS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20], TRY_COVER = [.2, .3, .
 const f32 = (n: number) => new Float32Array(n), f64 = (n: number) => new Float64Array(n), i32 = (n: number) => new Int32Array(n)
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x
 
-interface Project { plot: number; cls: number; units: number; floors: number; cover: number; cost: number; left: number; escrow: number }
+interface Project { plot: number; cls: number; units: number; /** premises on the ground floor, below the rest */ shops?: number; shopCls?: number; floors: number; cover: number; cost: number; left: number; escrow: number }
 
 export interface Stats {
   month: number; pop: number; households: number; homeless: number; workers: number; unemployment: number
@@ -217,7 +222,7 @@ export interface Stats {
 export interface Merger { plot: number; gone: number; quad: number[] }
 /** a building on several plots: those of the neighbours it needs, what they and the open land behind cost, and the outline if it reaches back into that */
 interface Union { plan: Plan; plots: number[]; price: number; deep?: number[]; more?: number }
-interface Plan { value: number; cls: number; units: number; floors: number; cover: number; cost: number }
+interface Plan { value: number; cls: number; units: number; shops: number; shopCls: number; floors: number; cover: number; cost: number }
 /** Outline of two plots side by side along a street, the first one first; none if the street bends too much or one is much deeper. */
 const joined = (a: ArrayLike<number>, b: ArrayLike<number>): Float32Array | undefined => {
   const q = Float32Array.of(a[0], a[1], b[2], b[3], b[4], b[5], a[6], a[7])
@@ -250,7 +255,7 @@ export class Sim {
   // units (homes and business premises)
   uCap: number; uPlot: Int32Array; uCls: Uint8Array; uRent: Float32Array; uHh: Int32Array; uFirm: Int32Array; uEmpty: Int16Array; uTop = 0; uFree: number[] = []
   // plots; one building each
-  bBuilt: Int16Array; bFloors: Uint8Array; bCover: Float32Array; bCls: Int8Array; bUnits: Int16Array; bFirst: Int32Array; uNext: Int32Array
+  bBuilt: Int16Array; bFloors: Uint8Array; bCover: Float32Array; bCls: Int8Array; bUnits: Int16Array; /** business premises on the ground floor of a building that is something else above, homes or larger premises: how many, and of what class */ bShops: Int16Array; bShopCls: Int8Array; bFirst: Int32Array; uNext: Int32Array
   bOwner: Int32Array; bOwnerUid: Int32Array; bDebt: Float64Array; bLand: Float32Array; bBusy: Uint8Array; bIncome: Float32Array; bPub: Uint8Array; /** 1: a minister asked for this land, so nobody may start building; 2: the city has bought it already */ bHeld: Uint8Array
   // firms
   fCap: number; fUid: Int32Array; fSector: Int8Array; fUnit: Int32Array; fNode: Int32Array; fCash: Float64Array; fWage: Float32Array; fA: Float32Array
@@ -319,7 +324,7 @@ export class Sim {
     this.hTaste = f32(H * WANTS); this.hShop = i32(H * BASKETS).fill(-1); this.hLook = new Uint8Array(H); this.hOut = new Int16Array(H)
     this.hCar = new Uint8Array(H); this.hDiv = f64(H); this.hU = f32(H); this.hMoved = i32(H).fill(-1); this.hWasRent = f32(H); this.hWasMin = f32(H); this.hWasArea = f32(H)
     this.uPlot = i32(U).fill(-1); this.uCls = new Uint8Array(U); this.uRent = f32(U); this.uHh = i32(U).fill(-1); this.uFirm = i32(U).fill(-1); this.uEmpty = new Int16Array(U); this.uNext = i32(U).fill(-1)
-    this.bBuilt = new Int16Array(B); this.bFloors = new Uint8Array(B); this.bCover = f32(B); this.bCls = new Int8Array(B).fill(-1); this.bUnits = new Int16Array(B); this.bFirst = i32(B).fill(-1)
+    this.bBuilt = new Int16Array(B); this.bFloors = new Uint8Array(B); this.bCover = f32(B); this.bCls = new Int8Array(B).fill(-1); this.bUnits = new Int16Array(B); this.bShops = new Int16Array(B); this.bShopCls = new Int8Array(B); this.bFirst = i32(B).fill(-1)
     this.bOwner = i32(B).fill(-1); this.bOwnerUid = i32(B); this.bDebt = f64(B); this.bBusy = new Uint8Array(B); this.bIncome = f32(B); this.bPub = new Uint8Array(B); this.bHeld = new Uint8Array(B)
     this.fUid = i32(F); this.fSector = new Int8Array(F).fill(-1); this.fUnit = i32(F).fill(-1); this.fNode = i32(F); this.fCash = f64(F); this.fWage = f32(F); this.fA = f32(F)
     this.fL = f32(F); this.fHeads = i32(F); this.fTarget = f32(F); this.fVac = i32(F); this.fPosted = i32(F); this.fPrice = f32(F); this.fDemand = f64(F); this.fServed = f32(F).fill(1)
@@ -441,6 +446,8 @@ export class Sim {
   admit(p: number) { if (!this.ready[p] && this.map.area[p] && this.into[p] < 0 && this.owned(p)) { this.ready[p] = 1; this.bLand[p] = this.map.area[p] * 20 } }
   /** the city takes an empty plot off the map, for a street or a large building; its owner is paid */
   raze(p: number, price = this.worth(p)) { this.buyPlot(p, price); this.setOwner(p, -1); this.ready[p] = 0; this.bHeld[p] = 0; this.woods[p] = 0; this.map.remove(p) }
+  /** somebody is building on it, or on an ordinary plot that a large one would take the place of */
+  underway(p: number) { return this.bBusy[p] > 0 || (this.map.under.get(p) ?? []).some(q => this.map.area[q] > 0 && this.bBusy[q] > 0) }
   /** Buys and clears what stands on a large plot, for `price` in all: the owners of ordinary plots get what those are worth, farmers the rest. */
   gather(p: number, price: number) {
     for (const q of this.map.under.get(p) ?? []) if (this.map.area[q]) { const x = Math.min(price, this.worth(q) * 1.1); price -= x; this.raze(q, x) }
@@ -706,8 +713,10 @@ export class Sim {
       const d = this.centreDist[m.pnode[p]], isCom = com < wantCom && (res >= wantRes || r.next() < .45 - .35 * d)
       const cls = isCom ? RES + (r.next() < .45 ? 0 : r.next() < .6 ? 1 : 2) : r.int(4)
       const floors = 1 + r.int(d < .35 ? 5 : d < .7 ? 4 : 3), cover = .3
-      const units = clamp(m.area[p] * cover * floors * .85 / CLASS_AREA[cls] | 0, 1, 60)
-      this.erect(p, cls, units, floors, cover, -r.int(480))
+      // in the old centre, shops line many streets
+      const floor = m.area[p] * cover * .85, shops = floors > 1 && cls !== RES && d < .35 && r.next() < .6 ? floor / CLASS_AREA[RES] | 0 : 0, units = clamp(floor * (floors - +!!shops) / CLASS_AREA[cls] | 0, 1, 60)
+      this.erect(p, cls, units, floors, cover, -r.int(480), shops, RES)
+      com += shops * CLASS_AREA[RES]
       if (isCom) com += units * CLASS_AREA[cls]; else res += units
     }
     let pop = 0
@@ -888,35 +897,51 @@ export class Sim {
   }
 
   // ---------- buildings ----------
-  erect(p: number, cls: number, units: number, floors: number, cover: number, built: number) {
-    this.bCls[p] = cls; this.bUnits[p] = units; this.bFloors[p] = floors; this.bCover[p] = cover; this.bBuilt[p] = built
+  erect(p: number, cls: number, units: number, floors: number, cover: number, built: number, shops = 0, shopCls = 0) {
+    this.bShops[p] = shops; this.bShopCls[p] = shopCls; this.bCls[p] = cls; this.bUnits[p] = units; this.bFloors[p] = floors; this.bCover[p] = cover; this.bBuilt[p] = built
     this.woods[p] = 0
-    const n = this.map.pnode[p], base = (cls < RES ? this.rentRes : this.rentCom)[n]
+    // the ground floor last, so that it comes first in the list
+    this.fit(p, cls, units); this.fit(p, shopCls, shops)
+  }
+  /** empty units in a building that stands already */
+  fit(p: number, c: number, units: number) {
+    const n = this.map.pnode[p]
     for (let i = 0; i < units; i++) {
       const u = this.uFree.pop() ?? this.uTop++
       if (u >= this.uCap) throw Error('City outgrew its unit table')
-      this.uPlot[u] = p; this.uCls[u] = cls; this.uHh[u] = -1; this.uFirm[u] = -1; this.uEmpty[u] = 0
-      this.uRent[u] = base * this.classFactor[cls] * this.wear(p) * CLASS_AREA[cls] * 1.04
+      this.uPlot[u] = p; this.uCls[u] = c; this.uHh[u] = -1; this.uFirm[u] = -1; this.uEmpty[u] = 0
+      this.uRent[u] = (c < RES ? this.rentRes : this.rentCom)[n] * this.classFactor[c] * this.wear(p) * CLASS_AREA[c] * 1.04
       this.uNext[u] = this.bFirst[p]; this.bFirst[p] = u
     }
   }
+  /** whoever was in there looks for another place */
+  clear(u: number) {
+    const h = this.uHh[u], f = this.uFirm[u]
+    if (h >= 0) { this.hUnit[h] = -1; this.hLook[h] = 1 }
+    if (f >= 0) this.fUnit[f] = -1
+    this.uPlot[u] = -1; this.uHh[u] = this.uFirm[u] = -1; this.uFree.push(u)
+  }
   demolish(p: number) {
     for (let u = this.bFirst[p]; u >= 0;) {
-      const n = this.uNext[u], h = this.uHh[u], f = this.uFirm[u]
-      if (h >= 0) { this.hUnit[h] = -1; this.hLook[h] = 1 }
-      if (f >= 0) this.fUnit[f] = -1
-      this.uPlot[u] = -1; this.uHh[u] = this.uFirm[u] = -1; this.uFree.push(u); u = n
+      const n = this.uNext[u]; this.clear(u); u = n
     }
-    this.bFirst[p] = -1; this.bCls[p] = -1; this.bUnits[p] = 0; this.bFloors[p] = 0; this.bCover[p] = 0; this.c.demolished++
+    this.bFirst[p] = -1; this.bCls[p] = -1; this.bUnits[p] = 0; this.bShops[p] = 0; this.bFloors[p] = 0; this.bCover[p] = 0; this.c.demolished++
   }
   wear(p: number) { return Math.max(.72, 1 - .0004 * Math.max(0, this.month - this.bBuilt[p])) }
   node(u: number) { return this.map.pnode[this.uPlot[u]] }
   vacate(u: number) { this.uHh[u] = this.uFirm[u] = -1; this.uEmpty[u] = 0; this.uRent[u] = this.marketRent(u) * 1.04 }
-  /** a busy street in front makes homes cheaper and business premises dearer */
-  front(c: number, p: number) { return 1 + (c < RES ? -.3 : .2) * this.loud[p] }
+  /** all units of a building, and its floor space in m² */
+  count(p: number) { return this.bUnits[p] + this.bShops[p] }
+  space(p: number) { return this.bCls[p] < 0 ? 0 : this.bUnits[p] * CLASS_AREA[this.bCls[p]] + this.bShops[p] * CLASS_AREA[this.bShopCls[p]] }
+  /** where a unit is: 0 a building with one use, 1 above the ground floor of a mixed one, 2 on it */
+  storey(u: number) { const p = this.uPlot[u]; return !this.bShops[p] ? 0 : this.uCls[u] === this.bCls[p] ? 1 : 2 }
+  /** how much passers-by are worth to business premises */
+  passers(u: number) { const p = this.uPlot[u]; return this.loud[p] * seen(this.storey(u), this.bFloors[p]) }
+  /** A busy street in front makes homes cheaper and business premises dearer. Most of both concerns the ground floor. */
+  front(c: number, p: number, level = 0, floors = this.bFloors[p]) { return 1 + (c < RES ? -.3 * (level ? HUSH : 1) : .2 * seen(level, floors)) * this.loud[p] }
   marketRent(u: number) {
     const c = this.uCls[u], n = this.node(u)
-    return (c < RES ? this.rentRes : this.rentCom)[n] * this.classFactor[c] * this.wear(this.uPlot[u]) * CLASS_AREA[c] * this.front(c, this.uPlot[u])
+    return (c < RES ? this.rentRes : this.rentCom)[n] * this.classFactor[c] * this.wear(this.uPlot[u]) * CLASS_AREA[c] * this.front(c, this.uPlot[u], this.storey(u))
   }
 
   // ---------- travel ----------
@@ -1028,7 +1053,7 @@ export class Sim {
     return Math.max(foot, wheels) - .6 * Math.log(size)
       + .3 * (.5 + this.likes(h, SPACE)) * Math.log(CLASS_AREA[this.uCls[u]] / (20 + 18 * size))
       + .25 * this.likes(h, GREEN) * this.green[n] + .1 * this.access[n] + .4 * Math.log(this.wear(this.uPlot[u]))
-      + this.services.feel(h, n) - this.resent(h) - NOISE * this.loud[this.uPlot[u]] * this.quiet(h) - FUMES * this.air.stuffy[n] * this.airy(h) + .24 * h01(this.hUid[h], this.uPlot[u], 7, 0)
+      + this.services.feel(h, n) - this.resent(h) - NOISE * this.loud[this.uPlot[u]] * (this.storey(u) ? HUSH : 1) * this.quiet(h) - FUMES * this.air.stuffy[n] * this.airy(h) + .24 * h01(this.hUid[h], this.uPlot[u], 7, 0)
   }
   /** compares a random sample of empty homes with the present one */
   findHome(h: number, purpose: number, need = -1e9): boolean {
@@ -1063,7 +1088,7 @@ export class Sim {
   /** a signed lease tells the neighbourhood what floor space is worth */
   signed(u: number) {
     const c = this.uCls[u], n = this.node(u), fld = c < RES ? this.rentRes : this.rentCom
-    const seen = this.uRent[u] / CLASS_AREA[c] / this.wear(this.uPlot[u]) / this.front(c, this.uPlot[u]) / 1.04
+    const seen = this.uRent[u] / CLASS_AREA[c] / this.wear(this.uPlot[u]) / this.front(c, this.uPlot[u], this.storey(u)) / 1.04
     const ratio = clamp(seen / (fld[n] * this.classFactor[c]), .8, 1.25)
     fld[n] *= 1 + (ratio - 1) * .15
   }
@@ -1218,13 +1243,13 @@ export class Sim {
     const { map: m, traffic: { flow } } = this
     if (this.o.noise) for (let p = 0; p < m.plots; p++) if (this.ready[p]) this.loud[p] += (1 - Math.exp(-(flow[m.plink[p]] + flow[m.plink[p] ^ 1]) / BUSY) - this.loud[p]) * (this.month < 3 ? 1 : .1)
   }
-  loudAt(f: number) { return this.fUnit[f] < 0 ? 0 : this.loud[this.uPlot[this.fUnit[f]]] }
+  loudAt(f: number) { return this.fUnit[f] < 0 ? 0 : this.passers(this.fUnit[f]) }
   fields() {
     const { map: m } = this, N = m.nodes
     const floor = f64(N), ground = f64(N), cap = f64(N), acc = f64(N), meals = f64(N), dineAcc = f64(N)
     for (let p = 0; p < m.plots; p++) {
       ground[m.pnode[p]] += m.area[p]
-      if (this.bCls[p] >= 0) floor[m.pnode[p]] += this.bUnits[p] * CLASS_AREA[this.bCls[p]]
+      if (this.bCls[p] >= 0) floor[m.pnode[p]] += this.space(p)
     }
     for (let f = 0; f < this.fTop; f++) if (this.fSector[f] === SHOP) cap[this.fNode[f]] += this.shopCap(f, this.fL[f]) * this.fPrice[f]; else if (this.fSector[f] === FOOD) meals[this.fNode[f]] += this.shopCap(f, this.fL[f]) * this.fPrice[f]
     this.streets()
@@ -1319,7 +1344,10 @@ export class Sim {
       if (this.uHh[u] < 0 && this.uFirm[u] < 0) free[k][n] += a
     }
     // homes going up next door will soon compete too
-    if (this.o.foresight) for (const p of this.projects) free[p.cls < RES ? 0 : 1][this.map.pnode[p.plot]] += .75 * this.o.foresight * p.units * (p.cls < RES ? 1 : CLASS_AREA[p.cls])
+    if (this.o.foresight) for (const p of this.projects) {
+      free[p.cls < RES ? 0 : 1][this.map.pnode[p.plot]] += .75 * this.o.foresight * p.units * (p.cls < RES ? 1 : CLASS_AREA[p.cls])
+      if (p.shops) free[1][this.map.pnode[p.plot]] += .75 * this.o.foresight * p.shops * CLASS_AREA[p.shopCls!]
+    }
     for (let k = 0; k < 2; k++) for (let n = 0; n < N; n++) if (this.nodeOpen[n]) {
       let s = 0, v = 0
       for (let j = this.nearStart[n]; j < this.nearStart[n + 1]; j++) { const b = this.nearNode[j], w = this.nearW[j] ** 2; s += all[k][b] * w; v += free[k][b] * w }
@@ -1378,8 +1406,9 @@ export class Sim {
     this.c.options += 30
     for (let k = 0; k < 30; k++) {
       const u = v[r.int(v.length)]
-      if (this.uFirm[u] >= 0 || !this.allows(this.node(u), fumes)) continue
-      const x = this.plan(f, this.node(u), CLASS_AREA[this.uCls[u]], w, this.loud[this.uPlot[u]])[1] - this.uRent[u]
+      // no workshops under homes
+      if (this.uFirm[u] >= 0 || !this.allows(this.node(u), fumes) || fumes && this.bCls[this.uPlot[u]] < RES) continue
+      const x = this.plan(f, this.node(u), CLASS_AREA[this.uCls[u]], w, this.passers(u))[1] - this.uRent[u]
       if (x > best) { best = x; pick = u }
     }
     if (pick < 0) return
@@ -2130,7 +2159,7 @@ export class Sim {
     this.projects = this.projects.filter(p => {
       if (p.escrow > 1) return true
       this.pool += p.escrow
-      this.bBusy[p.plot] = 0; this.erect(p.plot, p.cls, p.units, p.floors, p.cover, this.month); this.classPipe[p.cls] -= p.units
+      this.bBusy[p.plot] = 0; this.erect(p.plot, p.cls, p.units, p.floors, p.cover, this.month, p.shops, p.shopCls); this.classPipe[p.cls] -= p.units; if (p.shops) this.classPipe[p.shopCls!] -= p.shops
       return false
     })
     this.buildPrice = clamp(this.buildPrice * (1 + .018 * clamp(this.backlog / 6 - 1, -1, 1)), .5, 3)
@@ -2160,7 +2189,7 @@ export class Sim {
       let plan = this.design(p, A, m.slope[p], occ, yieldNeed)
       const wide = .3 + .9 * o.foresight, luck = 1 - wide / 2 + wide * h01(o.seed, p, month, 72)
       let old = 0
-      if (this.bCls[p] >= 0) { for (let u = this.bFirst[p]; u >= 0; u = this.uNext[u]) old += Math.max(0, this.marketRent(u) - OPEX * CLASS_AREA[this.uCls[u]]) * 12 / yieldNeed; old += this.bUnits[p] * CLASS_AREA[this.bCls[p]] * 250 }
+      if (this.bCls[p] >= 0) { for (let u = this.bFirst[p]; u >= 0; u = this.uNext[u]) old += Math.max(0, this.marketRent(u) - OPEX * CLASS_AREA[this.uCls[u]]) * 12 / yieldNeed; old += this.space(p) * 250 }
       // land is worth what the best permitted building could earn on it, less the tax on holding it
       const worth = Math.max(A * 20, plan.value) * yieldNeed / (yieldNeed + P.landTax)
       this.bLand[p] += (worth - this.bLand[p]) * .4
@@ -2181,12 +2210,13 @@ export class Sim {
           if (this.bCls[p] >= 0) this.demolish(p)
           if (join) for (const q of join.plots) { const v = this.bLand[q]; this.buyPlot(q, this.asks(q)); this.absorb(p, q, v) }
           if (join?.deep) { this.fromOutside(-join.more!); this.bLand[p] += join.more!; m.redraw(p, join.deep) }
-          this.bDebt[p] += (cost + land) * .7; this.bBusy[p] = 1; this.classPipe[plan.cls] += plan.units; this.c.started++; this.begun += cost
+          this.bDebt[p] += (cost + land) * .7; this.bBusy[p] = 1; this.classPipe[plan.cls] += plan.units; if (plan.shops) this.classPipe[plan.shopCls] += plan.shops; this.c.started++; this.begun += cost
           for (let c = 0; c < CLASSES; c++) occ[c] = occupancy(c)
-          this.projects.push({ plot: p, cls: plan.cls, units: plan.units, floors: plan.floors, cover: plan.cover, cost, left: cost, escrow: cost })
+          this.projects.push({ plot: p, cls: plan.cls, units: plan.units, shops: plan.shops, shopCls: plan.shopCls, floors: plan.floors, cover: plan.cover, cost, left: cost, escrow: cost })
           continue
         }
       }
+      if (!dry && h01(o.seed, p, month, 74) < .3) this.refit(p, occ, yieldNeed)
       if (own >= 0 && (this.hCash[own] < -4000 || r.next() < .02)) this.sell(p, own, r)
       else if (own < 0) this.offer(p, r)
     }
@@ -2206,25 +2236,60 @@ export class Sim {
   }
   /** cars that go to work from homes, or to work at firms, on so many m² */
   carsOf(cls: number, net: number) { return net / (cls < RES ? 60 : cls >= HALL ? FACTORY.area : HEAD_AREA) * (this.last?.carShare ?? .35) }
+  /** what an owner may expect of a square metre a month */
+  earns(c: number, p: number, level: number, occ: number[], floors?: number) { const n = this.map.pnode[p]; return (c < RES ? this.rentRes : this.rentCom)[n] * this.classFactor[c] * occ[c] * this.front(c, p, level, floors) }
+  /** Shops where homes or offices were on the ground floor, if they earn more there. Whoever is in the way moves out. */
+  refit(p: number, occ: number[], yieldNeed: number) {
+    const c = this.bCls[p], f = this.bFloors[p], units = this.bUnits[p], gone = Math.ceil(units / f), area = CLASS_AREA[c], floor = units / f * area
+    if (c < 0 || c >= HALL || this.bShops[p] || f < 2 || units <= gone) return
+    let shops = 0, cls = 0, pays = 0
+    for (let k = RES; k < RES + 2 && k !== c; k++) { const x = floor / CLASS_AREA[k] | 0, v = (this.earns(k, p, 2, occ) * this.wear(p) - OPEX) * x * CLASS_AREA[k]; if (v > pays) { pays = v; shops = x; cls = k } }
+    if (!shops) return
+    const cost = shops * CLASS_AREA[cls] * REFIT * this.buildPrice, own = this.plotOwner(p), equity = cost * .3
+    const gain = pays + ((this.earns(c, p, 1, occ) * this.wear(p) - OPEX) * (units - gone) - (this.earns(c, p, 0, occ) * this.wear(p) - OPEX) * units) * area
+    if (gain * 12 / yieldNeed < cost * 1.1 || own >= 0 && this.hCash[own] < equity) return
+    if (own >= 0) this.hCash[own] -= equity
+    this.fromOutside(own < 0 ? cost : cost - equity); this.bDebt[p] += cost * .7; this.pool += cost
+    // empty units first
+    const list: number[] = []
+    for (let u = this.bFirst[p]; u >= 0; u = this.uNext[u]) list.push(u)
+    const out = new Set([...list.filter(u => this.uHh[u] < 0 && this.uFirm[u] < 0), ...list.filter(u => this.uHh[u] >= 0 || this.uFirm[u] >= 0)].slice(0, gone))
+    for (const u of out) this.clear(u)
+    this.bFirst[p] = -1; this.bUnits[p] -= gone
+    for (const u of list) if (!out.has(u)) { this.uNext[u] = this.bFirst[p]; this.bFirst[p] = u }
+    this.bShops[p] = shops; this.bShopCls[p] = cls
+    this.fit(p, cls, shops)
+  }
   design(p: number, A: number, slope: number, occ: number[], yieldNeed: number): Plan {
     const spare = this.wayFor(p)
-    const { policy: P } = this, n = this.map.pnode[p], dig = slope * GROUNDWORK * this.buildPrice, out: Plan = { value: -1e12, cls: 0, units: 0, floors: 0, cover: 0, cost: 0 }, high = this.maxFloors(n), halls = this.o.merge && this.allows(n, 2)
+    const { policy: P } = this, n = this.map.pnode[p], dig = slope * GROUNDWORK * this.buildPrice, out: Plan = { value: -1e12, cls: 0, units: 0, shops: 0, shopCls: 0, floors: 0, cover: 0, cost: 0 }, high = this.maxFloors(n), halls = this.o.merge && this.allows(n, 2)
+    const street = [RES, RES + 1].map(c => this.earns(c, p, 2, occ) - OPEX)
     for (let c = 0; c < CLASSES; c++) {
       const hall = c >= HALL
       if (hall && !halls) continue
-      const area = CLASS_AREA[c], base = (c < RES ? this.rentRes : this.rentCom)[n] * this.classFactor[c] * occ[c] * this.front(c, p)
+      const area = CLASS_AREA[c], above = this.earns(c, p, 1, occ)
       for (const f of TRY_FLOORS) {
         if (f > high || hall && f > HALL_FLOORS) break
+        const whole = this.earns(c, p, 0, occ, f)
         for (const cov of TRY_COVER) {
           if (cov > P.maxCoverage + 1e-6) break
-          const share = !this.o.merge ? .85 : SHELL - (hall ? 0 : (CORE + CORE_RISE * f) / (A * cov)), units = A * cov * f * share / area | 0
-          this.c.options++
-          if (units < 1 || units > UNITS) continue
-          const net = units * area, k = net / share * BUILD_COST * (hall ? HALL_COST : 1) * (1 + .035 * (f - 1) ** 1.3) * this.buildPrice + A * cov * dig * LEVEL[hall ? 2 : c < RES ? 0 : 1] * clamp(Math.sqrt(A * cov) / LOT, .5, 4)
-          const bonus = 1 + (c < RES ? .25 * (.55 - cov) + (units < 3 ? .06 : 0) : 0)
-          const cars = this.carsOf(c, net), stuck = cars > spare ? STUCK[+(c >= RES)] * (1 - spare / cars) : 0
-          const v = 12 * (base * bonus * (1 - stuck) - OPEX) * net / yieldNeed - k
-          if (v > out.value) { out.value = v; out.cls = c; out.units = units; out.floors = f; out.cover = cov; out.cost = k }
+          const share = !this.o.merge ? .85 : SHELL - (hall ? 0 : (CORE + CORE_RISE * f) / (A * cov)), floor = A * cov * share
+          // the same use on every floor, or smaller premises on the ground floor
+          for (let mix = 0; mix < (f > 1 && !hall ? 2 : 1); mix++) {
+            const units = floor * (f - mix) / area | 0
+            this.c.options++
+            if (units < 1 || units > UNITS) continue
+            let shops = 0, shopCls = 0, pays = 0
+            if (mix) {
+              for (let k = 0; k < 2 && RES + k !== c; k++) { const x = floor / CLASS_AREA[RES + k] | 0, v = street[k] * x * CLASS_AREA[RES + k]; if (v > pays) { pays = v; shops = x; shopCls = RES + k } }
+              if (!shops) continue
+            }
+            const net = units * area, low = shops * CLASS_AREA[shopCls], k = (net + low) / share * BUILD_COST * (hall ? HALL_COST : 1) * (1 + .035 * (f - 1) ** 1.3) * this.buildPrice + A * cov * dig * LEVEL[hall ? 2 : c < RES && !mix ? 0 : 1] * clamp(Math.sqrt(A * cov) / LOT, .5, 4)
+            const bonus = 1 + (c < RES ? .25 * (.55 - cov) + (units < 3 ? .06 : 0) : 0)
+            const cars = this.carsOf(c, net) + (mix ? this.carsOf(shopCls, low) : 0), over = cars > spare ? 1 - spare / cars : 0
+            const v = 12 * (((mix ? above : whole) * bonus * (1 - STUCK[+(c >= RES)] * over) - OPEX) * net + pays - (pays + OPEX * low) * STUCK[1] * over * +!!mix) / yieldNeed - k
+            if (v > out.value) { out.value = v; out.cls = c; out.units = units; out.shops = shops; out.shopCls = shopCls; out.floors = f; out.cover = cov; out.cost = k }
+          }
         }
       }
     }
@@ -2356,7 +2421,7 @@ export class Sim {
       land += v; area += a
       if (d < .35) { lc += v; lca += a } else if (d > .75) { le += v; lea += a }
       if (this.bBusy[p] || this.bPub[p] || this.bCls[p] >= 0) used++
-      if (this.bCls[p] >= 0) { fl += this.bFloors[p]; bn++; floor += this.bUnits[p] * CLASS_AREA[this.bCls[p]] }
+      if (this.bCls[p] >= 0) { fl += this.bFloors[p]; bn++; floor += this.space(p) }
     }
     let cars = 0, hours = 0, hoursN = 0, fee = 0, careN = 0
     for (let h = 0; h < this.hTop; h++) if (this.hSize[h] && this.hUnit[h] >= 0) {

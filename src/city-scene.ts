@@ -240,7 +240,7 @@ export class CityScene {
   }
 
   /** short name of the pattern for a building, empty where a plain block has to do */
-  pattern(v: View, p: number) { const x = patternOf(v.cls[p], v.use[p], v.floors[p]); return x ? x.id + (x.shop ? '+' : '') + (x.trade ?? '') : '' }
+  pattern(v: View, p: number) { const x = patternOf(v.cls[p], v.use[p], v.floors[p], v.mixed[p] > 0); return x ? x.id + (x.shop ? '+' : '') + (x.trade ?? '') : '' }
   hue(css: string) { let c = this.colours.get(css); if (!c) this.colours.set(css, c = new THREE.Color(css)); return c }
 
   raise(part: Part, { map: m, view: v }: Look, role: Map<number, Role>) {
@@ -251,7 +251,7 @@ export class CityScene {
       const r = role.get(p), busy = v.busy[p] || r && !r.ready
       if (!r && !busy && v.use[p] < 0) continue
       const c = [0, 1, 2, 3].map(k => [m.poly[p * 8 + k * 2], m.poly[p * 8 + k * 2 + 1]]), lerp = (a: number, b: number) => [0, 1].map(k => (c[0][k] * (1 - a) + c[1][k] * a) * (1 - b) + (c[3][k] * (1 - a) + c[2][k] * a) * b)
-      const civic = busy ? undefined : r?.civic, kind = civic ?? (r || busy ? undefined : patternOf(v.cls[p], v.use[p], v.floors[p])), cell = (k: number) => ((c[0][k] + c[2][k]) / 2 / wide | 0) % CELLS, to = kind ? cells[cell(1) * CELLS + cell(0)] : rest, { pos, col, idx, walls } = to
+      const civic = busy ? undefined : r?.civic, kind = civic ?? (r || busy ? undefined : patternOf(v.cls[p], v.use[p], v.floors[p], v.mixed[p] > 0)), cell = (k: number) => ((c[0][k] + c[2][k]) / 2 / wide | 0) % CELLS, to = kind ? cells[cell(1) * CELLS + cell(0)] : rest, { pos, col, idx, walls } = to
       if (kind) to.plots.push({ floors: v.floors[p], share: civic ? .75 : v.foot[p], ...kind, poly: c.flatMap(([x, y]) => [x - s, y - s]), seed: p })
       // the lot, laid onto the ground
       const base = pos.length / 3, long = Math.hypot(c[1][0] - c[0][0], c[1][1] - c[0][1]), deep = Math.hypot(c[3][0] - c[0][0], c[3][1] - c[0][1]), room = long * deep, large = room > 6000, tone = r?.park || r && large && !busy ? [.13, .3, .07] : busy ? [.35, .26, .16] : v.use[p] >= 4 || r ? [.33, .33, .32] : [.2, .29, .11]

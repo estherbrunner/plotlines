@@ -351,7 +351,7 @@ const legend: Record<string, string> = {
   taste: 'How much the residents of each building care: strong is a lot, pale is little. Grey: nobody lives there.',
   air: 'Fumes, most from power, waste and sewage plants, many from factories, few from homes and shops: pale does no harm, strong kills every tree. Residents move away from them, and shops, hotels and research lose business. Better technology and cleaner plants help.',
   crime: 'Thefts around each home and shop: pale is what people are used to or less, strong five times as much. They rise where people are poor or out of work, where police are far away or short of staff, and where thieves go free because every cell is taken or the courts take too long. Lively places draw more of them.',
-  use: 'Darker means taller. <i class="home"></i> homes <i class="firm"></i> workshops, factories and builders <i class="shop"></i> with a shop, restaurant or hotel <i class="office"></i> mostly offices <i class="lab"></i> research <i class="civic"></i> public <i class="park"></i> park <i class="site"></i> building site. Dashed: large sites for public buildings, red where the city has bought land for one',
+  use: 'Darker means taller. <i class="home"></i> homes <i class="firm"></i> workshops, factories and builders <i class="shop"></i> shops, restaurants and hotels, as a stripe where they are only on the ground floor <i class="office"></i> mostly offices <i class="lab"></i> research <i class="civic"></i> public <i class="park"></i> park <i class="site"></i> building site. Dashed: large sites for public buildings, red where the city has bought land for one',
   rent: 'Rent per m²: pale is 5, strong is 35 or more a month', land: 'Land value per m²: pale is 20, strong is 1,500 or more', services: 'Quality of public services: strong is full quality, pale is out of reach. Letters mark facilities.', around: '<i class="good"></i> trees, parks, schools, hospitals, culture and views outweigh <i class="bad"></i> traffic noise, sirens and fumes. Both are equally strong at the same depth of colour', empty: 'Share of homes or premises standing empty: strong is all',
 }
 /** the project looked at on the budget day, and whether the player closed the layer that belongs to it */
@@ -444,6 +444,11 @@ const draw = () => {
   for (let p = 0; p < paths.length; p++) {
     if (view && !view.ready[p]) continue
     ctx.fillStyle = colour(p); ctx.fill(paths[p])
+    // shops along the street, below homes or offices
+    if (view?.mixed[p] && !view.busy[p] && (layer === 'use' || !layer)) {
+      const o = p * 8, q = map.poly, at = (k: number, j: number) => q[o + k * 2 + j] + (q[o + (3 - k) * 2 + j] - q[o + k * 2 + j]) * .28
+      ctx.fillStyle = dark ? '#4cc9f0' : '#00708f'; ctx.beginPath(); ctx.moveTo(q[o], q[o + 1]); ctx.lineTo(q[o + 2], q[o + 3]); ctx.lineTo(at(1, 0), at(1, 1)); ctx.lineTo(at(0, 0), at(0, 1)); ctx.fill()
+    }
   }
   // land kept for the public: dashed, and filled once the city owns it
   if (view) {

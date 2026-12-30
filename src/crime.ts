@@ -103,9 +103,9 @@ export class Crime {
     const { sim } = this, { nearStart, nearNode } = sim, loot = LOOT * sim.level, shops = r.next() < FROM_SHOPS
     for (let k = 0; k < 6; k++) {
       const plots = sim.services.nodePlots[nearNode[nearStart[n] + r.int(nearStart[n + 1] - nearStart[n])]], p = plots.length ? plots[r.int(plots.length)] : -1
-      if (p < 0 || !sim.bUnits[p]) continue
+      if (p < 0 || !sim.count(p)) continue
       let u = sim.bFirst[p]
-      for (let j = r.int(sim.bUnits[p]); j > 0 && u >= 0; j--) u = sim.uNext[u]
+      for (let j = r.int(sim.count(p)); j > 0 && u >= 0; j--) u = sim.uNext[u]
       if (u < 0) continue
       const h = sim.uHh[u], f = sim.uFirm[u]
       if (shops ? f < 0 || ![SHOP, FOOD, HOTEL].includes(sim.fSector[f]) || sim.fCash[f] < loot : h < 0 || h === thief || sim.hCash[h] < loot) continue

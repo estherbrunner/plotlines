@@ -4,13 +4,18 @@ Milestone 1, Trustworthy, is reached (Esther, 2026-12-28): ten cities on all kin
 
 ## Decisions
 
-- T112, the building line: how far from the middle of the street must houses stand? Proposal: 8 m along side streets, 13 m along main streets, arterial and tangential alike. The first leaves room for one or two widenings of a side street, the second for all three of a main street.
+None open.
 
 ## Ready to test
 
-- [ ] T111 Whole footpaths in parks (`inbox/2026-12-29-174802-…`, city 7, year 90).
-  - The paths of neighbouring plots meet in the same place. On small plots a path leads around the flowers instead of into them. The lawn no longer covers a path where the ground bends.
-  - Look at: parks of several plots, on flat and on uneven ground.
+- [ ] T93 Homes above shops, and shops in the lower floors of office buildings.
+  - A developer may put small premises on the ground floor of flats or offices, where that earns more than the same use on every floor. Passers-by are worth most to the ground floor, and homes above it hear a quarter less of the street.
+  - Owners also turn the ground floor of existing buildings into shops where it pays. Whoever lived there moves out and looks for another home; empty flats go first. So shops appear along busy streets in cities that run already.
+  - Shops, restaurants, childcare, offices, research and builders move in. Workshops may not, below homes. A new city starts with shops in the old centre.
+  - The map marks shops on the ground floor with a stripe along the street. In 3D they have shop windows and awnings, and a click says for example “12 two-room flats above 2 small business units”.
+  - Measured in three test cities: after 25 years, 34 to 46% of the buildings with several floors on busy streets in and around the centre have shops below, before there were none. After 30 years the cities have about 5% fewer people than before, less polluted air and slightly more office jobs. Over 100 years all twelve cities of the full check pass, with 5% more people in all. Single cities differ by up to a third either way; “worn debt”, which starts year 30 in debt, falls most, from 57,000 to 37,000.
+  - Found on the way: the city could clear a plot for a large public building while a private house was still going up there. The house was then finished inside the school, and the rent its residents paid vanished. The city now waits or looks for another place.
+  - Look at: busy streets in and around the centre; whether there are enough shops, or too many.
 - [ ] T109 Several buildings of a service at once in a very large city.
   - Where even one and a half of the largest projects would not close the gap, a minister proposes a bundle, for example “6 police headquarters”, each in the district that lacks most after those before it. One building, half of the bundle and all of it can be chosen, or saved up for. The map shows every place.
   - A bundle has at most a quarter as many buildings as the city has of that service, and no more than 12. So it starts with eight of a kind, and smaller cities work as before.
@@ -18,14 +23,16 @@ Milestone 1, Trustworthy, is reached (Esther, 2026-12-28): ten cities on all kin
   - Found on the way: ministers proposed large plots on which the city had built already. Such a proposal is impossible, and where every option was, it vanished without a word. That is probably why secondary schools had no proposal in Esther's city; not checked there.
   - Measured in four stand-ins for a very large city, with facilities a quarter as large and people suddenly expecting twice as much: after five years services work at 73% instead of 67% on average.
   - Over 100 years all twelve cities of the full check pass, with as many people in all as before. One small gentle city (gentle 6) ends about 12% smaller, in all six runs with slightly different numbers of founders. That comes from no longer proposing built-up plots, not from the bundles, which never appear there; why it costs that city people is not known.
+  - Esther, 2026-12-29 (`inbox/2026-12-29-192501-…`, city 7, year 222, 830,000 people): much better, supply follows demand. In cities started before, fire stations crowd together in some places and are missing in others, and this is not put right within a few years; that is acceptable. She tests it once more in a new city.
   - Look at: police, fire stations and primary schools in the city of almost a million over some ten years; whether secondary schools are proposed now; how long the city takes to prepare the proposals in autumn.
 
 ## Next
 
-1. T93: homes above shops, with T95: no huge gardens behind offices, and T97: hotels in buildings of their own.
+1. T95: no huge gardens behind offices, and T97: hotels in buildings of their own.
 2. T112: a building line, so that streets can be widened later. Before T100, which hands out the land next to the streets.
-3. T100: no awkward gaps between plots, with T95 or right after it.
-4. T113: realistic streets and traffic, a new topic (Esther, 2026-12-29). Perhaps after T92.
+3. T100: no awkward gaps between plots.
+4. T114: a town hall.
+5. T113: realistic streets and traffic, a new topic (Esther, 2026-12-29). Perhaps after T92.
 
 T92 (trees) fits in whenever a small graphics task does.
 
@@ -59,6 +66,7 @@ Decided on 2026-12-24:
 
 - [ ] T6 Forecasts: demand per department, cost and return of each proposal, and the city's finances.
 - [ ] T75 The bill for neglect. After years of too little staff, Esther set a city of 500,000 back to 100%. The worst service came only then: it borrowed 6 billion for worn-out facilities, and the interest almost broke it. That this is dear is right, but the budget should show it coming: what the backlog of renewals would cost by now, next to what a cut saves. Check whether everything is renewed at once, so that works close many facilities in the same years. Repairs work better since T85, so measure again first. With T6.
+- [ ] T114 A town hall (Esther, 2026-12-29). The staff of Finance, Planning and Social security have no building; they work nowhere. Give them a town hall that is extended as the staff grows, as courts are, with a pattern of its own in 3D. Decide when building it: what happens while there is too little room, and whether a very large city adds district offices. Changes the economy.
 - [ ] T110 Panels per department, better organised and easier to take in (Esther, 2026-12-29, after T106). Waits for Esther: more experience with the game first, then directions.
 - [ ] T12 Who is for and against a proposal, and why, from the model's figures; where the interests of departments conflict. Needs T6.
 - [ ] T10 Move the automatic decisions out of the player's options, but keep them for tests. Needs T7, T9 and T12. Ends the milestone with a playtest.
@@ -86,6 +94,7 @@ Decided on 2026-12-25: lands differ in difficulty, but on none may a city be doo
 The street pattern stays as it is (Esther, 2026-12-28). Widening works: of 348 jammed streets, 27 were still jammed a year later and 43 after five years. But they then carry about 65% more cars, and jams appear elsewhere, mostly in the centre and in new industrial zones. Most time in jams is lost by people driving to work, only 1 to 6% by lorries. Shopping trips are not counted.
 
 - [ ] T112 A building line (Esther, 2026-12-29). The city may want to widen a street, so houses keep a minimum distance from its middle, which can differ between main streets, arterial or tangential, and side streets.
+  - Decided on 2026-12-29: 8 m along side streets, room for one or two widenings, and 13 m along main streets of every kind, room for all three. Tests will tell.
   - Today: a side street is 10 m wide and a main street 16 m, pavements included. Plots begin 6.5 m and 9.5 m from the middle. Each of up to three widenings adds 1.5 m on both sides, so a fully widened street reaches 9.5 m and 12.5 m: 3 m into the plots.
   - Owners may own and use the strip in front of the line as a front garden, forecourt or parking, but not build there. When the city widens the street it buys the part it needs, so widening costs land as well. T100 gives leftovers up to the street to owners on the same terms.
   - It holds for new buildings. Those that stand there already stay until they are replaced; until then the street cannot be widened there, or the city has to buy the house. Decide which when building it.
@@ -98,10 +107,9 @@ The street pattern stays as it is (Esther, 2026-12-28). Widening works: of 348 j
   - Belongs together with T87 (looking ahead, through traffic) and T107 (credible roads to other towns).
 - [ ] T87 The transport minister looks ahead: widen streets before new homes, offices and industry fill them, not only for public buildings (T85), and propose a missing stretch of a main street where through traffic jams the centre (the former T17). Private buildings one by one hardly ever overload a street; many together do. Count through traffic apart from traffic that starts or ends in a place, and show the player where it comes from and goes to (the former T19).
 - [ ] T43 Buses beyond the way to work: shopping, school and visits. Today only commuters ride. Esther's test of T33: at 173,000 people 8 to 13% ride to work, but a city left to itself took about 150 years to build its first lines. More kinds of trips should make them worthwhile earlier.
-- [ ] T93 Homes above shops. Esther finds none, not even in the centre along busy streets (`inbox/2026-12-28-145255-…`), and there are none: a developer builds either homes or business premises. After 25 years a test city has 725 buildings with homes only, 277 with work only and none with both. Let a developer put business premises on the ground floor of flats where they earn more than homes there, as on a busy street. Then shops, restaurants, childcare and small offices can move in. The drawing already knows flats above a shop. Changes the economy; does part of T83, step 2.
-- [ ] T95 Offices, research and shops need no huge garden (`inbox/2026-12-28-161925-…`, city 1, year 74). When a developer has merged plots through to the other street and the building needs only the front, they split the land and sell the part facing the other street, where someone else can build. Changes the economy; fits with T93, because both change what developers do with a plot.
+- [ ] T95 Offices, research and shops need no huge garden (`inbox/2026-12-28-161925-…`, city 1, year 74). When a developer has merged plots through to the other street and the building needs only the front, they split the land and sell the part facing the other street, where someone else can build. Changes the economy; fits with T93 (done), because both change what developers do with a plot.
 - [ ] T100 No awkward gaps between plots (`inbox/2026-12-28-173336-…`, city 1, year 94). Every plot has four corners, so between plots, and between a plot and a bending street, strips and wedges are left that belong to nobody and fill with trees. Owners buy such leftovers next to their plot, up to the street or the neighbour, so that a plot can have more than four corners. Gardens, hedges and fences follow the new outline, buildings stay as they are. Leave alone what is large enough for a plot of its own, and what a street needs. Changes the economy (price of the land, land tax, trees); fits with T95, because both are about owners trading pieces of land. Needs the building line (T112): what lies in front of it may be owned, but not built on.
-- [ ] T97 Hotels one can find. Esther saw none in a city with 1,800 hotel nights a month. A hotel in the simulation has at most 12 employees and 360 m², and rents one unit among workshops, shops and offices. The city draws a hotel only where at least a third of the firms in a building are hotels. In three test cities after 30 years, 3 of 20 buildings with hotels would show one. Let a hotel take a whole building, or build one, and grow with its guests. Changes the economy; fits with T93 and T95.
+- [ ] T97 Hotels one can find. Esther saw none in a city with 1,800 hotel nights a month. A hotel in the simulation has at most 12 employees and 360 m², and rents one unit among workshops, shops and offices. The city draws a hotel only where at least a third of the firms in a building are hotels. In three test cities after 30 years, 3 of 20 buildings with hotels would show one. Let a hotel take a whole building, or build one, and grow with its guests. Changes the economy; fits with T95.
 - [ ] T83, step 2: fewer homes along main streets, where 50 to 60% of residents live and noise spoils the surroundings. Shops and offices bid more for plots there, the streets stay. Low priority.
 - [ ] T86 Main streets of a city that run side by side for some hundred metres, less than 40 m apart, as in cities 9 and 11 at the usual settings. Overland roads no longer do (T85). Low priority.
 
