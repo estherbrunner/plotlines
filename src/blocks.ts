@@ -18,7 +18,7 @@ const mm = (v: number) => Math.round(v * 1000) / 1000
 export const pt = (x: number, y: number): Point => [mm(x), mm(y)]
 /** a number for each place, to the millimetre */
 const key = (p: Point) => Math.round(p[0] * 1000) * 1e8 + Math.round(p[1] * 1000)
-export const dist = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1])
+export const dist = (a: Point, b: Point) => { const x = a[0] - b[0], y = a[1] - b[1]; return Math.sqrt(x * x + y * y) }
 /** m², above zero for corners in the right order */
 export const area = ({ at }: Piece) => { let a = 0; for (let k = 0; k < at.length; k++) { const p = at[k], q = at[(k + 1) % at.length]; a += p[0] * q[1] - q[0] * p[1] } return a / 2 }
 export const inside = ({ at }: Piece, x: number, y: number) => {
@@ -266,8 +266,8 @@ export const sell = (p: Piece, wish: Wish, next: () => number = () => .5): Sale 
         const more = others.slice(), plot = b ? cut(all, b, more) : all
         if (!plot) continue
         const id = `${plot.at.length} ${area(plot).toFixed(1)}`; if (done.has(id)) continue; done.add(id)
-        const hope = liking(plot, wish) + next() * .12
-        if (area(plot) < wish.wide * wish.deep * 1.9 + 200) tries.push({ plot, others: more, hope })
+        const chance = next() * .12
+        if (area(plot) < wish.wide * wish.deep * 1.9 + 200) tries.push({ plot, others: more, hope: liking(plot, wish) + chance })
       }
     }
   }

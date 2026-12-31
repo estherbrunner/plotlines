@@ -1029,9 +1029,9 @@ export class Services {
   town() { const { nodeOpen } = this.sim, out: number[] = []; for (let n = 0; n < nodeOpen.length; n++) if (nodeOpen[n]) out.push(n); return out }
   /** square metres a building needs at least that would really take so many hectares */
   least(wide: number, node: number, kind = -1) { return wide * 1e4 * (kind === PARK ? SMALL_PARK : kind !== WATER && (KINDS[kind]?.effect ?? 0) > -.2 ? Math.max(TIGHT[this.sim.zone(node)], Math.min(TIGHT[2], 2 / this.sim.maxFloors(node))) : TIGHT[2]) }
-  /** neighbouring plots the city could buy together: so many, and more if they are smaller than `least` square metres */
-  lot(p: number, count: number, least = 0) {
-    const { sim } = this, { map: m } = sim, free = (q: number) => sim.ready[q] && !sim.bBusy[q] && !sim.bPub[q] && !this.meant.has(q) && !m.site[q], plots = [p]
+  /** Neighbouring plots the city could buy together: so many, and more if they are smaller than `least` square metres. `rear`: also those only a lane leads to, which is enough for works but not where the public has to find its way. */
+  lot(p: number, count: number, least = 0, rear = false) {
+    const { sim } = this, { map: m } = sim, free = (q: number) => sim.ready[q] && !sim.bBusy[q] && !sim.bPub[q] && !this.meant.has(q) && !m.site[q] && (rear || !m.rear(q)), plots = [p]
     if (!free(p)) return null
     const off = (q: number) => Math.hypot(m.poly[q * 8] + m.poly[q * 8 + 4] - m.poly[p * 8] - m.poly[p * 8 + 4], m.poly[q * 8 + 1] + m.poly[q * 8 + 5] - m.poly[p * 8 + 1] - m.poly[p * 8 + 5])
     // rather along the street, where they become one large plot
@@ -1414,7 +1414,7 @@ export class Services {
       for (const n of this.town()) {
         const far = Math.min(...ends.map(e => Math.hypot(m.nx[e] - m.nx[n], m.ny[e] - m.ny[n])))
         if (far > 700 || !sim.allows(n, 1)) continue
-        for (const p of this.nodePlots[n]) { const lot = this.lot(p, count); if (!lot) continue; const x = lot.reduce((s, q) => s + sim.worth(q) * 1.1 + sim.count(q) * 40000, 0) + this.dig(lot) + far * 2000; if (x < low) { low = x; best = lot } }
+        for (const p of this.nodePlots[n]) { const lot = this.lot(p, count, 0, true); if (!lot) continue; const x = lot.reduce((s, q) => s + sim.worth(q) * 1.1 + sim.count(q) * 40000, 0) + this.dig(lot) + far * 2000; if (x < low) { low = x; best = lot } }
       }
       return best
     })
@@ -1498,7 +1498,7 @@ export class Services {
       }
       const good = spots.filter(x => this.permitted(x.node, k, level)).sort((a, b) => value(b) - value(a))
       // rather a little cramped in the right place than spacious in the wrong one
-      const area = e.wide[level], lots = (count: number, from: typeof spots, least: boolean) => { for (const x of from) for (const p of this.nodePlots[x.node]) look(x, this.lot(p, count, least ? this.least(area, x.node, k) : 0), SPACE * count / e.plots[level]) }
+      const area = e.wide[level], works = k >= WATER && k < SECONDARY, lots = (count: number, from: typeof spots, least: boolean) => { for (const x of from) for (const p of this.nodePlots[x.node]) look(x, this.lot(p, count, least ? this.least(area, x.node, k) : 0, works), SPACE * count / e.plots[level]) }
       // works people would rather not see need a lorry's way to the street, not a place at it
       if (area && remote(k)) for (let i = 0; !best && i < good.length; i += 12) for (const x of good.slice(i, i + 12)) for (const p of this.sites(area, x.node, true, founding)) look(x, [p], ROOMY)
       if (area && !best) {

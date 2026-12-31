@@ -50,7 +50,7 @@ export const freeze = (root: object, without: object[] = []) => {
 }
 
 /** Fields added since, which older cities do without: they keep what a new city has, and tables start empty. Only for what may start at any time, and not for tables of people, households, units or firms: those of a saved city may be longer than a new city's. */
-const SINCE = new Set(['pots', 'gives', 'worn', 'added', 'crews', 'bShops', 'bShopCls', 'bInn', 'split', 'callers', 'marginOf', 'marginsAt', 'clerked', 'seated'])
+const SINCE = new Set(['pots', 'gives', 'worn', 'added', 'crews', 'bShops', 'bShopCls', 'bInn', 'split', 'callers', 'marginOf', 'marginsAt', 'clerked', 'seated', 'planned', 'freed'])
 
 /** Puts a frozen state into `root`, which was just made the usual way from the same land and options. It keeps its own objects, because its methods hold on to them. */
 export const thaw = (root: object, frozen: unknown, without: object[] = []) => {
@@ -73,7 +73,7 @@ export const thaw = (root: object, frozen: unknown, without: object[] = []) => {
     const own = mine(here, h => !ArrayBuffer.isView(h) && !Array.isArray(h) && !(h instanceof Map) && !(h instanceof Set) && (z.own || plain(h))) as Record<string, unknown> | undefined
     if (z.own && !own) throw new Unreadable('an object with methods is missing')
     const o = take(own ?? {})
-    if (z.own) for (const [k, v] of Object.entries(o)) if (!(k in z.o) && SINCE.has(k) && ArrayBuffer.isView(v)) (v as Table).fill(0)
+    if (z.own) for (const [k, v] of Object.entries(o)) if (!(k in z.o) && SINCE.has(k) && ArrayBuffer.isView(v)) (v as Table).fill(0); else if (!(k in z.o) && SINCE.has(k) && v instanceof Map) v.clear()
     for (const [k, v] of Object.entries(o)) if (!(k in z.o) && typeof v !== 'function' && !without.includes(v as object) && !(z.own && SINCE.has(k))) { if (z.own) throw new Unreadable(`${k} is new`); delete o[k] }
     for (const [k, v] of Object.entries(z.o)) o[k] = go(v, o[k])
     return o

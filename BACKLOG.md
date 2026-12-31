@@ -12,15 +12,26 @@ None open.
   - Every new city starts with one of 300 desks. Finance proposes extensions, a larger building in its place and, beyond 1,800 desks, district offices. Those without a desk work in rented rooms and get a quarter less done.
   - Saved cities have none at first; Finance proposes one for the next budget.
   - Measured: no difference over twelve starts and 60 years. After 100 years the twelve test cities have 9% fewer people on average (2.8 standard errors). Nothing malfunctions: desks are short only now and then, halls cost about 1% of the city's income, and the city rarely saves up for them for long. Esther finds a somewhat smaller city plausible and right, because these offices used to be free (2026-12-30).
-  - Esther still wants to check it in a large new city (2026-12-30).
-  - Look at: the building in 3D, small, extended and in a large city; whether proposals come at the right time and size; the line about desks under Finance, Planning and Social security.
+  - It works and was recognised in 3D (Esther, 2026-12-31). No effect on the economy was noticed, which fits the measurement. The wish was for a wider, more representative building: now it is symmetrical, with columns and pediment, pilasters, a roof of green copper and the clock tower in the middle.
+  - Look at: the new building, small, extended and in a large city.
 - [ ] T120, step 2: the running city divides its blocks by the plot rules.
   - Buyers cut their plot from what is left of the block, the last one takes what nobody else could use and pays for it, and dead-end lanes open the land inside. Hedges and gardens follow the new outlines. Whoever wants to build larger may now also buy the plot behind. Step 3, splitting and selling parts, is still to come.
   - Cities saved before this cannot be opened any more.
   - A lane costs the city nothing so far, and traffic is counted on the street it leaves.
   - Measured over twelve starts: 17% fewer people after 30 years (5.9 standard errors), 13% after 45, 10% after 60 (2.2 standard errors); wellbeing equal or better, shorter ways to work, less debt. There are about 30% fewer, larger plots at the start, so fewer owners build at a time, and the city lays fewer new streets. Founding a city takes about 10 s instead of 6 s.
   - First finding (Esther, 2026-12-30, `inbox/T120-ponds-along-road.png`, `T120-landfill-along-road.png`): settling ponds, landfill and coal plant stood in a row along the street. The founders had filled every plot with houses first and then cleared a row of them, half a hectare instead of three to five. Now power plants, waste and sewage get one large plot behind those at the street, with a drive nine metres wide. Existing works stay where they are until they are replaced. Not yet for prisons. Twelve starts: no fewer people after 60 years.
-  - Look at: the shapes of plots in the city and as it grows; lanes; very large gardens or yards where one owner took the rest of a block; whether growth feels too slow.
+  - Second findings (Esther, 2026-12-31, `inbox/T120-not-facing-street.png`). The shapes of the plots are fine.
+    - Behind other plots, reached by a lane only: homes, offices, workshops, building firms, small factories, water, power, waste, sewage and bus depots. Not shops, restaurants, doctors, hotels, large factories, or public buildings and parks. Whoever is there already may stay.
+    - A building faces a main street before a side street, and that before a lane. Before, 29 of 749 in one test city faced another street than their plot belonged to, so their distance to the street was wrong too.
+    - Side streets had nearly disappeared: 8 to 10 km after 60 years instead of 26 to 32. Blocks were sold through at once and counted as land that needs no street. Now founders divide large blocks, only strips along the streets are sold while a side street still fits through, planners keep its way free, and the city pays for the strip it takes, not for whole plots. Lanes come only where no side street fits.
+    - The strips kept for side streets belong to the city (Esther, 2026-12-31): nobody can buy them, and they show as red strips in the Analysis map. If the city needs the place for a large facility, that land costs nothing and the side street is given up; it sells the rest of the strip, also where no side street fits any more.
+    - No plot reaches into water any more, and none overlaps another.
+  - Third finding (Esther, 2026-12-31, city 29, year 250, `inbox/2026-12-31-093551-…`): the land inside blocks was never developed, and every plot had the usual depth, so no large factory was built.
+    - Inside blocks: that city ran without the side streets above. In cities 29 and 1, a quarter of the land within 600 m of the centre still belonged to nobody after 45 years; now it is 5 to 6%.
+    - Depth: until T120, whoever planned a hall could buy open land up to 115 m back from the street. Step 2 lost that, and sold only strips 36 m deep. Halls can reach back again, and about a third of all buyers go further back than the usual depth where there is open land behind. Large halls after 40 years: 22 and 10; before T120 29 and 12, with step 2 only 2 and 2.
+    - Measured with both findings: over twelve starts 15% more people after 60 years (4.4 standard errors), wellbeing equal by then (lower after 30 years, 1.8 standard errors), ways to work 4% longer. After 100 years the twelve test cities have 15% more people on average.
+    - The city could lay out a large plot on top of one it had built on, where their sides lay exactly on each other. No longer.
+  - Look at: side streets in a new city and as it grows; large halls at the outskirts; what stands at lanes, and which way it faces; the shapes of plots as the city grows; lanes; very large gardens or yards where one owner took the rest of a block; whether growth feels too slow.
 
 ## Next
 

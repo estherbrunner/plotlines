@@ -11,7 +11,7 @@ import { read } from './store.ts'
 import type { CityScene } from './city-scene.ts'
 import { CLIMATES } from './climate.ts'
 import { hash, unit } from './rng.ts'
-import { round } from './yard.ts'
+import { within, round } from './yard.ts'
 import { TERM, annuity } from './bank.ts'
 import { defaultSetup, type Coast, type Setup } from './terrain.ts'
 import { defaultOptions, defaultPolicy, type Policy, type Stats, type World } from './sim.ts'
@@ -268,7 +268,7 @@ const outline = () => {
     const { side, pixels, wet } = picture, layer = (px: Uint8ClampedArray<ArrayBuffer>) => { const c = document.createElement('canvas'); c.width = c.height = side; c.getContext('2d')!.putImageData(new ImageData(px, side, side), 0, 0); return c }
     land = layer(pixels); water = layer(pixels.map((v, i) => i % 4 < 3 ? v : wet[i >> 2] * 255))
   }
-  alley = lanes(map!.alleys)
+  alley = lanes(map!.alleys); spared = lanes(map!.plans)
   paths = Array.from({ length: map!.plots }, (_, p) => border(p))
   const { size, tiles } = map!, w = size / tiles
   tilePaths = []; tileMid = []
@@ -277,7 +277,7 @@ const outline = () => {
   dirty = true
 }
 /** dead-end lanes into the blocks */
-let alley = new Path2D()
+let alley = new Path2D(), /** land kept for side streets */ spared = new Path2D()
 const lanes = (list: number[][]) => { const q = new Path2D(); for (const a of list) { q.moveTo(a[0], a[1]); for (let k = 2; k < a.length; k += 2) q.lineTo(a[k], a[k + 1]); q.closePath() } return q }
 const middle = (s: number) => {
   const { path, pathAt, pathTo } = map!, q = new Path2D()
@@ -292,9 +292,10 @@ const border = (p: number) => {
   q.closePath(); return q
 }
 /** new streets and plots, and changed ones */
-const extend = ({ links, plots, grid, streets: ways, lots, nodes, yards, alleys }: News) => {
+const extend = ({ links, plots, grid, streets: ways, lots, nodes, yards, alleys, plans }: News) => {
   const m = map!
   if (alleys) { m.alleys = alleys; alley = lanes(alleys) }
+  if (plans) { m.plans = plans; spared = lanes(plans) }
   m.links = links; m.plots = plots; if (grid) m.grid = grid
   for (const { n, x, y, z } of nodes) { m.nx[n] = x; m.ny[n] = y; m.nz[n] = z }
   for (const { k, from, to, major, tile, len, at, line } of ways) {
@@ -361,7 +362,7 @@ const legend: Record<string, string> = {
   taste: 'How much the residents of each building care: strong is a lot, pale is little. Grey: nobody lives there.',
   air: 'Fumes, most from power, waste and sewage plants, many from factories, few from homes and shops: pale does no harm, strong kills every tree. Residents move away from them, and shops, hotels and research lose business. Better technology and cleaner plants help.',
   crime: 'Thefts around each home and shop: pale is what people are used to or less, strong five times as much. They rise where people are poor or out of work, where police are far away or short of staff, and where thieves go free because every cell is taken or the courts take too long. Lively places draw more of them.',
-  use: 'Darker means taller. <i class="home"></i> homes <i class="firm"></i> workshops, factories and builders <i class="shop"></i> shops, restaurants and hotels, as a stripe where they are only on the ground floor <i class="office"></i> mostly offices <i class="lab"></i> research <i class="civic"></i> public <i class="park"></i> park <i class="site"></i> building site. Dashed: large sites for public buildings, red where the city has bought land for one',
+  use: 'Darker means taller. <i class="home"></i> homes <i class="firm"></i> workshops, factories and builders <i class="shop"></i> shops, restaurants and hotels, as a stripe where they are only on the ground floor <i class="office"></i> mostly offices <i class="lab"></i> research <i class="civic"></i> public <i class="park"></i> park <i class="site"></i> building site. Dashed: large sites for public buildings, red where the city has bought land for one. Red strips: land the city keeps for side streets',
   rent: 'Rent per m²: pale is 5, strong is 35 or more a month', land: 'Land value per m²: pale is 20, strong is 1,500 or more', services: 'Quality of public services: strong is full quality, pale is out of reach. Letters mark facilities.', around: '<i class="good"></i> trees, parks, schools, hospitals, culture and views outweigh <i class="bad"></i> traffic noise, sirens and fumes. Both are equally strong at the same depth of colour', empty: 'Share of homes or premises standing empty: strong is all',
 }
 /** the project looked at on the budget day, and whether the player closed the layer that belongs to it */
@@ -464,6 +465,7 @@ const draw = () => {
   // land kept for the public: dashed, and filled once the city owns it
   if (view) {
     ctx.strokeStyle = ctx.fillStyle = dark ? '#ff5c93' : '#b3124f'; ctx.lineWidth = 1.5 / scale; ctx.setLineDash([6 / scale, 4 / scale])
+    ctx.globalAlpha = .4; ctx.fill(spared); ctx.globalAlpha = 1
     for (let p = 0; p < paths.length; p++) if (view.held[p]) {
       if (view.held[p] === 1) { ctx.globalAlpha = .55; ctx.stroke(paths[p]); ctx.globalAlpha = 1; continue }
       ctx.globalAlpha = view.held[p] === 3 ? .45 : .15; ctx.fill(paths[p]); ctx.globalAlpha = 1; ctx.stroke(paths[p])
@@ -530,7 +532,8 @@ const choose = (x: number, y: number, p = hit(x, y)) => {
   const t = p >= 0 && view?.ready[p] ? map!.ptile[p] : hitTile(x, y)
   picked = tile = -1
   if (t >= 0 && view && !view.open[t]) { if (view.price[t] < Infinity) tile = t; showPlot(null) }
-  else if (p >= 0 && mine) { picked = p; post(mine.w, { type: 'plot', plot: p }) } else showPlot(null)
+  else if (p >= 0 && mine) { picked = p; post(mine.w, { type: 'plot', plot: p }) }
+  else showPlot(map?.plans.some(q => within(q, x, y)) ? { title: 'Land of the city', facts: [['Kept free for', 'a side street']], people: [], more: 0 } : null)
   budget(); dirty = true
 }
 

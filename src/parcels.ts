@@ -1,5 +1,5 @@
 /** The land of a city between its streets: which blocks there are, what of them is still for sale, and where a building fits on a plot (T120). The rules by which people buy are in `blocks.ts`. */
-import { angle, area, corners, dist, facing, fronts, given, inside, jagged, join, LAND, LANE, MAIN, necks, outline, plain, pt, SIDE, sharp, simple, skewed, split, tidy, touch, useful, type Opening, type Piece, type Point } from './blocks.ts'
+import { angle, area, corners, dist, facing, fronts, given, inside, jagged, join, LAND, LANE, MAIN, necks, outline, plain, pt, SIDE, sharp, simple, skewed, split, tidy, touch, useful, type Front, type Opening, type Piece, type Point } from './blocks.ts'
 
 /** a stretch of street with the land it needs, and a little more at its ends */
 export const stretch = (P: ArrayLike<number>, i: number, half: number, more0 = 0, more1 = 0): Piece => { const dx = P[i + 2] - P[i], dy = P[i + 3] - P[i + 1], l = Math.hypot(dx, dy) || 1, u = dx / l, v = dy / l, at = (d: number, o: number): Point => [P[i] + u * d - v * o, P[i + 1] + v * d + u * o]; return { at: [at(-more0, -half), at(l + more1, -half), at(l + more1, half), at(-more0, half)], by: [0, 0, 0, 0] } }
@@ -7,6 +7,8 @@ export const stretch = (P: ArrayLike<number>, i: number, half: number, more0 = 0
 export interface Net { from: ArrayLike<number>; to: ArrayLike<number>; major: ArrayLike<number>; path: ArrayLike<number>; pathAt: ArrayLike<number>; pathTo: ArrayLike<number>; inStart: ArrayLike<number>; inLink: ArrayLike<number> }
 /** m² of the largest block that is sold all the way through; where there is more land behind the streets, only a strip of BAND metres along them is */
 const WHOLE = 40000, BAND = 36
+/** m² of a block that is large enough for a side street through it, with plots on both sides */
+const ROOM = 10000
 /** metres of street between the middle and the land, by link */
 export type Edge = (e: number) => number
 
@@ -41,13 +43,13 @@ const band = (m: Net, e: number, f: number, edge: Edge): Piece[] => {
   return own.length < 2 ? own : [own[0], ...minus(own[1], own[0])]
 }
 const long = (q: Point[]) => q.slice(1).reduce((s, b, i) => s + dist(q[i], b), 0)
-/** The land beside street e, on its left: all of a block, or strips where it is open or very large. `done`: what was offered already, by the street that leads on around the block. */
-export const beside = (m: Net, e: number, built: (e: number) => boolean, edge: Edge, done = new Set<number>()): { land: Piece[]; whole: boolean } => {
+/** The land beside street e, on its left: all of a block, or strips where it is open or very large. `done`: what was offered already, by the street that leads on around the block. `cut`: could a side street still lead through a block with these streets around it? Then only strips are sold until it is there. */
+export const beside = (m: Net, e: number, built: (e: number) => boolean, edge: Edge, done = new Set<number>(), cut?: (way: number[], land: Piece) => boolean): { land: Piece[]; whole: boolean } => {
   const way = [e]
   for (let k = next(m, e, built); k !== e && way.length < 80; k = next(m, k, built)) way.push(k)
   if (way.length < 80) {
     const p = tidy(outline(way.flatMap(k => sides(line(m, k), edge(k), m.major[k] ? MAIN : SIDE))))
-    if (p.at.length > 2) { const a = area(p); if (a > 0 && a < WHOLE && simple(p)) { const was = done.has(e); for (const k of way) done.add(k); return { land: a > 200 && !was ? [p] : [], whole: true } } }
+    if (p.at.length > 2) { const a = area(p); if (a > 0 && a < WHOLE && simple(p) && !(a > ROOM && cut?.(way, p))) { const was = done.has(e); for (const k of way) done.add(k); return { land: a > 200 && !was ? [p] : [], whole: true } } }
   }
   let prev = way.length < 80 ? way[way.length - 1] : -1
   if (prev < 0) for (let j = m.inStart[m.from[e]]; j < m.inStart[m.from[e] + 1]; j++) { const k = m.inLink[j]; if (built(k) && next(m, k, built) === e) prev = k }
@@ -86,11 +88,15 @@ export const minus = (p: Piece, q: Piece, over = 0): Piece[] => {
 }
 export const box = (p: Piece) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const [x, y] of p.at) { if (x < a) a = x; if (x > c) c = x; if (y < b) b = y; if (y > d) d = y } return [a, b, c, d] }
 export const near = (p: Piece, q: Piece, gap = 0) => { const a = box(p), b = box(q); return a[0] < b[2] + gap && b[0] < a[2] + gap && a[1] < b[3] + gap && b[1] < a[3] + gap }
+/** Do two plots share more than a few m² of land? Both ways round, as cutting along sides that nearly meet may miss it one way. */
+export const clash = (p: Piece, q: Piece) => near(p, q) && [[p, q], [q, p]].some(([a, b]) => minus(a, b).reduce((l, x) => l - area(x), area(a)) > 5)
 /** does a shape without dents, given by its corners x, y, overlap this land? */
 export const covers = (p: Piece, q: ArrayLike<number>) => {
   const N = q.length / 2, at = (k: number): Point => [q[k % N * 2], q[k % N * 2 + 1]]
   let x = 0, y = 0; for (let k = 0; k < N; k++) { x += q[k * 2] / N; y += q[k * 2 + 1] / N }
   if (inside(p, x, y)) return true
+  // its corners, a little way in: where sides lie on each other, nothing else would tell
+  for (let k = 0; k < N; k++) if (inside(p, q[k * 2] * .95 + x * .05, q[k * 2 + 1] * .95 + y * .05)) return true
   const side = (a: Point, b: Point, c: Point) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]), s = Array.from({ length: N }, (_, k) => side(at(k), at(k + 1), [x, y]) > 0 ? 1 : -1)
   // a corner of the land well within the shape, or borders that cross
   for (const c of p.at) if (s.every((t, k) => side(at(k), at(k + 1), c) * t > .1 * dist(at(k), at(k + 1)))) return true
@@ -98,10 +104,22 @@ export const covers = (p: Piece, q: ArrayLike<number>) => {
   return false
 }
 
+/** metres of a street a building needs in front of it to face it, and a plot to be more than land behind others */
+const FACE = 12, REACH = 8
+/** The front a building faces: at a main street rather than a side street, and there rather than at a lane. */
+export const face = (p: Piece): Front | undefined => {
+  const list = fronts(p), long = (kind: number) => list.filter(f => p.by[f.k] === kind).reduce<Front | undefined>((a, b) => a && a.long >= b.long ? a : b, undefined), main = long(MAIN), side = long(SIDE), lane = long(LANE)
+  for (const f of [main, side, lane]) if (f && f.long >= FACE) return f
+  for (const f of [main, side]) if (f && f.long >= REACH) return f
+  return list.reduce<Front | undefined>((a, b) => a && a.long >= b.long ? a : b, undefined)
+}
+/** is it land behind others, that is reached by a lane only? */
+export const hidden = (p: Piece) => p.by.includes(LANE) && !fronts(p).some(f => p.by[f.k] !== LANE && f.long >= REACH)
+
 /** The four corners between which a building fits, the first two at the front of the plot: the plot itself if it has no more, else the best rectangle square to the street. */
 export const lot = (p: Piece): number[] | undefined => {
-  const list = fronts(p), street = list.filter(f => p.by[f.k] !== LANE), f = (street.some(f => f.long > 8) ? street : list).reduce((a, b) => b.long > a.long ? b : a, { k: -1, n: 0, long: 0 }), N = p.at.length
-  if (f.k < 0 || f.long < 6) return
+  const f = face(p), N = p.at.length
+  if (!f || f.long < 6) return
   const a = p.at[f.k], b = p.at[(f.k + f.n) % N], wide = dist(a, b) || 1, u: Point = [(b[0] - a[0]) / wide, (b[1] - a[1]) / wide], n: Point = [-u[1], u[0]]
   const rest: Point[] = []
   for (let i = f.k + f.n + 1; i < f.k + N; i++) { const k = i % N; if (!given(p, k) && Math.abs(angle(p, k) - 180) > 3 || Math.abs(angle(p, k) - 180) > 23) rest.push(p.at[k]) }
@@ -121,7 +139,7 @@ export const lot = (p: Piece): number[] | undefined => {
     if (hits.length < 2) { from.push(1e9); to.push(-1e9) } else { from.push(hits[k]); to.push(hits[k + 1]) }
   }
   let best = 0, q: number[] | undefined
-  for (let i = 0; i < S; i++) { let lo = -1e9, hi = 1e9; for (let j = i; j <= S; j++) { lo = Math.max(lo, from[j]); hi = Math.min(hi, to[j]); if (hi - lo < 6) break; const w = (j - i) * step, d = hi - lo, s = w * d * Math.min(1, w / 16) * Math.min(1, d / 16) * (lo > 12 ? .5 : 1); if (j > i && s > best) { best = s; const at = (x: number, y: number) => [a[0] + u[0] * x + n[0] * y, a[1] + u[1] * x + n[1] * y], l = Math.max(x0, x0 + i * step), r = Math.min(x1, x0 + j * step); q = [...at(l, lo), ...at(r, lo), ...at(r, hi), ...at(l, hi)] } } }
+  for (let i = 0; i < S; i++) { let lo = -1e9, hi = 1e9; for (let j = i; j <= S; j++) { lo = Math.max(lo, from[j]); hi = Math.min(hi, to[j]); if (hi - lo < 6) break; const w = (j - i) * step, d = hi - lo, s = w * d * Math.min(1, w / 16) * Math.min(1, d / 16) * (lo > 12 ? .25 : lo > 5 ? .7 : 1); if (j > i && s > best) { best = s; const at = (x: number, y: number) => [a[0] + u[0] * x + n[0] * y, a[1] + u[1] * x + n[1] * y], l = Math.max(x0, x0 + i * step), r = Math.min(x1, x0 + j * step); q = [...at(l, lo), ...at(r, lo), ...at(r, hi), ...at(l, hi)] } } }
   return best > 60 ? q : undefined
 }
 /** the border of a plot as x, y, side for each corner; side: 0 street or lane, 1 to 3 the others, as seen from its building */
@@ -134,7 +152,9 @@ export const border = (p: Piece, q: ArrayLike<number>): Float32Array => {
 }
 
 /** a plot made of several, if they make one sensible plot */
-export const united = (list: Piece[]): Piece | undefined => { const [p, ...more] = join(list); return p && !more.length && simple(p) && !sharp(p) && necks(p, 12) === 0 && jagged(p) < 1.45 && corners(p) <= 8 ? p : undefined }
+export const united = (list: Piece[]): Piece | undefined => { const [p, ...more] = join(list); return p && !more.length && proper(p) ? p : undefined }
+/** could one plan a building on such a plot? */
+export const proper = (p: Piece) => simple(p) && !sharp(p) && necks(p, 12) === 0 && jagged(p) < 1.45 && corners(p) <= 8
 /** how odd a plot is, 0 for four corners near right angles */
 export const odd = (p: Piece) => skewed(p) + Math.max(0, corners(p) - 4) + (jagged(p) - 1) * 4
 /** corners so sharp that nothing fits there, degrees */
@@ -148,6 +168,8 @@ export const shaven = (p: Piece): Piece => { let q = p; for (let k = 0; k < q.at
 export const leftovers = (land: Piece[], plots: Map<number, Piece>): { land: Piece[]; grow: Map<number, Piece> } => {
   const grow = new Map<number, Piece>(), out: Piece[] = []
   for (const q of land) {
+    // a strip narrower than a step is nothing to sell
+    if (area(q) / (jagged(q) * Math.sqrt(area(q)) * 2) < .7) continue
     if (useful(q)) { out.push(q); continue }
     let best: Piece | undefined, who = -1, low = Infinity
     for (const [p, was] of plots) { const a = grow.get(p) ?? was; if (!near(a, q, .1) || !touch(a, q)) continue; const [one, ...more] = join([a, q]); if (!one || more.length || !simple(one) || spikes(one) > spikes(a)) continue; const x = odd(one) - odd(a) + area(q) / area(a); if (x < low) { low = x; best = one; who = p } }
