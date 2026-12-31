@@ -406,7 +406,7 @@ When and how to add or change an entry: see Decisions in `WORKFLOW.md`.
 - **Date:** 2026-12-31, being tested
 - **Decision:** Every wall stands at least 3 m from the land of a neighbour, also in public buildings. Private buildings behind others keep up to 6 m if their plot is large enough. Roof edges may reach out further; garages and sheds may stand nearer (confirmed by Esther, 2026-12-31). Where a plot is too narrow, nobody builds until a neighbour buys it.
 - **Reason:** A block of flats stood right at the border. That some owners need larger plots is intended. Measured over twelve starts, cities do not get smaller beyond chance.
-- **Rejected:** Leaving 60 cm (**replaced**). That garages are exempt was Claude's choice, not yet confirmed, and so are the 6 m: a long block 3 m behind a hedge still looked as if it stood on the border.
+- **Rejected:** Leaving 60 cm (**replaced**). The 6 m are Claude's choice, not yet confirmed: a long block 3 m behind a hedge still looked as if it stood on the border.
 - **Source:** T120
 
 ### Owners sell land their building does not need
