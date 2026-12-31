@@ -1,6 +1,6 @@
 # Architecture
 
-How the code is built and how its parts affect each other. `README.md` explains the game and lists the files, `VISION.md` the goals, `DECISIONS.md` (once merged) what was decided and what was rejected.
+How the code is built and how its parts affect each other. `README.md` explains the game and lists the files, `VISION.md` the goals, `DECISIONS.md` what was decided and what was rejected.
 
 As of commit `8a0074e` (2026-12-30). Functions are named rather than lines, because lines move.
 
@@ -139,6 +139,8 @@ flowchart TD
 **Public buildings.** `Services.search()` first looks for plots to join (`lot`) or, for plants, a large site behind the houses (`CityMap.sites`). Neither may touch built plots. Only at the founding may a site clear houses.
 
 ### What happened when the plot rules changed
+
+The figures below are from before `6deabf3` (2026-12-31), which brought side streets and deep plots back. A block with room for a side street is now sold only in strips along its streets (`beside` in `parcels.ts`). `CityMap.planned` keeps the way of the next side street free: that land belongs to the city, which gives it up only for a large facility or where no street fits any more. `foundStreets` goes on dividing large blocks once there is enough land, and `CityMap.deeper` lets a hall reach up to 115 m back into open land. In two test cities, side streets after 40 years went from 6.4 and 7.2 km back to 15.0 and 14.2; before the plot rules they had 20.3 and 14.9.
 
 `9839bea` replaced rows of plots along each street by selling whole blocks. Average of six new cities (gentle, hilly and coast, two seeds each, 10,000 people), before (`3d2d48f`) and at `8a0074e`:
 

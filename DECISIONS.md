@@ -265,11 +265,11 @@ When and how to add or change an entry: see Decisions in `WORKFLOW.md`.
 
 ### A town hall for office staff
 
-- **Date:** 2026-12-30, being tested
+- **Date:** 2026-12-30, confirmed 2026-12-31
 - **Decision:** Finance, Planning and Social security need desks.
 - **Reason:** These offices used to be free. Cities are 9% smaller after 100 years, which was accepted as plausible.
 - **Rejected:** None recorded.
-- **Source:** `3d2d48f`, T114
+- **Source:** `3d2d48f`, `19d85e1`, T114
 
 ## Land, streets and plots
 
@@ -368,6 +368,30 @@ When and how to add or change an entry: see Decisions in `WORKFLOW.md`.
 - **Reason:** Plots cut in advance left gaps. Selling the gaps to the neighbours (T100) left hedges like fingers. Price: 17% fewer people after 30 years, 10% after 60, and older saved cities no longer open.
 - **Rejected:** Rows of plots cut in advance; leftover strips for the neighbours (**both replaced**, the second on the day it was built).
 - **Source:** `1b6184f`, `be5ec44`, `9839bea`, T120
+
+### Side streets through large blocks, on land the city keeps
+
+- **Date:** 2026-12-31, being tested
+- **Decision:** Where a side street fits through a block, only strips along the streets are sold, and planners keep its way free. That land belongs to the city. It gives it up if a large facility needs the place, and sells the rest.
+- **Reason:** Blocks were sold through at once, side streets nearly disappeared, and a quarter of the land near the centre belonged to nobody after 45 years. Now it is 5 to 6%, and cities have 15% more people after 60 years.
+- **Rejected:** Selling whole blocks at once (**replaced**); dead-end lanes where a street would fit.
+- **Source:** `6deabf3`, T120
+
+### Buyers go as deep as they need
+
+- **Date:** 2026-12-31, being tested
+- **Decision:** A factory may reach up to 115 m back into open land, and about a third of all buyers go deeper than usual.
+- **Reason:** With strips 36 m deep hardly any large factory was built.
+- **Rejected:** One usual depth for all (**replaced**).
+- **Source:** `6deabf3`, T120
+
+### Nothing the public has to find stands in a courtyard
+
+- **Date:** 2026-12-31, being tested
+- **Decision:** At a lane there may be homes, offices, workshops, small factories, utilities and bus depots, but no shops, restaurants, doctors, hotels, parks or public services. A building faces a main street before a side street, and that before a lane.
+- **Reason:** Inferred: visitors have to find such places from the street.
+- **Rejected:** None recorded.
+- **Source:** `6deabf3`, T120
 
 ## Traffic
 
