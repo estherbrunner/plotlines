@@ -224,8 +224,16 @@ const sound = (whole: Piece, parts: Piece[]) => Math.abs(parts.reduce((a, q) => 
 
 export interface Wish { wide: number; deep: number; kind: string }
 export interface Sale { plot: Piece; /** m² it got beyond its wish */ extra: number; rest: Piece[]; score: number }
+/** the share of the ground a plot lacks to have no corner that points inwards: above STEPPED it looks like an L */
+export const hollow = (p: Piece) => {
+  const list = p.at.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), half = (l: Point[]) => { const out: Point[] = []; for (const c of l) { while (out.length > 1) { const a = out[out.length - 2], b = out[out.length - 1]; if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0) break; out.pop() } out.push(c) } out.pop(); return out }
+  return 1 - area(p) / (area({ at: [...half(list), ...half(list.reverse())], by: [] }) || 1)
+}
+export const STEPPED = .06
+/** how much each corner beyond four puts a buyer off, on their own plot and on the land they leave */
+const ODD = .4, LEFT = .1
 /** how much a buyer likes a plot; 0 would be perfect */
-const liking = (plot: Piece, wish: Wish) => { const m = wish.wide * wish.deep, a = area(plot); return -.32 * skewed(plot) - .16 * Math.max(0, corners(plot) - 4) - .5 * Math.abs(a - m) / m - .8 * (jagged(plot) - 1) - 1.5 * sharp(plot) - .5 * Math.min(2, necks(plot)) }
+const liking = (plot: Piece, wish: Wish) => { const m = wish.wide * wish.deep, a = area(plot); return -.32 * skewed(plot) - ODD * Math.max(0, corners(plot) - 4) - 3 * Math.max(0, hollow(plot) - .02) - .5 * Math.abs(a - m) / m - .8 * (jagged(plot) - 1) - 1.5 * sharp(plot) - .5 * Math.min(2, necks(plot)) }
 type Line = { o: Point; n: Point }
 /** The best plot for a buyer in a piece of land: at the end of a front, or a lane's width away from it. Its sides meet corners and edges that are there, or stand at right angles. Nothing if every cut would leave land that is of no use. */
 export const sell = (p: Piece, wish: Wish, next: () => number = () => .5): Sale | undefined => {
@@ -286,7 +294,7 @@ export const sell = (p: Piece, wish: Wish, next: () => number = () => .5): Sale 
       plot = one[0]
     }
     if (!fine || area(plot) > Math.max(wish.wide * wish.deep * 1.9, wish.wide * wish.deep + 500)) continue
-    const score = (plot === first ? hope : liking(plot, wish)) - .1 * (rest.reduce((a, q) => a + skewed(q), 0) - skewed(p)) - .04 * (rest.reduce((a, q) => a + corners(q), 0) - corners(p))
+    const score = (plot === first ? hope : liking(plot, wish)) - .1 * (rest.reduce((a, q) => a + skewed(q), 0) - skewed(p)) - LEFT * (rest.reduce((a, q) => a + corners(q), 0) - corners(p))
     if ((!best || score > best.score) && score > -2.2 && sound(p, [plot, ...rest])) best = { plot, extra: area(plot) - wish.wide * wish.deep, rest, score }
   }
   return best

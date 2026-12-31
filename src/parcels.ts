@@ -1,5 +1,5 @@
 /** The land of a city between its streets: which blocks there are, what of them is still for sale, and where a building fits on a plot (T120). The rules by which people buy are in `blocks.ts`. */
-import { angle, area, corners, dist, facing, fronts, given, inside, jagged, join, LAND, LANE, MAIN, necks, outline, plain, pt, SIDE, sharp, simple, skewed, split, tidy, touch, useful, type Front, type Opening, type Piece, type Point } from './blocks.ts'
+import { angle, area, corners, dist, facing, fronts, given, hollow, inside, jagged, join, LAND, LANE, MAIN, necks, outline, plain, pt, SIDE, sharp, simple, skewed, split, tidy, touch, useful, type Front, type Opening, type Piece, type Point } from './blocks.ts'
 
 /** a stretch of street with the land it needs, and a little more at its ends */
 export const stretch = (P: ArrayLike<number>, i: number, half: number, more0 = 0, more1 = 0): Piece => { const dx = P[i + 2] - P[i], dy = P[i + 3] - P[i + 1], l = Math.hypot(dx, dy) || 1, u = dx / l, v = dy / l, at = (d: number, o: number): Point => [P[i] + u * d - v * o, P[i + 1] + v * d + u * o]; return { at: [at(-more0, -half), at(l + more1, -half), at(l + more1, half), at(-more0, half)], by: [0, 0, 0, 0] } }
@@ -132,11 +132,16 @@ export const hidden = (p: Piece) => {
 export const driveway = (p: Piece): Piece | undefined => {
   const r = hidden(p) && recess(p); if (!r || r.by <= RECESSED) return
   const { a, b, by } = r, l = dist(a, b) || 1, u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], n: Point = [-u[1], u[0]], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], w = Math.min(l, 10) / 2
-  const at = (x: number, y: number) => pt(m[0] + u[0] * x + n[0] * y, m[1] + u[1] * x + n[1] * y), wide: Piece = { at: [at(-w, 0), at(w, 0), at(w, by), at(-w, by)], by: [LAND, LAND, LAND, LAND] }
+  // it runs along the sides of the strip that leads to the building, which may leave the street at an angle
+  const f = face(p)!, N = p.at.length, lean = (k: number, step: number) => { const c = p.at[k % N], d = p.at[(k + step + N) % N], y = (d[0] - c[0]) * n[0] + (d[1] - c[1]) * n[1]; return y > 5 ? [((d[0] - c[0]) * u[0] + (d[1] - c[1]) * u[1]) / y] : [] }
+  const leans = [...lean(f.k, -1), ...lean(f.k + f.n, 1)].filter(x => Math.abs(x) < 1.2), t = leans.reduce((s, x) => s + x, 0) / (leans.length || 1)
+  const at = (x: number, y: number) => pt(m[0] + u[0] * (x + t * y) + n[0] * y, m[1] + u[1] * (x + t * y) + n[1] * y), wide: Piece = { at: [at(-w, 0), at(w, 0), at(w, by), at(-w, by)], by: [LAND, LAND, LAND, LAND] }
   // all that lies in front of the building, if that is hardly more
-  const all = split(p, at(0, by), [-n[0], -n[1]])[0].find(x => touch(x, { at: [a, b], by: [] })); const q = all && area(all) < area(wide) * 1.3 ? all : wide
+  const all = split(p, at(0, by), [-n[0], -n[1]])[0].find(x => touch(x, { at: [a, b], by: [] }))
+  // never across a neighbour's land
+  const own = () => minus(wide, p).reduce((left, out) => left.flatMap(x => minus(x, out)), [wide]).find(x => touch(x, { at: [a, b], by: [] })) ?? wide, q = all && area(all) < area(wide) * 1.3 ? all : own()
   // it begins at the paving of the street
-  return { at: q.at.map(c => { const y = (c[0] - a[0]) * n[0] + (c[1] - a[1]) * n[1]; return y < .5 ? pt(c[0] - n[0] * 4, c[1] - n[1] * 4) : c }), by: q.by }
+  return { at: q.at.map(c => { const y = (c[0] - a[0]) * n[0] + (c[1] - a[1]) * n[1]; return y < .5 ? pt(c[0] - (n[0] + u[0] * t) * 4, c[1] - (n[1] + u[1] * t) * 4) : c }), by: q.by }
 }
 
 /** The four corners between which a building fits, the first two at the front of the plot: the plot itself if it has no more, else the best rectangle square to the street. */
@@ -195,7 +200,7 @@ export const leftovers = (land: Piece[], plots: Map<number, Piece>): { land: Pie
     if (area(q) / (jagged(q) * Math.sqrt(area(q)) * 2) < .7) continue
     if (useful(q)) { out.push(q); continue }
     let best: Piece | undefined, who = -1, low = Infinity
-    for (const [p, was] of plots) { const a = grow.get(p) ?? was; if (!near(a, q, .1) || !touch(a, q)) continue; const [one, ...more] = join([a, q]); if (!one || more.length || !simple(one) || spikes(one) > spikes(a)) continue; const x = odd(one) - odd(a) + area(q) / area(a); if (x < low) { low = x; best = one; who = p } }
+    for (const [p, was] of plots) { const a = grow.get(p) ?? was; if (!near(a, q, .1) || !touch(a, q)) continue; const [one, ...more] = join([a, q]); if (!one || more.length || !simple(one) || spikes(one) > spikes(a) || hollow(one) > Math.max(.12, hollow(a) + .01)) continue; const x = odd(one) - odd(a) + 10 * (hollow(one) - hollow(a)) + area(q) / area(a); if (x < low) { low = x; best = one; who = p } }
     if (best) grow.set(who, best)
   }
   return { land: out, grow }

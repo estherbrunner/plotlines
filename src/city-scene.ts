@@ -7,7 +7,7 @@ import { unit } from './rng.ts'
 import { PARK, LANDMARK } from './services.ts'
 import { footprint, FRONT, GAP } from './footprint.ts'
 import { HALF, LANE } from './streets.ts'
-import { APART, apart, buildable, passing, yard } from './line.ts'
+import { APART, clearOf, buildable, passing, yard } from './line.ts'
 import { rough, turning, size as yardSize, within, yard as yardWithin, type Border, type Yard } from './yard.ts'
 import { forget } from './building-scene.ts'
 import { CityBuildings, LEVEL, LIFT, patternOf, type Built } from './city-buildings.ts'
@@ -303,8 +303,9 @@ export class CityScene {
       const plot = m.poly.subarray(p * 8, p * 8 + 8), own = m.plink[p], ground = this.garden(m, p)
       // away from the neighbours, but parts of one public building may touch
       const lines = r?.park || busy ? undefined : r ? Array.from(plot) : buildable(m, this.near!(plot), own, plot, e => HALF[m.major[e]] + LANE * v.lanes[e]), land = (ground?.yard.edges ?? []).filter((e, k) => e[4] && !civic?.civic.open?.[k]).map(e => [e[0] + s, e[1] + s, e[2] + s, e[3] + s])
-      const room = lines && { q: apart(lines, land, APART - GAP) ?? lines, yard: r ? FRONT : yard(m, own, plot) }
-      if (kind) to.plots.push({ floors: v.floors[p], share: civic ? .75 : v.foot[p], room: room && { q: room.q.map(x => x - s), yard: room.yard }, ...kind, poly: c.flatMap(([x, y]) => [x - s, y - s]), seed: p, ...ground && { yard: civic?.civic.open ? { ...ground.yard, edges: ground.yard.edges.map((e, k) => [...e, civic.civic.open![k]]) } : ground.yard, rough: ground.rough } })
+      const room = lines && { q: clearOf(lines, land, r ? APART : v.clear[p]), yard: r ? FRONT : yard(m, own, plot) }
+      const b = r || busy ? undefined : v.bodies.get(p), body = b && { x: b[0], y: b[1], u: [b[2], b[3]] as [number, number], w: [b[4], b[5]] as [number, number] }
+      if (kind) to.plots.push({ floors: v.floors[p], share: civic ? .75 : v.foot[p], room: room && { q: room.q.map(x => x - s), yard: room.yard }, ...body && { body: { ...body, x: body.x - s, y: body.y - s } }, ...kind, poly: c.flatMap(([x, y]) => [x - s, y - s]), seed: p, ...ground && { yard: civic?.civic.open ? { ...ground.yard, edges: ground.yard.edges.map((e, k) => [...e, civic.civic.open![k]]) } : ground.yard, rough: ground.rough } })
       // the lot, laid onto the ground
       const base = pos.length / 3, long = Math.hypot(c[1][0] - c[0][0], c[1][1] - c[0][1]), deep = Math.hypot(c[3][0] - c[0][0], c[3][1] - c[0][1]), size = long * deep, large = size > 6000, tone = r?.park || r && large && !busy ? [.13, .3, .07] : busy ? [.35, .26, .16] : v.use[p] >= 4 || r ? [.33, .33, .32] : [.2, .29, .11]
       // fine enough to follow the ground
@@ -325,7 +326,7 @@ export class CityScene {
       }
       if (r?.park && !busy) continue
       // the building, square to the street
-      const { x: cx, y: cy, u, w } = footprint(plot, r ? large ? clamp(2500 / size + .06, .1, .4) : .55 : busy ? .4 : clamp(v.foot[p], .15, .75), room)
+      const { x: cx, y: cy, u, w } = body ?? footprint(plot, r ? large ? clamp(2500 / size + .06, .1, .4) : .55 : busy ? .4 : clamp(v.foot[p], .15, .75), room)
       const hs = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => at(cx + u[0] * a + w[0] * b, cy + u[1] * a + w[1] * b)), low = Math.min(...hs) - 1
       const top = Math.max(...hs) + (busy ? 1.5 : r ? r.h : v.floors[p] * FLOOR + .6), flip = u[0] * w[1] - u[1] * w[0] < 0 ? -1 : 1
       walls.push({ p, m: new THREE.Matrix4().set(u[0] * 2 * flip, 0, w[0] * 2, cx - s, 0, top - low, 0, low, u[1] * 2 * flip, 0, w[1] * 2, cy - s, 0, 0, 0, 1) })

@@ -1,5 +1,5 @@
 import { HALF, VERGE } from './streets.ts'
-import { FRONT } from './footprint.ts'
+import { FRONT, footprint, GAP, type Footprint } from './footprint.ts'
 
 /** nobody builds nearer to the middle of a side street or a main street, so that both can be widened later */
 export const LINE = [8, 13]
@@ -71,17 +71,18 @@ export const buildable = (m: Ways, near: Iterable<number>, own: number, plot: Ar
 
 /** metres between a building and the land of a neighbour; what stands lower, like a garage or a shed, may be nearer */
 export const APART = 3
-/** The outline `q` without what lies less than `gap` metres from the borders x0, y0, x1, y1 with neighbours: whichever side has to give least moves in. None if there is no room for a building then. */
-export const apart = (q: number[], borders: Iterable<ArrayLike<number>>, gap = APART): number[] | undefined => {
+/** The outline `q` without what lies less than `gap` metres from the borders x0, y0, x1, y1 with neighbours: whichever side has to give least moves in. `front`: the same at the front. None if there is no room for a building then. */
+export const apart = (q: number[], borders: Iterable<ArrayLike<number>>, gap = APART, front = gap): number[] | undefined => {
   const mx = (q[0] + q[2] + q[4] + q[6]) / 4, my = (q[1] + q[3] + q[5] + q[7]) / 4
   /** each side as a point on it and the way inwards */
   const sides = [0, 1, 2, 3].map(k => { const a = k * 2, b = (a + 2) % 8, l = Math.hypot(q[b] - q[a], q[b + 1] - q[a + 1]) || 1; let x = -(q[b + 1] - q[a + 1]) / l, y = (q[b] - q[a]) / l; if ((mx - q[a]) * x + (my - q[a + 1]) * y < 0) { x = -x; y = -y } return { x: q[a], y: q[a + 1], nx: x, ny: y } })
+  const gaps = [front, gap, gap, gap]
   let moved = false
   for (const e of borders) {
     const n = Math.max(1, Math.ceil(Math.hypot(e[2] - e[0], e[3] - e[1]) / 2)), need = [0, 0, 0, 0]
     for (let i = 0; i <= n; i++) {
       const x = e[0] + (e[2] - e[0]) * i / n, y = e[1] + (e[3] - e[1]) * i / n, d = sides.map(s => (x - s.x) * s.nx + (y - s.y) * s.ny)
-      if (d.every(v => v > -gap)) d.forEach((v, k) => { need[k] = Math.max(need[k], v + gap) })
+      if (d.every((v, k) => v > -gaps[k])) d.forEach((v, k) => { need[k] = Math.max(need[k], v + gaps[k]) })
     }
     const least = Math.min(...need)
     if (least < .01) continue
@@ -95,8 +96,17 @@ export const apart = (q: number[], borders: Iterable<ArrayLike<number>>, gap = A
   return out
 }
 
+/** The outline `q` for a building `gap` metres from the neighbours. `footprint` keeps the last 60 cm itself, except at the front. */
+export const clearOf = (q: number[], borders: ArrayLike<number>[], gap = APART) => apart(q, borders, gap - GAP, gap) ?? q
+
 /** how far a building stands behind the front of its plot if there is room enough: always at the same distance from the street, however much land the street has taken since */
 export const yard = (m: Ways, own: number, q: ArrayLike<number>) => {
   const d = beside(m, own, (q[0] + q[2]) / 2, (q[1] + q[3]) / 2)
   return d === Infinity ? FRONT : Math.max(0, Math.min(FRONT, HALF[m.major[own]] + VERGE + FRONT - d))
+}
+
+/** where a building stands that covers `share` of its plot at street `own`; `borders`: with neighbours */
+export const standing = (m: Ways, near: Iterable<number>, own: number, plot: ArrayLike<number>, share: number, half: (e: number) => number, borders: ArrayLike<number>[], gap = APART): Footprint => {
+  const lines = buildable(m, near, own, plot, half)
+  return footprint(plot, Math.max(.15, Math.min(.75, share)), { q: clearOf(lines, borders, gap), yard: yard(m, own, plot) })
 }

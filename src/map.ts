@@ -1,9 +1,10 @@
 import { Rng } from './rng.ts'
 import { plan, DRIVE, HALF, INCLINE, VERGE, type Branch, type Network, type Street } from './streets.ts'
 import type { Ground } from './ground.ts'
-import { apart, buildable, passing } from './line.ts'
-import { area as extentOf, facing, inside, LAND, LANE, settle, SIDE, MAIN, plain, simple, split, pt, tidy, touch, type Opening, type Piece, type Point } from './blocks.ts'
-import { beside, border, box, clash, covers, face, hidden, leftovers, lot, minus, near, needed, proper, road, shaven, stretch, united } from './parcels.ts'
+import { apart, APART, buildable, passing, standing } from './line.ts'
+import type { Footprint } from './footprint.ts'
+import { area as extentOf, hollow, STEPPED, facing, inside, LAND, LANE, settle, SIDE, MAIN, plain, simple, split, pt, tidy, touch, type Opening, type Piece, type Point } from './blocks.ts'
+import { beside, border, box, clash, covers, face, hidden, leftovers, lot, minus, near, needed, odd, proper, road, shaven, stretch, united } from './parcels.ts'
 
 export const BLOCK = 100
 /** a land tile is this many times BLOCK wide */
@@ -15,7 +16,7 @@ const RIDGE = 30
 /** depths tried where a plot ends at water or a steep slope, the deepest that fits wins */
 const DEPTHS = [30, 24, 18]
 /** m² of the smallest plot, and share of the first buyers who want a large one */
-const SMALL = 250, LARGE = .03, /** share of buyers who go further back than others where there is open land */ DEEP = .3
+const SMALL = 250, LARGE = .03, /** share of strips whose buyers all go further back than usual where there is open land */ DEEP = .3, /** metres to the neighbours behind others */ COURT = 6
 /** metres between a plot and the water */
 const BANK = 4
 /** metres from the street to a remote site behind the plots there */
@@ -191,7 +192,9 @@ export class CityMap {
   /** plots whose border is new or changed since the views were told */
   fenced = new Set<number>()
   /** m² on which one may build at plot p, or on one like it, behind the building lines of all streets that pass and away from the neighbours; `land`: what belongs to it */
-  space4(p: number, q: ArrayLike<number> = this.corner(p), land = this.shapes[p]!) { const to = apart(buildable(this, this.passing(q), this.plink[p], q, this.half), neighbours(land)); return to ? extent(to) : 0 }
+  /** metres a building keeps from the neighbours' land: 3, and up to 6 behind others, where its front looks onto their gardens, if the plot is large enough */
+  clear(s?: Piece) { return s && hidden(s) ? Math.min(COURT, Math.max(APART, Math.sqrt(extentOf(s)) / 7)) : APART }
+  space4(p: number, q: ArrayLike<number> = this.corner(p), land = this.shapes[p]!) { const to = apart(buildable(this, this.passing(q), this.plink[p], q, this.half), neighbours(land), this.clear(land)); return to ? extent(to) : 0 }
   /** metres from the middle of a street to the land that is sold beside it */
   edge = (e: number) => Math.max(HALF[this.major[e]] + VERGE, this.half(e))
   /** the plots that reach nearer to the middle of street e than `half` metres, and what would be left of them */
@@ -402,10 +405,10 @@ export class CityMap {
         const [b] = this.branches(n, fixed).map(b => ({ b, worth: this.promise(b.path) * (b.end >= 0 || b.hit ? 1.5 : 1) })).filter(x => x.worth > OPENS).sort((a, b) => b.worth - a.worth)
         if (!b) continue
         const strip: Piece[] = []
-        for (let i = 0, line = plain(Array.from({ length: b.b.path.length / 2 }, (_, k) => [b.b.path[k * 2], b.b.path[k * 2 + 1]] as const), .8).flat(); i + 3 < line.length; i += 2) strip.push(stretch(line, i, HALF[0] + VERGE, i ? 1 : 12, 1))
+        for (let i = 0, line = plain(Array.from({ length: b.b.path.length / 2 }, (_, k) => [b.b.path[k * 2], b.b.path[k * 2 + 1]] as const), .8).flat(); i + 3 < line.length; i += 2) strip.push(stretch(line, i, HALF[0] + VERGE, i ? 1 : 0, 1))
         this.planned.set(n, strip); this.changes.lanes = true
         // plots there that nobody has bought are divided anew, also at the street it leads to
-        for (const p of this.across(b.b.path)) { again.push(this.plink[p]); drop(p); this.remove(p); gone.push(p) }
+        for (const p of this.across(b.b.path)) { again.push(this.plink[p]); drop(p); this.remove(p); gone.push(p); stay.delete(p) }
       }
       for (const [n, strip] of this.planned) {
         // where no side street fits any more, the city sells the land it kept for one
@@ -424,10 +427,12 @@ export class CityMap {
         fresh.push(this.enter({ q, x: (q[0] + q[2] + q[4] + q[6]) / 4, y: (q[1] + q[3] + q[5] + q[7]) / 4, area: extentOf(shape), s: at.s, near: at.near, shape }))
       }
       // Where there is open land behind the strip, buyers go as deep as they like.
+      const back = new Rng(this.seed, 121, side, 0).next()
       if (!whole) for (const p of fresh) if (this.area[p] && !tried.has(p)) {
         tried.add(p)
-        const x = r.next(), y = r.next(); if (x > DEEP + LARGE || this.depth(p) < 30) continue
-        const to = this.deeper(this.shapes[p]!, [p], x < LARGE ? 60 + 40 * y : 44 + 16 * y, () => 1)
+        // neighbours go equally far, so that nobody's land has a step
+        const x = r.next(), y = r.next(); if (x > LARGE && back > DEEP || this.depth(p) < 30) continue
+        const to = this.deeper(this.shapes[p]!, [p], x < LARGE ? 60 + 40 * y : 44 + 16 * back / DEEP, () => 1)
         if (to) { this.shape(p, to); this.area[p] = extentOf(to) }
       }
     } }
@@ -502,7 +507,7 @@ export class CityMap {
     for (let k = d; k !== c; k = (k + 1) % N) rest.push(k)
     const behind: Piece = { at: [s.at[c], c2, d2, ...back], by: [] }, all = tidy({ at: [...rest.map(k => s.at[k]), s.at[c], c2, d2], by: [...rest.map(k => s.by[k]), LAND, LAND, LAND] })
     behind.by = behind.at.map(() => LAND)
-    if (extentOf(behind) < 200 || !simple(behind) || !proper(all)) return
+    if (extentOf(behind) < 200 || !simple(behind) || !proper(all) || hollow(all) > Math.max(STEPPED, hollow(s))) return
     const [x0, y0, x1, y1] = box(behind)
     if (Math.min(x0, y0) < 10 || Math.max(x1, y1) > this.size - 10 || [c2, d2].some(c => !own(this.tileAt(c[0], c[1]))) || this.damp(behind) > .06) return
     for (const k of this.ways.within(x0, y0, x1, y1)) if (covers(behind, this.strips[k])) return
@@ -510,6 +515,52 @@ export class CityMap {
     if (this.lanes.some(o => clash(behind, o.lane)) || this.reserved(behind).own) return
     return all
   }
+  /** The same land with a straight back: open land fills the steps where plots of unequal depth were joined. */
+  squared(s: Piece, mine: number[], own: (tile: number) => number): Piece | undefined {
+    const f = face(s); if (!f) return
+    const a = s.at[f.k], b = s.at[(f.k + f.n) % s.at.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+    return this.deeper(s, mine, Math.max(...s.at.map(c => ((c[1] - a[1]) * (b[0] - a[0]) - (c[0] - a[0]) * (b[1] - a[1])) / l)) + 8.5, own)
+  }
+  /** where the building on plot p stands, which covers `share` of its land */
+  body(p: number, share: number): Footprint {
+    const q = this.corner(p), b = this.yards.get(p)!, n = b.length / 3
+    return standing(this, this.passing(q), this.plink[p], q, Math.min(.8, share * this.area[p] / (extent(q) || 1)), this.half, Array.from({ length: n }, (_, k) => k).filter(k => b[k * 3 + 2]).map(k => { const j = (k + 1) % n; return [b[k * 3], b[k * 3 + 1], b[j * 3], b[j * 3 + 1]] }), this.site[p] ? APART : this.clear(this.shapes[p]))
+  }
+  /** Land that plot p could do without beside its building or behind it, with what is left of it then. `most`: share the building may cover; `hall`: lorries have to get past it. */
+  spare(p: number, at: Footprint, most: number, hall: boolean): { rest: Piece; part: Piece; back: boolean }[] {
+    const s = this.shapes[p]!, out: { rest: Piece; part: Piece; back: boolean }[] = [], a = Math.hypot(...at.u), d = Math.hypot(...at.w), was = hidden(s), beside = hall ? 9 : this.clear(s)
+    for (const [v, l, keep, back] of [[at.u, a, beside, false], [[-at.u[0], -at.u[1]], a, beside, false], [at.w, d, 10, true]] as const) {
+      const n: Point = [v[0] / l, v[1] / l], [over, under] = split(s, pt(at.x + n[0] * (l + keep), at.y + n[1] * (l + keep)), n)
+      if (over.length !== 1 || under.length !== 1) continue
+      const [part] = over, [rest] = under, left = extentOf(rest)
+      if (extentOf(part) < SMALL || !proper(rest) || !lot(rest) || hidden(rest) !== was || 4 * a * d > left * most) continue
+      // it goes on facing the same street
+      const f = face(rest), g = face(s)
+      if (f && g && rest.by[f.k] === s.by[g.k]) out.push({ rest, part, back })
+    }
+    return out
+  }
+  /** can this land be a plot of its own? */
+  alone(s: Piece) { const q = lot(s); return !!q && proper(s) && odd(s) < 1.5 && Math.hypot(q[2] - q[0], q[3] - q[1]) > 14 && s.by.some(k => k !== LAND) && !this.passed(s) }
+  /** does a large site laid out for a public building lie here? */
+  private passed(s: Piece) { const [x0, y0, x1, y1] = box(s); return [...new Set(this.taken.within(x0, y0, x1, y1))].some(k => this.site[k] && this.shapes[k] && clash(s, this.shapes[k]!)) }
+  /** a new plot on land that plot p gave away */
+  found(s: Piece): number | undefined {
+    const q = lot(s), [x0, y0, x1, y1] = box(s), at = q && this.faces(s, q, [...this.passing([x0, y0, x1, y0, x1, y1, x0, y1])].filter(e => this.crossing[e] < 0 && this.along[e >> 1]))
+    if (!q || !at || this.plots + 40 > this.area.length) return
+    const p = this.enter({ q, x: (q[0] + q[2] + q[4] + q[6]) / 4, y: (q[1] + q[3] + q[5] + q[7]) / 4, area: extentOf(s), s: at.s, near: at.near, shape: s })
+    this.laid[this.ptile[p]] += this.area[p]
+    return p
+  }
+  /** does open land go on behind this piece, seen from (x, y)? */
+  goesOn(s: Piece, x: number, y: number) {
+    const [mx, my] = middle(s), l = Math.hypot(mx - x, my - y) || 1, u = (mx - x) / l, v = (my - y) / l
+    let d = 0; while (d < 150 && inside(s, mx + u * d, my + v * d)) d += 2
+    const at = [mx + u * (d + 14), my + v * (d + 14)]
+    return this.isFree(at[0], at[1], 10) && !this.plotsAt([at[0] - 10, at[1] - 10, at[0] + 10, at[1] - 10, at[0] + 10, at[1] + 10, at[0] - 10, at[1] + 10]).size && !this.passed(s)
+  }
+  /** what plot k would be with this land, if that makes one sensible plot */
+  united(k: number, s: Piece) { return united([this.shapes[k]!, s]) }
   /** borders anew, for a city saved when they told less */
   rim() { this.shapes.forEach((s, p) => { if (s) { this.yards.set(p, border(s, this.corner(p))); this.fenced.add(p) } }) }
   /** gives plot p other land */

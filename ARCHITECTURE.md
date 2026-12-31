@@ -83,8 +83,9 @@ Prefix, then property. All tables live in `Sim`, except those of the ground, whi
 Three things to know:
 
 - **Links come in pairs.** Street `s` is links `2s` and `2s + 1`, one per direction. `e ^ 1` is the way back, `e >> 1` the street.
-- **A plot has two shapes.** `map.shapes` is its true land. `map.poly` is four corners inside it, where a building fits. From those, `buildable` and `apart` in `line.ts` take off the building line and 3 m along the neighbours; the simulation (`CityMap.space4`) and the 3D view both use them, so change them together.
+- **A plot has two shapes.** `map.shapes` is its true land. `map.poly` is four corners inside it, where a building fits. From those, `buildable` and `apart` in `line.ts` take off the building line and the distance to the neighbours (`CityMap.clear`, 3 to 6 m); the simulation (`CityMap.space4`) and the 3D view both use them, so change them together.
 - **A plot's status is spread out.** `ready` (has a street, land is bought), `bCls`, `bBusy`, `bPub`, `bHeld`, `map.site`, `map.into`, and `Services.meant`, `trial` and `bought` have to be read together. `fixed()`, `kept()`, `owned()` and `eyed()` each combine some of them.
+- **A building follows from its plot, unless `bodies` says otherwise.** Where it stands is worked out from the plot's outline each time. When a plot loses land, `hold()` first writes down the place in `Sim.bodies`, so that the building does not move; whatever is built there next deletes it.
 
 ## One month
 
@@ -136,6 +137,8 @@ flowchart TD
 
 **Growing.** `streetworks()` adds streets only while less than 12% (`SPARE`) of the plot area is empty, and only if the purse keeps 0.3 months of income. A few large empty plots are enough to stop it. `land()` gives each **plot** one decision a year, so a city with fewer plots starts fewer buildings.
 
+**Splitting.** `CityMap.spare()` lists what can be cut off beside or behind a building. `Sim.partition()` offers it when a building has been sold, and `Sim.joining()` lets whoever builds next door buy it. `redraw()` changes the outlines.
+
 **Public buildings.** `Services.search()` first looks for plots to join (`lot`) or, for plants, a large site behind the houses (`CityMap.sites`). Neither may touch built plots. Only at the founding may a site clear houses.
 
 ### What happened when the plot rules changed
@@ -169,7 +172,7 @@ The figures below are from before `6deabf3` (2026-12-31), which brought side str
 | How often or whether owners build (`land`) | `spare` in `streetworks`, `filled` in `expansion`, tax |
 | Costs or income of the city | Streets and repairs first: they get what is left |
 | What counts as behind others (`hidden` in `parcels.ts`) | Where shops, hotels and public buildings may go (`CityMap.rear`), and which drives are drawn (`driveway`) |
-| Merging or splitting plots | Every table by plot id: `bLand`, `bDebt`, `woods`, `parts`, facilities, open proposals |
+| Merging or splitting plots | Every table by plot id: `bLand`, `bDebt`, `bCover` (a share of the area), `bodies`, `woods`, `parts`, facilities, open proposals |
 | Any field of `Sim`, `Services` or `CityMap` | `save.ts`: a new name makes older saves unreadable unless listed in `SINCE`; a new meaning needs a higher `FORMAT` |
 | `traffic` or the length of streets | Everything measured in minutes: fire, police, hospitals, jobs, shops |
 | Order of phases in `step()` | Everything. The baselines have to be saved again |

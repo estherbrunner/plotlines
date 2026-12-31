@@ -8,8 +8,14 @@ None open. Those made are in `DECISIONS.md`.
 
 ## Ready to test
 
+- [ ] T120, step 3: owners sell land their building does not need.
+  - Whoever has just bought a building may sell land beside or behind it: as a plot of its own, to a neighbour, or back to the city. The building stays where it is, at least 3 m from the new border.
+  - That alone was rare, 2 of 525 sales. So whoever wants to build next door may now buy just the spare part, instead of the neighbour's whole plot with the house on it.
+  - Measured in cities 29 and 1: 7 and 13 plots split in 20 years; it was 10 and 16 before nobody wanted L-shaped plots any more. No building moves or stands outside its plot, and no plots overlap.
+  - Measured with the fifth to seventh findings below: no difference beyond chance over twelve starts and 60 years (people +6%, 1.2 standard errors). All twelve test cities pass 100 years, with 4% fewer people on average. The weakest one, which starts with 5000 people, reaches 27,000 instead of 49,000 and loses 30% of its people at its worst, 18% before.
+  - Look at: hedges that move while the house stays; whether it happens often enough.
 - [ ] T120, step 2: the running city divides its blocks by the plot rules.
-  - Buyers cut their plot from what is left of the block, the last one takes what nobody else could use and pays for it, and dead-end lanes open the land inside. Hedges and gardens follow the new outlines. Whoever wants to build larger may now also buy the plot behind. Step 3, splitting and selling parts, is still to come.
+  - Buyers cut their plot from what is left of the block, the last one takes what nobody else could use and pays for it, and dead-end lanes open the land inside. Hedges and gardens follow the new outlines. Whoever wants to build larger may now also buy the plot behind.
   - Cities saved before this cannot be opened any more.
   - A lane costs the city nothing so far, and traffic is counted on the street it leaves.
   - Measured over twelve starts: 17% fewer people after 30 years (5.9 standard errors), 13% after 45, 10% after 60 (2.2 standard errors); wellbeing equal or better, shorter ways to work, less debt. There are about 30% fewer, larger plots at the start, so fewer owners build at a time, and the city lays fewer new streets. Founding a city takes about 10 s instead of 6 s.
@@ -31,11 +37,17 @@ None open. Those made are in `DECISIONS.md`.
     - Every wall stands at least 3 m from the land of a neighbour, also in public buildings. Roof edges reach out further, and garages and sheds may be nearer. A plot too small for that stays empty until a neighbour buys it: 7 of 684 after 18 years.
     - Measured: no difference beyond chance over twelve starts and 60 years (people −5%, 1.0 standard error). After 100 years the twelve test cities have 3% fewer people on average.
     - Shops already in courtyards of saved cities stay until they close. Buildings there move away from the border at once.
+  - Fifth finding (Esther, 2026-12-31, city 29, year 27, `inbox/2026-12-31-143533-…`), reproduced exactly: the drive to a courtyard ran through the neighbour's garden, and the building there still stood right on the border.
+    - The drive left the street at a right angle, but the strip of land to the courtyard was oblique. Now it follows the strip.
+    - The building stood 3.25 m from the border, which looks like nothing beside a block 120 m long. Behind others, private buildings now keep up to 6 m. Elsewhere, 20 to 25 of about 620 buildings stood only 2.4 m away at their front; no longer.
+  - Sixth finding (Esther, 2026-12-31, city 29, year 94, `inbox/2026-12-31-145601-…`): plots reach back at varying depths and have more than four corners. Most steps came from joining neighbours of unequal depth. Now all buyers of a strip go equally far back, joined plots are filled up from open land or not joined, and scraps no longer make an L. Clear steps after 45 years: 15.5% of the private plots before, 7.5% now. Existing plots in saved cities keep their shape.
+  - Seventh finding (Esther, 2026-12-31): strips kept for side streets reached across the street they start from and cut notches into the plots opposite. They began 12 m behind the middle of the street; now they begin at the middle. Plots with a notch towards the street after ten years in three cities: 7% before, about 1% now. Notches in saved cities stay.
+  - Found by the long checks (2026-12-31): one test city's land price rose to 107 million after 75 years and the city got trillions. Plots taken off the map for a planned side street could still be given scraps of land, so they grew from nothing and their price was divided by almost nothing. The bug came with the side streets, so cities saved since then may have it. Now plots taken off the map get nothing.
   - Look at: side streets in a new city and as it grows; large halls at the outskirts; what stands at lanes, and which way it faces; the shapes of plots as the city grows; lanes; very large gardens or yards where one owner took the rest of a block; whether growth feels too slow.
 
 ## Next
 
-1. T120: plots cut from the block as they are bought. Replaces the jagged outlines of T100, which works in principle and is closed (Esther, 2026-12-30). Steps 1 and 2 are done, step 3 (splitting and selling parts) is next.
+1. T120: plots cut from the block as they are bought. Replaces the jagged outlines of T100, which works in principle and is closed (Esther, 2026-12-30). All three steps are done and wait for a test.
 2. T123: side streets hardly anybody uses give way. Needs T120.
 3. T122: fewer, larger parks that serve more people.
 4. T113: realistic streets and traffic, a new topic (Esther, 2026-12-29). Perhaps after T92.
@@ -109,7 +121,7 @@ The street pattern stays as it is (Esther, 2026-12-28). Widening works: of 348 j
   - Refined after the first test page (Esther, 2026-12-30, `inbox/T120-plots-feedback.png`): buyers prefer four corners, all between 75° and 105°, that meet existing corners or edges. They have to buy land that would otherwise leave a corner below 30° or a neck narrower than 10 m in what remains, up to the next plot.
   - Access lanes follow the edges of existing plots. Whoever does not buy the whole courtyard leaves room for the lane to go on to the rest.
   - Refined again (Esther, 2026-12-30, `inbox/T120-orphan-triangle.png`, `T120-neck.png`, `T120-lane-end.png`): land that would touch the rest only in a point goes with the plot; what remains is nowhere narrower than 20 m, except room kept for a lane; a lane ends where the last other lane leaves it, and a neighbour buys the stub.
-  - Step 1 is done, Esther finds the shapes much better (2026-12-30): only drawn, on a test page (`plots.html`), blocks from real cities divided by these rules, for Esther to judge. Step 2, in the simulation instead of the rows of plots and the rays, waits for a test (2026-12-30). Step 3: splitting and selling parts.
+  - Step 1 is done, Esther finds the shapes much better (2026-12-30): only drawn, on a test page (`plots.html`), blocks from real cities divided by these rules, for Esther to judge. Step 2, in the simulation instead of the rows of plots and the rays, waits for a test (2026-12-30), and so does step 3, splitting and selling parts (2026-12-31).
   - Still open: whoever cannot pay for the whole rest of a block should choose another size or place.
 - [ ] T123 Side streets with no or hardly any traffic are given up (Esther, 2026-12-30, city 29, year 137, `inbox/2026-12-30-172322-…`: a dead end runs into the middle of a park). The park grows, or neighbours buy the land; if nobody wants it, it becomes a footpath to the park. No plot may lose its only street. With T120.
 - [ ] T107 Roads to other towns take credible routes (Esther, `inbox/2026-12-29-132403-…`, city 1, year 209). The road leaving in the south-east follows the coast, turns north through a side valley past three lakes and ends in a tunnel, though the land looks flat enough for a direct way along the coast or past the first lake. Find out where it is meant to lead, and what makes the direct way dearer. Saved cities keep the roads they have, or can no longer be opened: check first.

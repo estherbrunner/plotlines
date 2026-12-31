@@ -372,7 +372,7 @@ When and how to add or change an entry: see Decisions in `WORKFLOW.md`.
 ### Side streets through large blocks, on land the city keeps
 
 - **Date:** 2026-12-31, being tested
-- **Decision:** Where a side street fits through a block, only strips along the streets are sold, and planners keep its way free. That land belongs to the city. It gives it up if a large facility needs the place, and sells the rest.
+- **Decision:** Where a side street fits through a block, only strips along the streets are sold, and planners keep its way free. That land belongs to the city. It gives it up if a large facility needs the place, and sells the rest. The strip begins at the middle of the street it leaves and never cuts into the plots opposite.
 - **Reason:** Blocks were sold through at once, side streets nearly disappeared, and a quarter of the land near the centre belonged to nobody after 45 years. Now it is 5 to 6%, and cities have 15% more people after 60 years.
 - **Rejected:** Selling whole blocks at once (**replaced**); dead-end lanes where a street would fit.
 - **Source:** `6deabf3`, T120
@@ -380,10 +380,18 @@ When and how to add or change an entry: see Decisions in `WORKFLOW.md`.
 ### Buyers go as deep as they need
 
 - **Date:** 2026-12-31, being tested
-- **Decision:** A factory may reach up to 115 m back into open land, and about a third of all buyers go deeper than usual.
+- **Decision:** A factory may reach up to 115 m back into open land. Along about a third of the strips all buyers go deeper than usual, and equally far.
 - **Reason:** With strips 36 m deep hardly any large factory was built.
-- **Rejected:** One usual depth for all (**replaced**).
+- **Rejected:** One usual depth for all (**replaced**). A depth of their own for every third buyer (**replaced**): it left steps in the land beside and behind them.
 - **Source:** `6deabf3`, T120
+
+### Plots have four corners where possible
+
+- **Date:** 2026-12-31, being tested
+- **Decision:** Buyers avoid corners that point inwards. Neighbours of unequal depth are joined only if open land behind fills the step. Scraps that would make a plot L-shaped stay with nobody.
+- **Reason:** Esther asked for simple shapes. In city 29, 15.5% of the private plots had a clear step after 45 years, now 7.5%.
+- **Rejected:** Forbidding steps altogether: the last buyer still has to take what nobody else could use.
+- **Source:** T120
 
 ### Nothing the public has to find stands in a courtyard
 
@@ -396,9 +404,17 @@ When and how to add or change an entry: see Decisions in `WORKFLOW.md`.
 ### Three metres to the neighbours
 
 - **Date:** 2026-12-31, being tested
-- **Decision:** Every wall stands at least 3 m from the land of a neighbour, also in public buildings. Roof edges may reach out further; garages and sheds may stand nearer. Where a plot is too narrow, nobody builds until a neighbour buys it.
+- **Decision:** Every wall stands at least 3 m from the land of a neighbour, also in public buildings. Private buildings behind others keep up to 6 m if their plot is large enough. Roof edges may reach out further; garages and sheds may stand nearer (confirmed by Esther, 2026-12-31). Where a plot is too narrow, nobody builds until a neighbour buys it.
 - **Reason:** A block of flats stood right at the border. That some owners need larger plots is intended. Measured over twelve starts, cities do not get smaller beyond chance.
-- **Rejected:** Leaving 60 cm (**replaced**). That garages are exempt was Claude's choice, not yet confirmed.
+- **Rejected:** Leaving 60 cm (**replaced**). That garages are exempt was Claude's choice, not yet confirmed, and so are the 6 m: a long block 3 m behind a hedge still looked as if it stood on the border.
+- **Source:** T120
+
+### Owners sell land their building does not need
+
+- **Date:** 2026-12-31, being tested
+- **Decision:** Whoever buys a building may sell the land beside or behind it, if it is worth more to somebody else: as a plot of its own, to a neighbour, or back to the city where the land behind is still open. Whoever wants to build next door may also buy just such a part. The building stays where it is, at least 3 m from the new border, and 10 m from one behind it.
+- **Reason:** Those who come first take large plots, and houses on them use about a third of what they could. The rule of selling parts is Esther's; that somebody who builds next door may ask for a part at any time is Claude's addition, because sales alone led to 2 splits in 525.
+- **Rejected:** Splitting only when a building is sold (too rare).
 - **Source:** T120
 
 ## Traffic
