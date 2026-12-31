@@ -138,7 +138,7 @@ class Plot {
 }
 
 const WIN: Opening = { w: 1.6, h: 1.8, up: .8, fit: 'window:1.6:1.8' }
-interface Look { skin: Skin; S: number; H: number; roof: 'flat' | 'pitched'; tiles: Rgb; cover: [number, Rgb]; panels: boolean; base?: Rgb; door?: Rgb }
+interface Look { skin: Skin; S: number; H: number; roof: 'flat' | 'pitched'; tiles: Rgb; cover: [number, Rgb]; panels: boolean; base?: Rgb; door?: Rgb; /** a roof of metal, hipped, instead of tiles */ sheet?: number }
 /** One block with its roof. `door`: where the entrance is, from the left (0) to the right (1); -1: none. Returns the middle of the entrance and the height of the eaves. */
 const mass = (p: Plot, b: Box, look: Look, door = -1, wing = false) => {
   const { lot } = p, { skin, S, H } = look, { kind, tint, frame, style } = skin, box: [number, number, number, number] = [b.x0, b.x1, b.z0, b.z1], blind = [false, false, false, false], low = look.base ?? tint, top = S + (b.f - 1) * H, W = b.x1 - b.x0
@@ -153,10 +153,10 @@ const mass = (p: Plot, b: Box, look: Look, door = -1, wing = false) => {
   }
   facade(lot, box, 1, b.f, S, H, blind, skin, wing ? 0 : -1)
   if (look.roof === 'pitched' && Math.min(W, b.z1 - b.z0) < 18) {
-    const along = W >= b.z1 - b.z0 && !wing ? 'x' : 'z', roof = lot.gable(along, b.x0, b.x1, b.z0, wing ? b.z1 + 4 : b.z1, top, .7, .5, TILES, look.tiles, kind, tint, false, { w: 1.3, h: 1.6, up: .6, fit: 'sash:1.3:1.6', tint: frame }, [false, wing])
+    const along = W >= b.z1 - b.z0 && !wing ? 'x' : 'z', roof = lot.gable(along, b.x0, b.x1, b.z0, wing ? b.z1 + 4 : b.z1, top, .7, .5, look.sheet ?? TILES, look.tiles, kind, tint, !!look.sheet && !wing, { w: 1.3, h: 1.6, up: .6, fit: 'sash:1.3:1.6', tint: frame }, [false, wing])
     const s = roof.sunny(1) >= roof.sunny(-1) ? 1 : -1
     if (look.panels) for (let a = roof.a0 + 1.4; a < roof.a1 - (wing ? 5 : 1.2); a += 1.08) for (const k of [.3, .55]) roof.on('solar', s, a, k)
-    if (!wing) for (let k = 0, n = Math.floor(roof.length / 6); k < n; k++) roof.on('dormer:1.7', -s, roof.a0 + roof.length * (k + .5) / n, .2, darker(look.tiles, .8), true, -.1)
+    if (!wing && !look.sheet) for (let k = 0, n = Math.floor(roof.length / 6); k < n; k++) roof.on('dormer:1.7', -s, roof.a0 + roof.length * (k + .5) / n, .2, darker(look.tiles, .8), true, -.1)
   } else {
     lot.flatRoof(b.x0, b.x1, b.z0, b.z1 + (wing ? .01 : 0), top, look.cover[0], look.cover[1], style === 'glass' ? METAL : kind, tint, .8)
     plant(lot, b.x0 + .5, b.x1 - .5, b.z0 + .5, b.z1 - .5, top, look.panels && !wing)
@@ -233,11 +233,11 @@ const lawn = (p: Plot) => {
   lot.kit.put('flowers:1', x, .02, z); lot.kit.put('flowers:2', x + .7, .02, z + .3)
 }
 /** columns with a gable above the entrance of an old house, `h` high */
-const portico = (p: Plot, at: number, w: number, h: number, tint: Rgb, tiles: Rgb) => {
+const portico = (p: Plot, at: number, w: number, h: number, tint: Rgb, tiles: Rgb, sheet = TILES) => {
   const { lot } = p, { kit } = lot, out = Math.min(3, p.street - 1.2), n = Math.max(4, Math.round(w / 2.6) & ~1)
   if (out < 1.6) return
   for (let k = 0; k < n; k++) kit.put(`column:${h.toFixed(1)}`, at - w / 2 + .5 + (w - 1) * k / (n - 1), 0, out - .5, 0, tint)
-  kit.box(at - w / 2, h, 0, at + w / 2, h + .7, out, PLAIN, tint); lot.gable('z', at - w / 2, at + w / 2, -1, out, h + .7, .42, .25, TILES, tiles, PLAIN, tint)
+  kit.box(at - w / 2, h, 0, at + w / 2, h + .7, out, PLAIN, tint); lot.gable('z', at - w / 2, at + w / 2, -1, out, h + .7, .42, .25, sheet, tiles, PLAIN, tint)
   kit.box(at - w / 2 - .2, -.3, 0, at + w / 2 + .2, .02, out + .3, PLAIN, STONE)
 }
 const flags = (p: Plot, at: number, tint: Rgb) => { const { lot } = p; for (const [k, e] of [-3, 3].entries()) if (lot.free(at + e - .2, 1.6, at + e + .2, 2, .1)) lot.kit.put('flag', at + e, lot.ground(at + e, 1.8), 1.8, 0, k ? rgb(0xf0ece0) : tint) }
@@ -412,31 +412,44 @@ export const court: Pattern = {
   },
 }
 
-/** The town hall has a tower with a clock above its entrance and a square in front; an office in a district is a plain building. */
+/** Front of a town hall: an odd number of bays, so that door, columns and tower stand in the middle, and a wing at each end behind it. */
+const palace = (p: Plot, t: number, area: number, f: number): Box[] => {
+  const bays = Math.floor((Math.min(p.W - (p.W > 30 ? 4.6 : 0), 65) - .7) / 3.4), n = Math.max(3, bays - +!(bays % 2)), w = n * 3.4 + .7, deep = Math.min(p.D, t), out: Box[] = [{ x0: -w / 2, x1: w / 2, z0: -deep, z1: 0, f }]
+  const long = Math.min(p.D - deep - 1, 34, (area - w * deep) / 22)
+  if (w > 30 && long > 6) for (const x of [1 - w / 2, w / 2 - 12]) out.push({ x0: x, x1: x + 11, z0: -deep - long, z1: -deep, f: Math.max(1, f - 1) })
+  return out
+}
+const COPPER = rgb(0x558a76)
+/** The town hall is wide and symmetrical, with columns at the entrance, a roof of green copper and a tower with a clock in the middle; an office in a district is a plain building. */
 export const townHall: Pattern = {
-  name: 'Town hall', params: [{ key: 'depth', label: 'Depth of a wing', min: 9, max: 20, step: .5, value: 15, unit: ' m' }, { key: 'tower', label: 'Height of the tower above the roof', min: 4, max: 24, step: 1, value: 11, unit: ' m' }],
+  name: 'Town hall', params: [{ key: 'depth', label: 'Depth of a wing', min: 9, max: 17, step: .5, value: 14, unit: ' m' }, { key: 'tower', label: 'Height of the tower above the roof', min: 4, max: 24, step: 1, value: 9, unit: ' m' }],
   build(lot, set) {
-    const p = new Plot(lot), { kit } = lot, f = lot.site.floors, branch = lot.site.trade === 'branch', old = !branch && p.style() < .7, stone = p.of(STONES), brick = old && p.style() < .4, tint = brick ? p.of(OLD_BRICK) : stone, roof = p.of(ROOFS), green = rgb(0x5f8f7c), colour = p.of([0x9c2f2a, 0x2a4f7a, 0x2f6b4a].map(rgb))
+    const p = new Plot(lot), { kit } = lot, f = lot.site.floors, branch = lot.site.trade === 'branch', stone = p.of([0xe9dfc6, 0xe6d3a8, 0xe4e0d6, 0xdcc9b0].map(rgb)), plain = p.of(STONES), colour = p.of([0x9c2f2a, 0x2a4f7a, 0x2f6b4a].map(rgb)), white = rgb(0xf4f0e6)
     if (openPlot(p, at0('hall', undefined, p.id.part))) return
-    const look: Look = { skin: old ? { style: 'rooms', kind: brick ? BRICK : PLASTER, tint, frame: rgb(0xf2efe8) } : { style: branch ? 'bands' : 'grid', kind: CONCRETE, tint: stone, frame: DARK_FRAME }, S: branch ? 4.2 : 5, H: 3.7, roof: old && f < 5 ? 'pitched' : 'flat', tiles: roof, cover: old ? GREY : GREENROOF, panels: !old, base: old ? STONE : darker(stone, .82) }, area = zone(p)
+    const look: Look = branch ? { skin: { style: 'bands', kind: CONCRETE, tint: plain, frame: DARK_FRAME }, S: 4.2, H: 3.7, roof: 'flat', tiles: COPPER, cover: GREENROOF, panels: true, base: darker(plain, .82) } : { skin: { style: 'rooms', kind: PLASTER, tint: stone, frame: rgb(0xf2efe8) }, S: 5, H: 4, roof: 'pitched', tiles: COPPER, sheet: METAL, cover: GREY, panels: false, base: STONE }, area = zone(p), t = Math.min(set('depth'), p.D)
     p.ground(PAVING)
-    const list = blocks(p.W, p.D, Math.min(set('depth'), p.D), Math.max(100, area * cover(area)), f, p.side, 60)
+    const list = branch || p.id.part ? blocks(p.W, p.D, t, Math.max(100, area * cover(area)), f, p.side, 60) : palace(p, t, area * cover(area), f)
     list.forEach((b, i) => {
       const { at, top } = mass(p, b, look, i ? -1 : .5, i > 0 && b.x1 - b.x0 < 11.2 && b.z1 < -5), w = b.x1 - b.x0, d = b.z1 - b.z0
+      if (branch) { if (!i && !p.id.part) { kit.put(`sign:${clamp(Math.round(w * .2), 3, 6)}`, at, look.S - .6, .05, 0, colour); if (w > 18) flags(p, at + 6, colour) } return }
+      // cornices all around, above the ground floor and below the roof
+      for (const [y, h, o] of [[look.S - .2, .3, .14], [top - .55, .5, .32]]) { kit.box(b.x0 - o, y, b.z1, b.x1 + o, y + h, b.z1 + o, PLAIN, white); kit.box(b.x0 - o, y, b.z0, b.x0, y + h, b.z1, PLAIN, white); kit.box(b.x1, y, b.z0, b.x1 + o, y + h, b.z1, PLAIN, white); kit.box(b.x0 - o, y, b.z0 - o, b.x1 + o, y + h, b.z0, PLAIN, white) }
       if (i || p.id.part) return
-      if (branch) { kit.put(`sign:${clamp(Math.round(w * .2), 3, 6)}`, at, look.S - .6, .05, 0, colour); if (w > 18) flags(p, at + 6, colour); return }
-      if (old && w > 12) portico(p, at, Math.min(12, w * .55), look.S - .5, STONE, roof); else kit.put(`sign:${clamp(Math.round(w * .2), 3, 6)}`, at, look.S - .6, .05, 0, colour)
-      const s = Math.min(6, w * .4, d * .6), x0 = at - s / 2, x1 = at + s / 2, y0 = top - .4, y = top + set('tower') + (look.roof === 'pitched' ? 2 : 0), z1 = b.z1 - .3, z0 = z1 - s, m = (z0 + z1) / 2, kind = old ? look.skin.kind : CONCRETE, wall = old ? tint : darker(stone, .9)
-      kit.box(x0, y0, z0, x1, y, z1, kind, wall, PLAIN, STONE)
-      kit.box(x0 - .2, y - .5, z0 - .2, x1 + .2, y, z1 + .2, PLAIN, STONE)
-      const k = Math.min(1.5, s / 2.4)
-      for (const [x, z, turn] of [[at, z1 + .03, 0], [x1 + .03, m, Math.PI / 2], [at, z0 - .03, Math.PI], [x0 - .03, m, -Math.PI / 2]]) kit.put('clock', x, y - 1.7 * k, z, turn, undefined, k)
-      if (old) {
-        // a steep roof of copper
-        const h = s * 1.15, tip: V3 = [at, y + h, m], q: V3[] = [[x0 - .3, y, z1 + .3], [x1 + .3, y, z1 + .3], [x1 + .3, y, z0 - .3], [x0 - .3, y, z0 - .3]]
-        q.forEach((a, j) => kit.flat([a, q[(j + 1) % 4], tip], METAL, green)); kit.put('flag', at, y + h - .4, m, 0, colour)
-      } else kit.put('flag', at, y, m, 0, colour)
-      if (w > 20) for (const e of [-1, 1]) flags(p, at + e * Math.min(w * .36, 14), colour)
+      // flat columns between the windows
+      const n = Math.round((w - .7) / 3.4)
+      if (f > 1) for (let k = 0; k <= n; k++) { const x = b.x0 + .35 + (w - .7) * k / n; kit.box(x - .3, look.S + .1, b.z1, x + .3, top - .5, b.z1 + .16, PLAIN, white) }
+      if (w > 12) portico(p, at, clamp(3.4 * (n > 8 ? 5 : 3) + .8, 8, w * .6), f > 1 ? look.S + look.H - .5 : look.S - .8, white, COPPER, METAL); else kit.put('sign:3', at, look.S - .6, .05, 0, colour)
+      // the tower stands on the ridge: a square shaft, the clock, columns around the bell, and a dome with a lantern
+      const s = clamp(w * .16, 4, 7), z = (b.z0 + b.z1) / 2, r = s / 2, y0 = top - .4, y1 = top + d * .35 + set('tower') * clamp(w / 34, .6, 1.2), k = Math.min(1.5, s / 2.9), c = s / 4.8
+      kit.box(at - r, y0, z - r, at + r, y1, z + r, PLASTER, stone, PLAIN, white); kit.box(at - r - .3, y1 - .45, z - r - .3, at + r + .3, y1, z + r + .3, PLAIN, white)
+      for (const [x, q, turn] of [[at, z + r + .03, 0], [at + r + .03, z, Math.PI / 2], [at, z - r - .03, Math.PI], [at - r - .03, z, -Math.PI / 2]]) kit.put('clock', x, y1 - .7 - k, q, turn, undefined, k)
+      const bell = 2.6 * c, e = r - .45 * c
+      kit.box(at - r * .55, y1, z - r * .55, at + r * .55, y1 + bell, z + r * .55, PLASTER, darker(stone, .7))
+      for (const x of [-1, 0, 1]) for (const q of [-1, 0, 1]) if (x || q) kit.put(`column:${bell.toFixed(1)}`, at + x * e, y1, z + q * e, 0, white, undefined)
+      kit.box(at - r - .15, y1 + bell, z - r - .15, at + r + .15, y1 + bell + .4, z + r + .15, PLAIN, white)
+      const y2 = y1 + bell + .4; kit.put('dome', at, y2, z, 0, COPPER, c)
+      kit.put('flag', at, y2 + 2.4 * c, z, 0, colour)
+      if (w > 20) for (const e of [-1, 1]) flags(p, at + e * Math.min(w * .36, 18), colour)
     })
     // a fountain, where the square is large enough
     if (!branch && !p.id.part && p.street > 9) { const x = p.side * -p.W * .28, z = p.street - 4.5; if (lot.free(x - 3, z - 3, x + 3, z + 3, .3)) { kit.put('fountain:2.4', x, lot.ground(x, z), z); lot.take(x - 3, z - 3, x + 3, z + 3) } }
