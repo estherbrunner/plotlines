@@ -125,7 +125,7 @@ class Plot {
   /** trees, benches and a hedge or fence around */
   green(per: number, edge?: 'hedge' | 'fence', tall = 8) {
     const { lot } = this, { kit } = lot, leaves = lot.pick(GREENS), open = (x: number, z: number) => z > -.5 || lot.taken.some(t => x > t[0] && x < t[2] && z > t[1] && z < t[3])
-    if (edge && this.id.of === 1) for (const e of [1, 2, 3]) lot.along(edge, edge === 'hedge' ? 1 : 2.5, e, .4, edge === 'hedge' ? leaves : rgb(0x5d6b62), open)
+    if (edge && this.id.of === 1) for (const e of [1, 2, 3, 4]) lot.along(edge, edge === 'hedge' ? 1 : 2.5, e, .4, edge === 'hedge' ? leaves : rgb(0x5d6b62), open)
     for (let k = 0; k < 3; k++) { const p = this.spot(2.2, 1.2, true, 1, -2); if (p) kit.put('bench', p[0] + 1.1, 0, p[1] - .6, lot.chance() < .5 ? 0 : Math.PI) }
     lot.trees(per, tall)
   }

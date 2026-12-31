@@ -388,10 +388,18 @@ When and how to add or change an entry: see Decisions in `WORKFLOW.md`.
 ### Nothing the public has to find stands in a courtyard
 
 - **Date:** 2026-12-31, being tested
-- **Decision:** At a lane there may be homes, offices, workshops, small factories, utilities and bus depots, but no shops, restaurants, doctors, hotels, parks or public services. A building faces a main street before a side street, and that before a lane.
+- **Decision:** A building counts as behind others if only a lane leads to it, or if it begins more than 12 m behind the front of its plot, with a drive of its own. There may be homes, offices, workshops, small factories, utilities and bus depots, but no shops, restaurants, doctors, hotels, parks or public services. A building faces a main street before a side street, and that before a lane.
 - **Reason:** Inferred: visitors have to find such places from the street.
 - **Rejected:** None recorded.
 - **Source:** `6deabf3`, T120
+
+### Three metres to the neighbours
+
+- **Date:** 2026-12-31, being tested
+- **Decision:** Every wall stands at least 3 m from the land of a neighbour, also in public buildings. Roof edges may reach out further; garages and sheds may stand nearer. Where a plot is too narrow, nobody builds until a neighbour buys it.
+- **Reason:** A block of flats stood right at the border. That some owners need larger plots is intended. Measured over twelve starts, cities do not get smaller beyond chance.
+- **Rejected:** Leaving 60 cm (**replaced**). That garages are exempt was Claude's choice, not yet confirmed.
+- **Source:** T120
 
 ## Traffic
 

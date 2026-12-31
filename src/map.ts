@@ -1,7 +1,7 @@
 import { Rng } from './rng.ts'
 import { plan, DRIVE, HALF, INCLINE, VERGE, type Branch, type Network, type Street } from './streets.ts'
 import type { Ground } from './ground.ts'
-import { buildable, passing } from './line.ts'
+import { apart, buildable, passing } from './line.ts'
 import { area as extentOf, facing, inside, LAND, LANE, settle, SIDE, MAIN, plain, simple, split, pt, tidy, touch, type Opening, type Piece, type Point } from './blocks.ts'
 import { beside, border, box, clash, covers, face, hidden, leftovers, lot, minus, near, needed, proper, road, shaven, stretch, united } from './parcels.ts'
 
@@ -190,8 +190,8 @@ export class CityMap {
   yards = new Map<number, Float32Array>()
   /** plots whose border is new or changed since the views were told */
   fenced = new Set<number>()
-  /** m² on which one may build at plot p, or on one like it, behind the building lines of all streets that pass */
-  space4(p: number, q: ArrayLike<number> = this.corner(p)) { return extent(buildable(this, this.passing(q), this.plink[p], q, this.half)) }
+  /** m² on which one may build at plot p, or on one like it, behind the building lines of all streets that pass and away from the neighbours; `land`: what belongs to it */
+  space4(p: number, q: ArrayLike<number> = this.corner(p), land = this.shapes[p]!) { const to = apart(buildable(this, this.passing(q), this.plink[p], q, this.half), neighbours(land)); return to ? extent(to) : 0 }
   /** metres from the middle of a street to the land that is sold beside it */
   edge = (e: number) => Math.max(HALF[this.major[e]] + VERGE, this.half(e))
   /** the plots that reach nearer to the middle of street e than `half` metres, and what would be left of them */
@@ -510,6 +510,8 @@ export class CityMap {
     if (this.lanes.some(o => clash(behind, o.lane)) || this.reserved(behind).own) return
     return all
   }
+  /** borders anew, for a city saved when they told less */
+  rim() { this.shapes.forEach((s, p) => { if (s) { this.yards.set(p, border(s, this.corner(p))); this.fenced.add(p) } }) }
   /** gives plot p other land */
   redraw(p: number, to: Piece) {
     const a = extentOf(to)
@@ -544,6 +546,8 @@ export class CityMap {
   /** what plots would be together, if that makes sense */
   together(list: number[]) { return united(list.map(p => this.shapes[p]!)) }
 }
+/** the borders of a plot with other land, not with streets and lanes */
+const neighbours = (p: Piece) => p.at.flatMap((a, k) => { const b = p.at[(k + 1) % p.at.length]; return p.by[k] === LAND ? [[...a, ...b]] : [] })
 /** the middle of a strip */
 const middle = ({ at }: Piece): [number, number] => [at.reduce((s, c) => s + c[0], 0) / at.length, at.reduce((s, c) => s + c[1], 0) / at.length]
 /** m² within four corners */

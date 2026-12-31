@@ -1,5 +1,6 @@
 /** The rules by which each type of building adapts to its plot, slope, street, sun and number of floors. */
 import { FRONT, footprint, type Footprint, type Room } from './footprint.ts'
+import { APART } from './line.ts'
 import { unit } from './rng.ts'
 import { bare, slab, turning, within, type Yard } from './yard.ts'
 import { court, fire, hospital, police, prison, school, townHall, university, type Civic, type CivicId } from './civic.ts'
@@ -61,7 +62,8 @@ export class Lot {
   front(x: number) {
     const [[a, c], [b, d]] = this.corners, z = c + (d - c) * clamp((x - a) / (b - a || 1), 0, 1); let out = 1e9
     if (this.site.yard) for (const { a: [p, q], b: [r, s], side } of this.edges) if (!side && p !== r && (p - x) * (r - x) <= 0) { const y = q + (s - q) * (x - p) / (r - p); if (y > z - .01 && y < out) out = y }
-    return out < 1e9 ? out : z
+    // at the end of a drive of its own the way to the door is short
+    return out < z + 12 ? out : z
   }
   street(x: number) { return this.natural(x, this.front(x)) }
   /** Where the ground falls away behind the street, the building is raised, so that nobody has to step down to its door. Returns whether it was. */
@@ -637,7 +639,7 @@ const outside = (lot: Lot, plan: ReturnType<typeof arrange>, d: number, /** tabl
     const x = right ? x0 + 3 : x1 - 3, z = -d - Math.min(4.5, back - 1.5)
     if (lot.free(x - 1.2, z - .6, x + 1.2, z + .6)) { kit.put('bench', x, lot.ground(x, z), z); lot.take(x - 1.2, z - .6, x + 1.2, z + .6) }
   }
-  const leaves = lot.pick(GREENS); for (const e of [1, 2, 3]) if (!lot.site.joints?.some(j => j.edge === e)) lot.along('hedge', 1, e, .4, leaves, (x, z) => z > -d + 1 || lot.taken.some(t => x > t[0] && x < t[2] && z > t[1] && z < t[3]))
+  const leaves = lot.pick(GREENS); for (const e of [1, 2, 3, 4]) if (!lot.site.joints?.some(j => j.edge === e)) lot.along('hedge', 1, e, .4, leaves, (x, z) => z > -d + 1 || lot.taken.some(t => x > t[0] && x < t[2] && z > t[1] && z < t[3]))
   lot.trees(green, 8)
 }
 
@@ -1023,7 +1025,7 @@ const hallFor = (lot: Lot, d: number, back: number) => {
   let x0 = -lot.wide / 2, x1 = lot.wide / 2, gaps = lot.gaps(x0, x1, d)
   const right = gaps[1] > gaps[0], short = LANE + VERGE - Math.max(...gaps)
   if (short > 0 && back > 6) {
-    const move = Math.min(short, Math.max(0, Math.min(...gaps) - .9)), cut = short - move
+    const move = Math.min(short, Math.max(0, Math.min(...gaps) - APART)), cut = short - move
     if (cut < lot.wide * .3 && lot.wide - cut > 9) { if (right) { x0 -= move; x1 -= short } else { x0 += short; x1 += move } gaps = lot.gaps(x0, x1, d) }
   }
   return { W: x1 - x0, x0, x1, gaps, through: Math.max(...gaps) > LANE + VERGE - .05 }

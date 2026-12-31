@@ -3,7 +3,7 @@ import { LANE, VERGE, WIDENINGS } from './streets.ts'
 /** from the front of a plot to its building where there is room enough: a street widened as often as possible still leaves a pavement's width */
 export const FRONT = LANE * WIDENINGS - VERGE + 1.5
 /** to the plot's other sides */
-const GAP = .6
+export const GAP = .6
 
 /** middle of a building, half its width along the street and half its depth, as vectors */
 export interface Footprint { x: number; y: number; u: [number, number]; w: [number, number] }

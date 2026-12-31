@@ -6,7 +6,7 @@ import { BLOCK } from './map.ts'
 import type { Border } from './yard.ts'
 import { extent } from './map.ts'
 import { LANE, touch } from './blocks.ts'
-import { box } from './parcels.ts'
+import { box, driveway } from './parcels.ts'
 import { gentle, groundOf } from './ground.ts'
 import { makeLand, WORLD, type Land, type Setup } from './terrain.ts'
 import { paint, slopes } from './land-view.ts'
@@ -37,8 +37,8 @@ export interface News {
   /** borders of plots that are new or changed; none: there is none any more */ yards: { p: number; border?: Border }[]
   /** dead-end lanes into the blocks that somebody uses, four corners each, if they changed */ alleys?: number[][]; /** strips the city keeps for side streets to come, likewise */ plans?: number[][]
 }
-/** lanes at which something is built, from the paving of their street on */
-const used = ({ map: m, bCls, bPub }: Sim) => m.lanes.filter(o => { const [x0, y0, x1, y1] = box(o.lane); return [...m.plotsAt([x0 - 1, y0 - 1, x1 + 1, y0 - 1, x1 + 1, y1 + 1, x0 - 1, y1 + 1])].some(p => (bCls[p] >= 0 || bPub[p]) && m.shapes[p]!.by.includes(LANE) && touch(m.shapes[p]!, o.lane)) || m.lanes.some(l => l !== o && touch({ at: [l.a, l.b], by: [] }, o.lane)) }).map(o => o.lane.at.flatMap(([x, y]) => [o.a, o.b].some(c => Math.hypot(c[0] - x, c[1] - y) < .1) ? [x - o.d[0] * 4, y - o.d[1] * 4] : [x, y]))
+/** lanes at which something is built, and drives to buildings behind others, from the paving of their street on */
+const used = ({ map: m, bCls, bPub }: Sim) => [...m.lanes.filter(o => { const [x0, y0, x1, y1] = box(o.lane); return [...m.plotsAt([x0 - 1, y0 - 1, x1 + 1, y0 - 1, x1 + 1, y1 + 1, x0 - 1, y1 + 1])].some(p => (bCls[p] >= 0 || bPub[p]) && m.shapes[p]!.by.includes(LANE) && touch(m.shapes[p]!, o.lane)) || m.lanes.some(l => l !== o && touch({ at: [l.a, l.b], by: [] }, o.lane)) }).map(o => o.lane.at.flatMap(([x, y]) => [o.a, o.b].some(c => Math.hypot(c[0] - x, c[1] - y) < .1) ? [x - o.d[0] * 4, y - o.d[1] * 4] : [x, y])), ...m.shapes.flatMap((s, p) => { const d = s && !m.site[p] && (bCls[p] >= 0 || bPub[p]) ? driveway(s) : undefined; return d ? [d.at.flat()] : [] })]
 /** strips the city keeps for side streets */
 const kept = ({ map: m }: Sim) => [...m.planned.values()].flatMap(strip => strip.map(w => w.at.flat()))
 let shown = '', planned = ''
@@ -132,7 +132,7 @@ const load = async (slot: Slot, month: number) => {
     if (kept.version !== VERSION) throw new Unreadable(`version ${kept.version} instead of ${VERSION}`)
     const seen = found(kept.options, kept.land, slot === 'city')
     if (ground !== kept.ground) throw new Unreadable('the land has another shape')
-    thaw(sim!, kept.sim, [sim!.map.ground]); deeds = kept.deeds
+    thaw(sim!, kept.sim, [sim!.map.ground]); sim!.map.rim(); deeds = kept.deeds
     chart(sim!, seen, true)
     if (slot === 'city') show(sim!, [], 0)
   } catch (e) { sim = undefined; send({ type: 'unreadable', text: String(e) }) }

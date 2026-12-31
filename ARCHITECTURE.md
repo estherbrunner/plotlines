@@ -83,7 +83,7 @@ Prefix, then property. All tables live in `Sim`, except those of the ground, whi
 Three things to know:
 
 - **Links come in pairs.** Street `s` is links `2s` and `2s + 1`, one per direction. `e ^ 1` is the way back, `e >> 1` the street.
-- **A plot has two shapes.** `map.shapes` is its true land. `map.poly` is four corners inside it, where a building fits.
+- **A plot has two shapes.** `map.shapes` is its true land. `map.poly` is four corners inside it, where a building fits. From those, `buildable` and `apart` in `line.ts` take off the building line and 3 m along the neighbours; the simulation (`CityMap.space4`) and the 3D view both use them, so change them together.
 - **A plot's status is spread out.** `ready` (has a street, land is bought), `bCls`, `bBusy`, `bPub`, `bHeld`, `map.site`, `map.into`, and `Services.meant`, `trial` and `bought` have to be read together. `fixed()`, `kept()`, `owned()` and `eyed()` each combine some of them.
 
 ## One month
@@ -168,6 +168,7 @@ The figures below are from before `6deabf3` (2026-12-31), which brought side str
 | What makes a plot `fixed` | Whether side streets and large sites still find room |
 | How often or whether owners build (`land`) | `spare` in `streetworks`, `filled` in `expansion`, tax |
 | Costs or income of the city | Streets and repairs first: they get what is left |
+| What counts as behind others (`hidden` in `parcels.ts`) | Where shops, hotels and public buildings may go (`CityMap.rear`), and which drives are drawn (`driveway`) |
 | Merging or splitting plots | Every table by plot id: `bLand`, `bDebt`, `woods`, `parts`, facilities, open proposals |
 | Any field of `Sim`, `Services` or `CityMap` | `save.ts`: a new name makes older saves unreadable unless listed in `SINCE`; a new meaning needs a higher `FORMAT` |
 | `traffic` or the length of streets | Everything measured in minutes: fire, police, hospitals, jobs, shops |

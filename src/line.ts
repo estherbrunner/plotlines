@@ -69,6 +69,32 @@ export const buildable = (m: Ways, near: Iterable<number>, own: number, plot: Ar
   return q
 }
 
+/** metres between a building and the land of a neighbour; what stands lower, like a garage or a shed, may be nearer */
+export const APART = 3
+/** The outline `q` without what lies less than `gap` metres from the borders x0, y0, x1, y1 with neighbours: whichever side has to give least moves in. None if there is no room for a building then. */
+export const apart = (q: number[], borders: Iterable<ArrayLike<number>>, gap = APART): number[] | undefined => {
+  const mx = (q[0] + q[2] + q[4] + q[6]) / 4, my = (q[1] + q[3] + q[5] + q[7]) / 4
+  /** each side as a point on it and the way inwards */
+  const sides = [0, 1, 2, 3].map(k => { const a = k * 2, b = (a + 2) % 8, l = Math.hypot(q[b] - q[a], q[b + 1] - q[a + 1]) || 1; let x = -(q[b + 1] - q[a + 1]) / l, y = (q[b] - q[a]) / l; if ((mx - q[a]) * x + (my - q[a + 1]) * y < 0) { x = -x; y = -y } return { x: q[a], y: q[a + 1], nx: x, ny: y } })
+  let moved = false
+  for (const e of borders) {
+    const n = Math.max(1, Math.ceil(Math.hypot(e[2] - e[0], e[3] - e[1]) / 2)), need = [0, 0, 0, 0]
+    for (let i = 0; i <= n; i++) {
+      const x = e[0] + (e[2] - e[0]) * i / n, y = e[1] + (e[3] - e[1]) * i / n, d = sides.map(s => (x - s.x) * s.nx + (y - s.y) * s.ny)
+      if (d.every(v => v > -gap)) d.forEach((v, k) => { need[k] = Math.max(need[k], v + gap) })
+    }
+    const least = Math.min(...need)
+    if (least < .01) continue
+    const s = sides[need.indexOf(least)]; s.x += s.nx * least; s.y += s.ny * least; moved = true
+  }
+  if (!moved) return q
+  const out: number[] = []
+  for (let k = 0; k < 4; k++) { const s = sides[(k + 3) % 4], t = sides[k], det = s.nx * t.ny - s.ny * t.nx; if (Math.abs(det) < .2) return; const c = s.nx * s.x + s.ny * s.y, d = t.nx * t.x + t.ny * t.y; out.push((c * t.ny - d * s.ny) / det, (s.nx * d - t.nx * c) / det) }
+  // it may have turned inside out
+  for (let k = 0; k < 4; k++) { const t = sides[(k + 1) % 4], o = sides[(k + 3) % 4], a = k * 2, b = (a + 2) % 8; if ((out[b] - out[a]) * (q[b] - q[a]) + (out[b + 1] - out[a + 1]) * (q[b + 1] - q[a + 1]) <= 0 || (o.x - t.x) * t.nx + (o.y - t.y) * t.ny < 5) return }
+  return out
+}
+
 /** how far a building stands behind the front of its plot if there is room enough: always at the same distance from the street, however much land the street has taken since */
 export const yard = (m: Ways, own: number, q: ArrayLike<number>) => {
   const d = beside(m, own, (q[0] + q[2]) / 2, (q[1] + q[3]) / 2)

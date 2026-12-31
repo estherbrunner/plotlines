@@ -8,12 +8,6 @@ None open. Those made are in `DECISIONS.md`.
 
 ## Ready to test
 
-- [ ] T114 A town hall for the staff of Finance, Planning and Social security.
-  - Every new city starts with one of 300 desks. Finance proposes extensions, a larger building in its place and, beyond 1,800 desks, district offices. Those without a desk work in rented rooms and get a quarter less done.
-  - Saved cities have none at first; Finance proposes one for the next budget.
-  - Measured: no difference over twelve starts and 60 years. After 100 years the twelve test cities have 9% fewer people on average (2.8 standard errors). Nothing malfunctions: desks are short only now and then, halls cost about 1% of the city's income, and the city rarely saves up for them for long. Esther finds a somewhat smaller city plausible and right, because these offices used to be free (2026-12-30).
-  - It works and was recognised in 3D (Esther, 2026-12-31). No effect on the economy was noticed, which fits the measurement. The wish was for a wider, more representative building: now it is symmetrical, with columns and pediment, pilasters, a roof of green copper and the clock tower in the middle.
-  - Look at: the new building, small, extended and in a large city.
 - [ ] T120, step 2: the running city divides its blocks by the plot rules.
   - Buyers cut their plot from what is left of the block, the last one takes what nobody else could use and pays for it, and dead-end lanes open the land inside. Hedges and gardens follow the new outlines. Whoever wants to build larger may now also buy the plot behind. Step 3, splitting and selling parts, is still to come.
   - Cities saved before this cannot be opened any more.
@@ -31,6 +25,12 @@ None open. Those made are in `DECISIONS.md`.
     - Depth: until T120, whoever planned a hall could buy open land up to 115 m back from the street. Step 2 lost that, and sold only strips 36 m deep. Halls can reach back again, and about a third of all buyers go further back than the usual depth where there is open land behind. Large halls after 40 years: 22 and 10; before T120 29 and 12, with step 2 only 2 and 2.
     - Measured with both findings: over twelve starts 15% more people after 60 years (4.4 standard errors), wellbeing equal by then (lower after 30 years, 1.8 standard errors), ways to work 4% longer. After 100 years the twelve test cities have 15% more people on average.
     - The city could lay out a large plot on top of one it had built on, where their sides lay exactly on each other. No longer.
+  - Fourth finding (Esther, 2026-12-31, city 29, year 19, `inbox/2026-12-31-124249-…`), reproduced exactly: a block of flats with a restaurant on the ground floor stood in a courtyard, its access looked broken, and it stood right at the border.
+    - Its plot reached the street with a strip ten metres wide, so it counted as standing at the street. Now a building that begins more than 12 m behind the front of its plot counts as behind others, with the same rules as at a lane. Homes, offices and bus depots there are fine, restaurants, doctors and parks are not (Esther, 2026-12-31).
+    - Such a strip is now an asphalt drive like the lanes, from the street to the building.
+    - Every wall stands at least 3 m from the land of a neighbour, also in public buildings. Roof edges reach out further, and garages and sheds may be nearer. A plot too small for that stays empty until a neighbour buys it: 7 of 684 after 18 years.
+    - Measured: no difference beyond chance over twelve starts and 60 years (people −5%, 1.0 standard error). After 100 years the twelve test cities have 3% fewer people on average.
+    - Shops already in courtyards of saved cities stay until they close. Buildings there move away from the border at once.
   - Look at: side streets in a new city and as it grows; large halls at the outskirts; what stands at lanes, and which way it faces; the shapes of plots as the city grows; lanes; very large gardens or yards where one owner took the rest of a block; whether growth feels too slow.
 
 ## Next

@@ -765,11 +765,12 @@ export class Sim {
     const inn = order.find(p => m.area[p] > 500 && !m.rear(p))
     if (inn !== undefined) { this.erect(inn, RES, 1, 2, clamp(CLASS_AREA[RES] / .85 / 2 / m.area[inn], .1, .5), -r.int(480)); this.bInn[inn] = 1 }
     for (const p of order) {
-      if (p === inn) continue
+      const room = m.space4(p) * .95 / m.area[p]
+      if (p === inn || room < .15) continue
       if (res >= wantRes && com >= wantCom) break
       const d = this.centreDist[m.pnode[p]], isCom = com < wantCom && (res >= wantRes || r.next() < .45 - .35 * d)
       const cls = isCom ? RES + (r.next() < .45 ? 0 : r.next() < .6 ? 1 : 2) : r.int(4)
-      const floors = 1 + r.int(d < .35 ? 5 : d < .7 ? 4 : 3), cover = .3
+      const floors = 1 + r.int(d < .35 ? 5 : d < .7 ? 4 : 3), cover = Math.min(.3, room)
       // in the old centre, shops line many streets
       const floor = m.area[p] * cover * .85, shops = floors > 1 && cls !== RES && d < .35 && r.next() < .6 && !m.rear(p) ? floor / CLASS_AREA[RES] | 0 : 0, units = clamp(floor * (floors - +!!shops) / CLASS_AREA[cls] | 0, 1, 60)
       this.erect(p, cls, units, floors, cover, -r.int(480), shops, RES)
@@ -2401,11 +2402,11 @@ export class Sim {
     this.bShops[p] = shops; this.bShopCls[p] = cls
     this.fit(p, cls, shops)
   }
-  design(p: number, A: number, slope: number, occ: number[], yieldNeed: number, deep = this.map.depth(p), quad: ArrayLike<number> = this.map.corner(p), rear = this.map.rear(p)): Plan {
+  design(p: number, A: number, slope: number, occ: number[], yieldNeed: number, deep = this.map.depth(p), quad: ArrayLike<number> = this.map.corner(p), rear = this.map.rear(p), land = this.map.shapes[p]!): Plan {
     const spare = this.wayFor(p)
     const { policy: P } = this, n = this.map.pnode[p], dig = slope * GROUNDWORK * this.buildPrice, out: Plan = { value: -1e12, cls: 0, units: 0, shops: 0, shopCls: 0, floors: 0, cover: 0, cost: 0 }, high = this.maxFloors(n), halls = this.o.merge && this.allows(n, 2)
-    // behind the building line, with a little distance to the neighbours
-    const street = [RES, RES + 1].map(c => this.earns(c, p, 2, occ) - OPEX), room = this.map.space4(p, quad) * .9 / A
+    // behind the building line, and away from the neighbours
+    const street = [RES, RES + 1].map(c => this.earns(c, p, 2, occ) - OPEX), room = this.map.space4(p, quad, land) * .95 / A
     for (let c = 0; c < CLASSES; c++) {
       const hall = c >= HALL
       // behind other plots, reached by a lane only: no large factories, and no shops
@@ -2416,7 +2417,7 @@ export class Sim {
         const whole = this.earns(c, p, 0, occ, f)
         for (const dense of TRY_COVER) {
           const cov = dense * part
-          if (dense > P.maxCoverage + 1e-6 || cov > room && dense > TRY_COVER[0]) break
+          if (dense > P.maxCoverage + 1e-6 || cov > room) break
           const share = !this.o.merge ? .85 : SHELL - (hall ? 0 : (CORE + CORE_RISE * f) / (A * cov)), floor = A * cov * share
           // the same use on every floor, or smaller premises on the ground floor
           for (let mix = 0; mix < (f > 1 && !hall && !rear ? 2 : 1); mix++) {
@@ -2467,7 +2468,7 @@ export class Sim {
         const to = m.deeper(land, plots, deep, k => this.open[k]), quad = to && lot(to)
         if (!to || !quad) continue
         const B = extentOf(to), more = (B - A) * Math.max(20, this.bLand[p] / m.area[p] * RAW), pays = price + more
-        const plan = this.design(p, B, rise / A, occ, yieldNeed, undefined, quad, hidden(to)), gain = plan.value - pays
+        const plan = this.design(p, B, rise / A, occ, yieldNeed, undefined, quad, hidden(to), to), gain = plan.value - pays
         if (plan.cls >= HALL && gain > best && plan.value * luck > plan.cost * .08 && plan.value * luck - pays > old * 1.1) { best = gain; found = { plan, plots: plots.slice(1), price: pays, deep: to, more } }
       }
     }, works = this.allows(m.pnode[p], 2)
@@ -2484,7 +2485,7 @@ export class Sim {
       const quad = land && lot(land)
       if (q < 0 || !quad) break
       price += this.asks(q); A += m.area[q]; rise += m.slope[q] * m.area[q]; plots.push(q)
-      const plan = this.design(p, A, rise / A, occ, yieldNeed, undefined, quad, hidden(land!)), gain = plan.value - price
+      const plan = this.design(p, A, rise / A, occ, yieldNeed, undefined, quad, hidden(land!), land!), gain = plan.value - price
       if (gain > best && plan.value * luck > plan.cost * .08 && plan.value * luck - price > old * 1.1) { best = gain; found = { plan, plots: plots.slice(1), price } }
       if (works) reach(land!)
     }

@@ -113,8 +113,31 @@ export const face = (p: Piece): Front | undefined => {
   for (const f of [main, side]) if (f && f.long >= REACH) return f
   return list.reduce<Front | undefined>((a, b) => a && a.long >= b.long ? a : b, undefined)
 }
-/** is it land behind others, that is reached by a lane only? */
-export const hidden = (p: Piece) => p.by.includes(LANE) && !fronts(p).some(f => p.by[f.k] !== LANE && f.long >= REACH)
+/** m behind the front of a plot from which on its building is behind others, with a drive of its own to the street */
+const RECESSED = 12
+/** how far behind the front of the plot the ground for its building begins, and that front */
+export const recess = (p: Piece): { by: number; a: Point; b: Point } | undefined => {
+  const f = face(p), q = f && lot(p); if (!f || !q) return
+  const a = p.at[f.k], b = p.at[(f.k + f.n) % p.at.length], l = dist(a, b) || 1
+  return { by: ((q[0] - a[0]) * -(b[1] - a[1]) + (q[1] - a[1]) * (b[0] - a[0])) / l, a, b }
+}
+const known = new WeakMap<Piece, boolean>()
+/** Is it land behind others, that is reached by a lane only, or by a drive of its own? */
+export const hidden = (p: Piece) => {
+  let is = known.get(p)
+  if (is === undefined) known.set(p, is = p.by.includes(LANE) && !fronts(p).some(f => p.by[f.k] !== LANE && f.long >= REACH) || (recess(p)?.by ?? 0) > RECESSED)
+  return is
+}
+/** The drive of a plot whose building stands behind others, from the street to it. */
+export const driveway = (p: Piece): Piece | undefined => {
+  const r = hidden(p) && recess(p); if (!r || r.by <= RECESSED) return
+  const { a, b, by } = r, l = dist(a, b) || 1, u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], n: Point = [-u[1], u[0]], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], w = Math.min(l, 10) / 2
+  const at = (x: number, y: number) => pt(m[0] + u[0] * x + n[0] * y, m[1] + u[1] * x + n[1] * y), wide: Piece = { at: [at(-w, 0), at(w, 0), at(w, by), at(-w, by)], by: [LAND, LAND, LAND, LAND] }
+  // all that lies in front of the building, if that is hardly more
+  const all = split(p, at(0, by), [-n[0], -n[1]])[0].find(x => touch(x, { at: [a, b], by: [] })); const q = all && area(all) < area(wide) * 1.3 ? all : wide
+  // it begins at the paving of the street
+  return { at: q.at.map(c => { const y = (c[0] - a[0]) * n[0] + (c[1] - a[1]) * n[1]; return y < .5 ? pt(c[0] - n[0] * 4, c[1] - n[1] * 4) : c }), by: q.by }
+}
 
 /** The four corners between which a building fits, the first two at the front of the plot: the plot itself if it has no more, else the best rectangle square to the street. */
 export const lot = (p: Piece): number[] | undefined => {
@@ -142,12 +165,12 @@ export const lot = (p: Piece): number[] | undefined => {
   for (let i = 0; i < S; i++) { let lo = -1e9, hi = 1e9; for (let j = i; j <= S; j++) { lo = Math.max(lo, from[j]); hi = Math.min(hi, to[j]); if (hi - lo < 6) break; const w = (j - i) * step, d = hi - lo, s = w * d * Math.min(1, w / 16) * Math.min(1, d / 16) * (lo > 12 ? .25 : lo > 5 ? .7 : 1); if (j > i && s > best) { best = s; const at = (x: number, y: number) => [a[0] + u[0] * x + n[0] * y, a[1] + u[1] * x + n[1] * y], l = Math.max(x0, x0 + i * step), r = Math.min(x1, x0 + j * step); q = [...at(l, lo), ...at(r, lo), ...at(r, hi), ...at(l, hi)] } } }
   return best > 60 ? q : undefined
 }
-/** the border of a plot as x, y, side for each corner; side: 0 street or lane, 1 to 3 the others, as seen from its building */
+/** the border of a plot as x, y, side for each corner; side: 0 street or lane, 1 to 3 the others, as seen from its building, 4 a neighbour in front of it */
 export const border = (p: Piece, q: ArrayLike<number>): Float32Array => {
   const wide = Math.hypot(q[2] - q[0], q[3] - q[1]) || 1, u = [(q[2] - q[0]) / wide, (q[3] - q[1]) / wide], back = (q[4] - q[0]) * -u[1] + (q[5] - q[1]) * u[0] > 0 ? 1 : -1
   return Float32Array.from(p.at.flatMap((a, k) => {
     const b = p.at[(k + 1) % p.at.length], l = dist(a, b) || 1, x = (b[1] - a[1]) / l, y = -(b[0] - a[0]) / l, along = x * u[0] + y * u[1], out = (x * -u[1] + y * u[0]) * back
-    return [a[0], a[1], p.by[k] !== LAND && out < .7 ? 0 : Math.abs(along) > Math.abs(out) ? along > 0 ? 1 : 3 : out > 0 ? 2 : 0]
+    return [a[0], a[1], p.by[k] !== LAND && out < .7 ? 0 : Math.abs(along) > Math.abs(out) ? along > 0 ? 1 : 3 : out > 0 ? 2 : 4]
   }))
 }
 

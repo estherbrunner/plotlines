@@ -5,9 +5,9 @@ import { CHUNK } from './land-view.ts'
 import { WORLD } from './terrain.ts'
 import { unit } from './rng.ts'
 import { PARK, LANDMARK } from './services.ts'
-import { footprint } from './footprint.ts'
+import { footprint, FRONT, GAP } from './footprint.ts'
 import { HALF, LANE } from './streets.ts'
-import { buildable, passing, yard } from './line.ts'
+import { APART, apart, buildable, passing, yard } from './line.ts'
 import { rough, turning, size as yardSize, within, yard as yardWithin, type Border, type Yard } from './yard.ts'
 import { forget } from './building-scene.ts'
 import { CityBuildings, LEVEL, LIFT, patternOf, type Built } from './city-buildings.ts'
@@ -300,8 +300,10 @@ export class CityScene {
       if (!r && !busy && v.use[p] < 0) continue
       const c = [0, 1, 2, 3].map(k => [m.poly[p * 8 + k * 2], m.poly[p * 8 + k * 2 + 1]]), lerp = (a: number, b: number) => [0, 1].map(k => (c[0][k] * (1 - a) + c[1][k] * a) * (1 - b) + (c[3][k] * (1 - a) + c[2][k] * a) * b)
       const civic = busy ? undefined : r?.civic, kind = civic ?? (r || busy ? undefined : patternOf(v.cls[p], v.use[p], v.floors[p], v.mixed[p] > 0)), cell = (k: number) => ((c[0][k] + c[2][k]) / 2 / wide | 0) % CELLS, to = kind ? cells[cell(1) * CELLS + cell(0)] : rest, { pos, col, idx, walls } = to
-      const plot = m.poly.subarray(p * 8, p * 8 + 8), own = m.plink[p], room = r || busy ? undefined : { q: buildable(m, this.near!(plot), own, plot, e => HALF[m.major[e]] + LANE * v.lanes[e]), yard: yard(m, own, plot) }
-      const ground = this.garden(m, p)
+      const plot = m.poly.subarray(p * 8, p * 8 + 8), own = m.plink[p], ground = this.garden(m, p)
+      // away from the neighbours, but parts of one public building may touch
+      const lines = r?.park || busy ? undefined : r ? Array.from(plot) : buildable(m, this.near!(plot), own, plot, e => HALF[m.major[e]] + LANE * v.lanes[e]), land = (ground?.yard.edges ?? []).filter((e, k) => e[4] && !civic?.civic.open?.[k]).map(e => [e[0] + s, e[1] + s, e[2] + s, e[3] + s])
+      const room = lines && { q: apart(lines, land, APART - GAP) ?? lines, yard: r ? FRONT : yard(m, own, plot) }
       if (kind) to.plots.push({ floors: v.floors[p], share: civic ? .75 : v.foot[p], room: room && { q: room.q.map(x => x - s), yard: room.yard }, ...kind, poly: c.flatMap(([x, y]) => [x - s, y - s]), seed: p, ...ground && { yard: civic?.civic.open ? { ...ground.yard, edges: ground.yard.edges.map((e, k) => [...e, civic.civic.open![k]]) } : ground.yard, rough: ground.rough } })
       // the lot, laid onto the ground
       const base = pos.length / 3, long = Math.hypot(c[1][0] - c[0][0], c[1][1] - c[0][1]), deep = Math.hypot(c[3][0] - c[0][0], c[3][1] - c[0][1]), size = long * deep, large = size > 6000, tone = r?.park || r && large && !busy ? [.13, .3, .07] : busy ? [.35, .26, .16] : v.use[p] >= 4 || r ? [.33, .33, .32] : [.2, .29, .11]
