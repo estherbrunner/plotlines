@@ -73,7 +73,7 @@ None open. Those made are in `DECISIONS.md`.
 1. T120: plots cut from the block as they are bought. Replaces the jagged outlines of T100, which works in principle and is closed (Esther, 2026-12-30). All three steps are done and wait for a test.
 2. T123: side streets hardly anybody uses give way. Works in principle (Esther, 2027-01-01); the awkward plots it left are T124.
 3. T122: fewer, larger parks that serve more people.
-4. T113: realistic streets and traffic, a new topic (Esther, 2026-12-29). Perhaps after T92.
+4. T113: realistic streets and a basic traffic simulation that works for cities up to 200,000 people. First the plot fixes (T124), then this (Esther, 2027-01-01). In the separate branch `streets`.
 
 T92 (trees) fits in whenever a small graphics task does.
 
@@ -154,7 +154,14 @@ The street pattern stays as it is (Esther, 2026-12-28). Widening works: of 348 j
   - Junctions: roundabouts, traffic signals, right of way. First drawn, then with an effect on how many cars get through.
   - Cars, lorries and buses that follow lanes and wait at junctions, so that jams can be seen where the simulation has them. Watch the speed in large cities.
   - Trips other than to work: shopping, school, leisure, and buses for them as well. Today buses only carry commuters, and shopping trips are not counted. Changes the economy.
+  - Aim (Esther, 2027-01-01): basic traffic that works for cities up to 200,000 people. Highways (T125), trams and metro (T126) are not part of it.
+  - Junctions (Esther, 2027-01-01), a starting point to improve on: right before left where side streets meet; the main street first where a side street that was never widened meets it, turning right only if there are several lanes each way; a roundabout where a widened side street meets a main street with up to two lanes each way; signals with more lanes.
+  - Cycling is the third way to get around beside cars and walking (Esther, 2027-01-01). Main streets keep their cycle lanes when they are widened, at the expense of car lanes, so that cycling stays an option as traffic grows.
+  - Smarter signals and buses should relieve traffic (Esther, 2027-01-01).
+  - Roundabouts cut a piece off the corner plots (Esther, 2027-01-01).
   - Belongs together with T87 (looking ahead, through traffic) and T107 (credible roads to other towns).
+- [ ] T125 Highways without junctions, with lanes of their own to get on and off, wider than main streets and planned as such from the start (Esther, 2027-01-01). For very large cities. Not to be built before there is a clear concept of how they are planned. Highways to other towns: T76.
+- [ ] T126 Trams and metro for very large cities, where cars and buses are no longer enough (Esther, 2027-01-01). After T113.
 - [ ] T87 The transport minister looks ahead: widen streets before new homes, offices and industry fill them, not only for public buildings (T85), and propose a missing stretch of a main street where through traffic jams the centre (the former T17). Private buildings one by one hardly ever overload a street; many together do. Count through traffic apart from traffic that starts or ends in a place, and show the player where it comes from and goes to (the former T19).
 - [ ] T43 Buses beyond the way to work: shopping, school and visits. Today only commuters ride. Esther's test of T33: at 173,000 people 8 to 13% ride to work, but a city left to itself took about 150 years to build its first lines. More kinds of trips should make them worthwhile earlier.
 - [ ] T83, step 2: fewer homes along main streets, where 50 to 60% of residents live and noise spoils the surroundings. Shops and offices bid more for plots there, the streets stay. Low priority.
