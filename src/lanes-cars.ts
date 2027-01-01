@@ -9,15 +9,21 @@ export interface Way { id: number; line: Course; from: number; to: number; arm: 
 /** the way across a junction from one lane into another */
 interface Path { from: Way; lane: number; to: Way; into: number; line: Course; turn: -1 | 0 | 1; speed: number; ring?: { a: number; b: number; r: number; s: number; e: number }; clash: Map<Path, [number, number] | null> }
 export interface Car { way: Way; lane: number; s: number; v: number; long: number; kind: 0 | 1 | 2; hue: number; next?: Way; path?: Path; on: boolean; aside: number; wait: number; age: number; last?: { path: Path } | { way: Way; lane: number }; halt: number; rest: number }
-interface Node { j: Junction; ways: Way[]; busy: Car[]; paths: Map<string, Path>; phases: Way[][]; phase: number; clock: number; green: number; passed: number }
+interface Node { j: Junction; ways: Way[]; busy: Car[]; paths: Map<string, Path>; phases: Phase[]; phase: number; clock: number; green: number; passed: number; /** when each phase was last green */ last: number[] }
+/** who has green together; turns: everybody, all but those who turn left, only they */
+interface Phase { ways: Way[]; turns: 0 | 1 | 2 }
 
 const GAP = 2, PATIENCE = 3.5, AMBER = 3, CLEAR = 1.5
+/** What signals can do, to compare. split: whoever turns left has a green of their own. sense: a green ends early when nobody comes any more. hold: nobody gets green into a street that is full. wave: the next junction along turns green when those from this one arrive. */
+export interface Skill { split: boolean; sense: boolean; hold: boolean; wave: boolean }
 export class Cars {
+  skill: Skill = { split: false, sense: false, hold: false, wave: false }
   ways: Way[] = []; nodes: Node[]; all: Car[] = []; time = 0; want = 0
   private rng: Rng; private weights: number[] = []
-  constructor(junctions: Junction[], lines: { from: number; to: number; flow: [number, number] }[], rng: Rng) {
+  constructor(junctions: Junction[], lines: { from: number; to: number; flow: [number, number] }[], rng: Rng, skill?: Skill) {
+    if (skill) this.skill = skill
     this.rng = rng
-    this.nodes = junctions.map(j => ({ j, ways: [], busy: [], paths: new Map(), phases: [], phase: 0, clock: 0, green: 10, passed: 0 }))
+    this.nodes = junctions.map(j => ({ j, ways: [], busy: [], paths: new Map(), phases: [], phase: 0, clock: 0, green: 10, passed: 0, last: [] }))
     lines.forEach((l, k) => { for (const d of [0, 1]) {
       const from = d ? l.to : l.from, to = d ? l.from : l.to, a = junctions[from].arms.find(x => x.link === k * 2 + d)!, b = junctions[to].arms.find(x => x.link === (k * 2 + d ^ 1))!, p = a.plan, long = a.line.long
       const s = Math.min(junctions[from].rule === 'round' ? line(junctions[from], a) : a.s, long * .45), e = Math.max(long - line(junctions[to], b), long * .55)
@@ -26,12 +32,47 @@ export class Cars {
     } })
     for (const n of this.nodes) if (n.j.rule === 'signals') {
       const left = [...n.ways].sort((a, b) => b.major - a.major || b.flow - a.flow)
-      while (left.length) { const a = left.shift()!, k = left.findIndex(b => Math.abs(turnOf(a.arm.angle - b.arm.angle)) > 2.3); n.phases.push(k < 0 ? [a] : [a, left.splice(k, 1)[0]]) }
+      while (left.length) { const a = left.shift()!, k = left.findIndex(b => Math.abs(turnOf(a.arm.angle - b.arm.angle)) > 2.3); const ways = k < 0 ? [a] : [a, left.splice(k, 1)[0]]; if (this.skill.split && ways.length > 1 && ways.every(w => this.own(w)) && n.ways.length > 2) n.phases.push({ ways, turns: 1 }, { ways, turns: 2 }); else n.phases.push({ ways, turns: 0 }) }
+      n.last = n.phases.map(() => 0)
       n.clock = rng.next() * 20; this.plan(n)
     }
     let sum = 0; this.weights = this.ways.map(w => sum += (w.flow + 5) * (w.e - w.s) / (w.major ? 11 : 8))
   }
-  private plan(n: Node) { const need = (p: Way[]) => Math.max(...p.map(w => (w.flow + 20) / w.lanes)), all = n.phases.reduce((a, p) => a + need(p), 0); n.green = 7 + 34 * need(n.phases[n.phase]) / all }
+  private plan(n: Node) {
+    const need = (p: Phase) => Math.max(...p.ways.map(w => (w.flow + 20) * (p.turns === 2 ? .3 : p.turns ? .7 : 1) / (p.turns === 2 ? 1 : w.lanes))), all = n.phases.reduce((a, p) => a + need(p), 0)
+    n.green = (this.skill.sense ? 14 : 7) + 17 * n.phases.length * need(n.phases[n.phase]) / all
+  }
+  /** is there no room left in a street? */
+  private full(w: Way, lane: number) { const q = w.queues[lane]; return q.length > 1 && q[q.length - 1].v < 1 && q[q.length - 1].s - q[q.length - 1].long < w.s + 14 }
+  /** how many would use this phase now, those close to the line first */
+  private press(n: Node, p: Phase, far: number) {
+    let x = 0
+    for (const w of p.ways) for (const q of w.queues) for (const c of q) {
+      const d = w.e - c.s
+      if (d > far || !c.next) break
+      const t = this.turn(w, c.next), into = t > 0 ? 0 : t < 0 ? c.next.lanes - 1 : Math.min(c.lane, c.next.lanes - 1)
+      if (p.turns && (p.turns === 2) !== t < 0 || this.skill.hold && this.full(c.next, into)) { if (c === q[0]) break; continue }
+      x += d < 25 ? 1 : .6
+    }
+    return x
+  }
+  /** the next phase: in turn, or the one most are waiting for */
+  private turnOver(n: Node, dt: number) {
+    const { sense, wave } = this.skill
+    n.clock += dt
+    if (sense && n.clock > 5 && n.clock < n.green) {
+      const mine = this.press(n, n.phases[n.phase], wave ? 70 : 22), others = Math.max(...n.phases.map((p, k) => k === n.phase ? 0 : this.press(n, p, 40)))
+      if (others && (!mine || wave && others > 3 * mine + 3)) n.green = n.clock
+    }
+    if (n.clock <= n.green + AMBER + CLEAR) return
+    n.clock = 0; n.last[n.phase] = this.time
+    if (sense) {
+      let pick = -1, top = 0
+      for (let k = 1; k < n.phases.length; k++) { const q = (n.phase + k) % n.phases.length, x = this.press(n, n.phases[q], 60); if (!x) continue; if (!wave) { pick = q; break } const y = x + Math.max(0, this.time - n.last[q] - 60) * .5; if (y > top) { top = y; pick = q } }
+      n.phase = pick < 0 ? (n.phase + 1) % n.phases.length : pick
+    } else n.phase = (n.phase + 1) % n.phases.length
+    this.plan(n)
+  }
 
   /** Cars on the roads together. `each`: cars an hour here for each car a day in the count. */
   crowd(each: number) { this.want = Math.min(1600, Math.round(this.weights[this.weights.length - 1] / 3600 * each * 1.25)); while (this.all.length > this.want) this.leave(this.all[this.rng.next() * this.all.length | 0]); for (let k = 0; k < 40 && this.all.length < this.want; k++) this.enter() }
@@ -58,7 +99,9 @@ export class Cars {
   private turn(w: Way, to: Way): -1 | 0 | 1 { const t = turnOf(this.nodes[w.to].j.arms.find(a => a.link === to.id)!.angle - w.arm.angle - Math.PI); return this.nodes[w.to].j.arms.length < 3 ? 0 : t > .6 ? 1 : t < -.6 ? -1 : 0 }
   private pocket(w: Way) { const { j } = this.nodes[w.to]; return w.middle > 0 && j.arms.length > 2 && j.rule !== 'round' }
   /** the lanes from which one gets there */
-  private lanesFor(w: Way, to: Way): [number, number] { const t = this.turn(w, to), k = w.lanes; return t < 0 ? this.pocket(w) ? [k, k] : [k - 1, k - 1] : t > 0 ? [0, 0] : [0, k - 1] }
+  private lanesFor(w: Way, to: Way): [number, number] { const t = this.turn(w, to), k = w.lanes; return t < 0 ? this.pocket(w) ? [k, k] : [k - 1, k - 1] : t > 0 ? [0, 0] : [0, this.own(w) && !this.pocket(w) ? k - 2 : k - 1] }
+  /** do those who turn left have a lane for themselves? */
+  private own(w: Way) { return this.pocket(w) || w.lanes > 2 && this.nodes[w.to].j.rule === 'signals' }
   /** metres to the right of the middle line */
   out(w: Way, lane: number) { return lane === w.lanes ? 0 : w.middle / 2 + w.wide * (w.lanes - lane - .5) }
 
@@ -96,13 +139,13 @@ export class Cars {
     if (n.j.rule === 'yield' && rank(a.from.arm) !== rank(b.from.arm)) return rank(b.from.arm) > rank(a.from.arm)
     return Math.abs(d) > 2.3 ? a.turn < 0 && b.turn >= 0 : d > 0
   }
-  /** what a signal shows: 0 red, 1 amber, 2 green */
-  light(w: Way) { const n = this.nodes[w.to]; return n.j.rule !== 'signals' ? 2 : !n.phases[n.phase].includes(w) ? 0 : n.clock < n.green ? 2 : n.clock < n.green + AMBER ? 1 : 0 }
+  /** what a signal shows: 0 red, 1 amber, 2 green; `left`: to those who turn left */
+  light(w: Way, left = false) { const n = this.nodes[w.to]; if (n.j.rule !== 'signals') return 2; const p = n.phases[n.phase]; return !p.ways.includes(w) || p.turns && (p.turns === 2) !== left ? 0 : n.clock < n.green ? 2 : n.clock < n.green + AMBER ? 1 : 0 }
 
   /** may this car, the first in its lane, drive into the junction? */
   private free(n: Node, c: Car, p: Path) {
     const { j } = n, d = c.way.e - c.s
-    if (j.rule === 'signals') { const l = this.light(c.way); if (!l || l === 1 && d > c.v * c.v / 5) return false }
+    if (j.rule === 'signals') { const l = this.light(c.way, p.turn < 0); if (!l || l === 1 && d > c.v * c.v / 5) return false }
     // nobody enters a junction they cannot leave
     const last = p.to.queues[p.into].at(-1), bound = n.busy.reduce((a, o) => a + (o.path!.to === p.to && o.path!.into === p.into ? o.long + GAP : 0), 0)
     if (last && last.s + last.v * last.v / 5 - last.long - p.to.s < bound + c.long + 1) return false
@@ -120,9 +163,9 @@ export class Cars {
     for (const o of n.busy) { const hit = this.clash(p, o.path!); if (hit && !(o.on && o.s - o.long > hit[1] + .5)) return false }
     // whoever has waited long takes a smaller gap
     const hurry = Math.max(.35, Math.min(1, 1.4 - c.wait / 40))
-    if (j.arms.length > 2) for (const w of n.ways) if (w !== c.way && (j.rule !== 'signals' || this.light(w) === 2)) for (const q of w.queues) {
+    if (j.arms.length > 2) for (const w of n.ways) if (w !== c.way && (j.rule !== 'signals' || this.light(w) === 2 || this.light(w, true) === 2)) for (const q of w.queues) {
       const o = q[0]
-      if (!o?.next || o.on) continue
+      if (!o?.next || o.on || j.rule === 'signals' && this.light(w, this.turn(w, o.next) < 0) !== 2) continue
       const b = this.path(n, w, o.lane, o.next)
       if (!this.clash(p, b) || !this.before(n, b, p)) continue
       if (o.v < .5 && c.wait > PATIENCE && c.wait > o.wait) continue
@@ -133,7 +176,7 @@ export class Cars {
 
   step(dt: number) {
     this.time += dt
-    for (const n of this.nodes) if (n.phases.length) { n.clock += dt; if (n.clock > n.green + AMBER + CLEAR) { n.clock = 0; n.phase = (n.phase + 1) % n.phases.length; this.plan(n) } }
+    for (const n of this.nodes) if (n.phases.length) this.turnOver(n, dt)
     for (const w of this.ways) for (const [lane, q] of w.queues.entries()) for (let i = 0; i < q.length; i++) {
       const c = q[i], n = this.nodes[w.to], d = w.e - c.s, top = w.major ? 12.5 : 8.5
       let gap = 1e9, lead = 0, cap = top

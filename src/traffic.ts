@@ -1,4 +1,4 @@
-import { best, calm, capacity, lost, rightOnly, usual, type Leg } from './junctions.ts'
+import { best, calm, capacity, lost, rightOnly, usual, type Leg, TUNE } from './junctions.ts'
 import type { CityMap } from './map.ts'
 import { WIDENINGS } from './streets.ts'
 
@@ -127,15 +127,15 @@ export class Traffic {
   legs(arms: number[], wider: readonly number[] = []): Leg[] {
     const { m, lanes, usual, T, free, away, headway } = this
     // where a queue stands, more would come than is counted
-    const q = (e: number) => Math.max(usual[e] * PEAK * EACH, T[e] - away[e] > 2 * free[e] && headway[e] ? 3960 * EACH / headway[e] : 0)
-    return arms.map(e => { const times = Math.min(WIDENINGS, lanes[e] + wider.reduce((a, w) => a + +(w === (e & ~1)), 0)), major = m.major[e]; return { major, times, rank: major ? 2 : +(times > 0), q: q(e), out: usual[e ^ 1] * PEAK * EACH } })
+    const q = (e: number) => Math.max(usual[e] * PEAK / TUNE.rush * EACH, T[e] - away[e] > 2 * free[e] && headway[e] ? 3960 * EACH / headway[e] : 0)
+    return arms.map(e => { const times = Math.min(WIDENINGS, lanes[e] + wider.reduce((a, w) => a + +(w === (e & ~1)), 0)), major = m.major[e]; return { major, times, rank: major ? 2 : +(times > 0), q: q(e), out: usual[e ^ 1] * PEAK / TUNE.rush * EACH } })
   }
   private bridged(arms: number[]) { return arms.some(e => this.m.crossing[e] >= 0) }
   /** what junction n lets through, and where one may go from there */
   private settle(n: number) {
     const arms = this.arms(n)
     if (!arms.length) return
-    const legs = this.legs(arms).map((l, i) => ({ ...l, q: this.usual[arms[i]] * PEAK * EACH })), rules = arms.length > 2
+    const legs = this.legs(arms).map((l, i) => ({ ...l, q: this.usual[arms[i]] * PEAK / TUNE.rush * EACH })), rules = arms.length > 2
     if (rules && this.rule[n] === 255) this.rule[n] = usual(legs, this.bridged(arms))
     const rule = rules ? this.rule[n] : 1, c = capacity(legs, rule), good = Math.min(1.25, .4 + .6 * this.quality)
     arms.forEach((e, i) => {

@@ -133,7 +133,7 @@ const load = async (slot: Slot, month: number) => {
     const seen = found(kept.options, kept.land, slot === 'city')
     // until 2026-12-31 the number also counted the plots at the founding
     if (kept.ground.startsWith('land') && ground !== kept.ground) throw new Unreadable('the land has another shape')
-    thaw(sim!, kept.sim, [sim!.map.ground]); sim!.map.rim(); sim!.traffic.caughtUp(); deeds = kept.deeds
+    thaw(sim!, kept.sim, [sim!.map.ground]); sim!.map.rim(); sim!.traffic.caughtUp(); if (!sim!.bikes.known) sim!.bikes.step(sim!.month, true); deeds = kept.deeds
     chart(sim!, seen, true)
     if (slot === 'city') show(sim!, [], 0)
   } catch (e) { sim = undefined; send({ type: 'unreadable', text: String(e) }) }
@@ -225,7 +225,7 @@ const describe = (s: Sim, p: number): PlotInfo => {
       who.push(`${n} (${s.pAge[i] / 12 | 0})`); min += s.pMin[i]
       if (s.pStay[i]) jobs.push(`${n} stays home with a small child`)
       else if (s.pTrain[i]) jobs.push(`${n} is learning to be a ${TRADES[s.pGoal[i]]}`)
-      else if (s.pFirm[i] >= 0) jobs.push(`${n}${s.pTrade[i] ? `, a ${TRADES[s.pTrade[i]]},` : ''} works for ${s.law(s.pFirm[i]) ? 'a law firm' : work[s.fSector[s.pFirm[i]]]}, ${Math.round(s.pMin[i])} min ${s.pCar[i] ? 'by car' : s.pBus[i] ? 'by bus' : 'on foot'}`)
+      else if (s.pFirm[i] >= 0) jobs.push(`${n}${s.pTrade[i] ? `, a ${TRADES[s.pTrade[i]]},` : ''} works for ${s.law(s.pFirm[i]) ? 'a law firm' : work[s.fSector[s.pFirm[i]]]}, ${Math.round(s.pMin[i])} min ${s.pCar[i] ? 'by car' : s.pBus[i] ? 'by bus' : s.pBike[i] ? 'by bike' : 'on foot'}`)
     }
     let why = `Income ${money(s.income(h))}, rent ${money(s.uRent[u])}. ${jobs.join('. ')}${jobs.length ? '.' : ''}${s.hCar[h] ? ' They own a car.' : ''}`
     if (s.hMoved[h] >= 0) {

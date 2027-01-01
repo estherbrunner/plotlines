@@ -356,7 +356,7 @@ const LINE = '#7a3ff2', JAMS = ['#2f8fd0', '#e0a100', '#e8590c', '#b3001b']
 const jam = (e: number) => { const x = Math.max(view!.slow[e], view!.slow[e + 1]); return JAMS[x < 1.2 ? 0 : x < 1.6 ? 1 : x < 2.5 ? 2 : 3] }
 const about = () => {
   const x = mine?.rows.at(-1), swatch = (k: number, text: string) => `<i style="background:${JAMS[k]}"></i> ${text}`
-  return layer !== 'traffic' ? legend[layer || 'use'] : `The wider the line, the more cars. ${swatch(0, 'flowing')} ${swatch(1, 'slow')} ${swatch(2, 'jams: over 1.6 times as long as on an empty street')} ${swatch(3, 'over 2.5 times')}.${x ? ` ${Math.round(x.carShare * 100)}% of workers drive, ${x.busShare ? `${Math.round(x.busShare * 100)}% take the bus, ` : ''}${Math.round(x.carOwners * 100)}% of households have a car, and the way to work takes ${x.commute.toFixed(1)} minutes on average.` : ''}${city?.lines.length ? ` <i style="background:${LINE}"></i> bus lines, dots are stops: ${city.lines.map(l => l.ready ? `every ${Math.round(l.every)} min, ${num(l.riders)} commuters` : 'opens soon').join('; ')}.` : ''}`
+  return layer !== 'traffic' ? legend[layer || 'use'] : `The wider the line, the more cars. ${swatch(0, 'flowing')} ${swatch(1, 'slow')} ${swatch(2, 'jams: over 1.6 times as long as on an empty street')} ${swatch(3, 'over 2.5 times')}.${x ? ` ${Math.round(x.carShare * 100)}% of workers drive, ${x.busShare ? `${Math.round(x.busShare * 100)}% take the bus, ` : ''}${x.bikeShare ? `${Math.round(x.bikeShare * 100)}% cycle, ` : ''}${Math.round(x.carOwners * 100)}% of households have a car, and the way to work takes ${x.commute.toFixed(1)} minutes on average.` : ''}${city?.lines.length ? ` <i style="background:${LINE}"></i> bus lines, dots are stops: ${city.lines.map(l => l.ready ? `every ${Math.round(l.every)} min, ${num(l.riders)} commuters` : 'opens soon').join('; ')}.` : ''}`
 }
 const legend: Record<string, string> = {
   zones: 'Strong is the centre, medium the inner ring, pale the outskirts. The rings grow with the city. Set the rules for each under Taxes and rules; whoever is there already may stay.',
@@ -1045,6 +1045,7 @@ const series: { key: keyof Stats; label: string; show: (v: number) => string }[]
   { key: 'crime', label: 'Thefts, 100% is usual', show: v => `${Math.round(v * 100)}%` },
   { key: 'wellbeing', label: 'Well-being', show: v => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)}` },
   { key: 'busShare', label: 'Take the bus to work', show: v => `${(v * 100).toFixed(1)}%` },
+  { key: 'bikeShare', label: 'Cycle to work', show: v => `${(v * 100).toFixed(1)}%` },
   { key: 'cityCash', label: 'City reserve', show: million },
   { key: 'debt', label: 'City owes to banks', show: million },
   { key: 'service', label: 'Public services', show: v => `${Math.round(Math.min(1, v) * 100)}%` },

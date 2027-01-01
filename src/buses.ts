@@ -1,11 +1,12 @@
 import { MINUTE, type Sim } from './sim.ts'
 import { Rng } from './rng.ts'
+import { BUSWAY, TUNE } from './junctions.ts'
 
 /** Stops along a line and back again. */
-export interface Line { id: number; stops: number[]; opens: number; /** minutes between two buses it was planned with, at most */ plan: number; /** buses wanted and buses out, minutes from one to the next, and commuters who use it */ wanted: number; buses: number; every: number; riders: number }
+export interface Line { id: number; /** 0 bus, 1 tram, 2 metro */ mode?: number; stops: number[]; opens: number; /** minutes between two buses it was planned with, at most */ plan: number; /** buses wanted and buses out, minutes from one to the next, and commuters who use it */ wanted: number; buses: number; every: number; riders: number }
 
 /** worth: to its riders a month beyond their fares; net: to the city as a whole, costs taken off */
-export interface Plan { stops: number[]; every: number; worth: number; riders: number; drivers: number; buses: number; net: number }
+export interface Plan { mode?: number; stops: number[]; every: number; worth: number; riders: number; drivers: number; buses: number; net: number }
 /** What a driver less is worth a month to those who still drive: in the rush, everybody behind waits for each car, so it is several times the delay each driver has themselves. */
 const SPARED = 100
 
@@ -23,39 +24,57 @@ export const CREW = 3.6, BUS_RUNNING = 4500
 export const BUS_COST = 4e5, STOP_COST = 6e4
 /** buses at a depot of the usual size */
 export const DEPOT_ROOM = 16
-/** metres between two stops, at least and at most */
-const APART = [300, 520]
+/** What trams and metros do otherwise (T113, exploration; costs are guesses). track: price of a metre; apart: metres between two stops; crew and running for each train */
+export interface Mode { name: string; room: number; halt: number; slower: number; often: number; apart: [number, number]; most: number; track: number; stop: number; train: number; crew: number; running: number }
+export const MODES: Mode[] = [
+  { name: 'Bus', room: ROOM, halt: HALT, slower: SLOWER, often: OFTEN, apart: [300, 520], most: 14, track: 0, stop: STOP_COST, train: BUS_COST, crew: CREW, running: BUS_RUNNING },
+  { name: 'Tram', room: 220, halt: .4, slower: 1.15, often: 3, apart: [350, 600], most: 16, track: 12000, stop: 3e5, train: 4e6, crew: 4.2, running: 12000 },
+  { name: 'Metro', room: 700, halt: .6, slower: 1, often: 2, apart: [650, 1200], most: 16, track: 110000, stop: 2e7, train: 1.2e7, crew: 7, running: 40000 },
+]
 
 export class Buses {
   sim: Sim; lines: Line[] = []; nextId = 1
   /** junctions with a stop; the two nearest to each junction and the walk there */
   stops: number[] = []; near: Int16Array; foot: Float32Array
   /** minutes from stop to stop, waiting included, and the lines taken; -1: none */
+  /** the nearest stop of a tram or metro, plus one, and the walk there; 0: none */
+  rail: Int16Array; railFoot: Float32Array
   ride = new Float32Array(0); first = new Int16Array(0); second = new Int16Array(0)
 
-  constructor(sim: Sim) { this.sim = sim; const N = sim.map.nodes; this.near = new Int16Array(N * 2).fill(-1); this.foot = new Float32Array(N * 2) }
+  constructor(sim: Sim) { this.sim = sim; const N = sim.map.nodes; this.near = new Int16Array(N * 2).fill(-1); this.foot = new Float32Array(N * 2); this.rail = new Int16Array(N); this.railFoot = new Float32Array(N) }
 
   get running() { return this.lines.filter(l => l.opens <= this.sim.month) }
 
+  /** the stops to choose from at a junction: the two nearest and the nearest with a track */
+  private stopAt(n: number, i: number) { return i < 2 ? this.near[n * 2 + i] : this.rail[n] - 1 }
+  private footTo(n: number, i: number) { return i < 2 ? this.foot[n * 2 + i] : this.railFoot[n] }
   /** Minutes from door to door by bus, with one change at most. */
   min(a: number, b: number) {
     let best = Infinity
     if (!this.stops.length) return best
-    const { near, foot, ride } = this, S = this.stops.length
-    for (let i = a * 2; i < a * 2 + 2; i++) if (near[i] >= 0) for (let j = b * 2; j < b * 2 + 2; j++) if (near[j] >= 0) { const x = foot[i] + ride[near[i] * S + near[j]] + foot[j]; if (x < best) best = x }
+    const { ride } = this, S = this.stops.length
+    for (let i = 0; i < 3; i++) { const p = this.stopAt(a, i); if (p >= 0) for (let j = 0; j < 3; j++) { const q = this.stopAt(b, j); if (q >= 0) { const x = this.footTo(a, i) + ride[p * S + q] + this.footTo(b, j); if (x < best) best = x } } }
     return best
   }
   /** adds a commuter to the lines they take */
   board(a: number, b: number, on: Float64Array) {
-    const { near, foot, ride } = this, S = this.stops.length
+    const { ride } = this, S = this.stops.length
     let best = Infinity, k = -1
-    for (let i = a * 2; i < a * 2 + 2; i++) if (near[i] >= 0) for (let j = b * 2; j < b * 2 + 2; j++) if (near[j] >= 0) { const x = foot[i] + ride[near[i] * S + near[j]] + foot[j]; if (x < best) { best = x; k = near[i] * S + near[j] } }
+    for (let i = 0; i < 3; i++) { const p = this.stopAt(a, i); if (p >= 0) for (let j = 0; j < 3; j++) { const q = this.stopAt(b, j); if (q >= 0) { const x = this.footTo(a, i) + ride[p * S + q] + this.footTo(b, j); if (x < best) { best = x; k = p * S + q } } } }
     if (k < 0) return
     if (this.first[k] >= 0) on[this.first[k]]++
     if (this.second[k] >= 0) on[this.second[k]]++
   }
+  /** minutes by bus from one stop to the next: in the same jams as the cars, except where there is a bus lane */
+  leg(a: number, b: number, mode = 0) {
+    const { map: m, traffic: t } = this.sim
+    if (mode === 2) return Math.hypot(m.nx[a] - m.nx[b], m.ny[a] - m.ny[b]) * 1.1 / 14 / 60 + .4
+    let x = 0
+    for (let n = a, k = 0; n !== b; k++) { const e = t.next[b * m.nodes + n]; if (e < 0 || k > 400) return t.time[b * m.nodes + a] / 60; x += mode || TUNE.busways && m.major[e] || BUSWAY[m.major[e]][t.lanes[e]] ? Math.min(t.T[e], t.free[e]) : t.T[e]; n = m.to[e] }
+    return x / 60
+  }
   /** minutes a bus needs from one end to the other */
-  length(stops: number[]) { const { map: m, traffic: t } = this.sim; let x = 0; for (let i = 1; i < stops.length; i++) x += t.time[stops[i] * m.nodes + stops[i - 1]] / 60 * SLOWER + HALT; return x }
+  length(stops: number[], mode = 0) { const { slower, halt } = MODES[mode]; let x = 0; for (let i = 1; i < stops.length; i++) x += this.leg(stops[i - 1], stops[i], mode) * slower + halt; return x }
   /** the streets a line runs along */
   way(stops: number[]) {
     const { map: m, traffic: t } = this.sim, out: number[] = []
@@ -73,36 +92,38 @@ export class Buses {
       lines.forEach((l, i) => { l.riders += (on[i] - l.riders) * .3 })
     }
     const rush = (l: Line) => l.riders / RUSH * FULLEST
-    for (const l of lines) l.wanted = Math.max(1, Math.ceil(2 * this.length(l.stops) / Math.max(OFTEN, Math.min(l.plan / service, 60 * ROOM * .8 / Math.max(1, rush(l))))))
-    const share = Math.min(1, room / lines.reduce((s, l) => s + l.wanted, 0)) * staffed
+    for (const l of lines) l.wanted = Math.max(1, Math.ceil(2 * this.length(l.stops, l.mode) / Math.max(MODES[l.mode ?? 0].often, Math.min(l.plan / service, 60 * MODES[l.mode ?? 0].room * .8 / Math.max(1, rush(l))))))
+    const share = Math.min(1, room / lines.reduce((s, l) => s + (l.mode ? 0 : l.wanted), 1e-9)) * staffed
     this.stops = [...new Set(lines.flatMap(l => l.stops))]
     const S = this.stops.length, index = new Map(this.stops.map((n, i) => [n, i])), one = new Float32Array(S * S).fill(1e9)
     this.first = new Int16Array(S * S).fill(-1); this.second = new Int16Array(S * S).fill(-1)
     lines.forEach((l, i) => {
-      l.buses = Math.max(.5, l.wanted * share); l.every = 2 * this.length(l.stops) / l.buses
+      const mode = l.mode ?? 0, { room: seats, slower, halt } = MODES[mode]
+      l.buses = mode ? l.wanted : Math.max(.5, l.wanted * share); l.every = 2 * this.length(l.stops, mode) / l.buses
       // on a full bus some have to wait for the next one
-      const wait = l.every / 2 * Math.max(1, rush(l) * l.every / 60 / ROOM), k = l.stops.map(n => index.get(n)!)
+      const wait = l.every / 2 * Math.max(1, rush(l) * l.every / 60 / seats) + (mode === 2 ? 1.5 : 0), k = l.stops.map(n => index.get(n)!)
       for (const back of [false, true]) {
         const way = back ? [...l.stops].reverse() : l.stops, at = back ? [...k].reverse() : k
         for (let a = 0; a < way.length; a++) for (let b = a + 1, x = wait; b < way.length; b++) {
-          x += t.time[way[b] * N + way[b - 1]] / 60 * SLOWER + HALT
+          x += this.leg(way[b - 1], way[b], mode) * slower + halt
           if (x < one[at[a] * S + at[b]]) { one[at[a] * S + at[b]] = x; this.first[at[a] * S + at[b]] = i }
         }
       }
     })
     const ride = this.ride = one.slice(), first = this.first.slice()
     for (let c = 0; c < S; c++) for (let a = 0; a < S; a++) { const x = one[a * S + c]; if (x < 1e9) for (let b = 0; b < S; b++) { const y = x + one[c * S + b]; if (y < ride[a * S + b] && a !== b) { ride[a * S + b] = y; this.first[a * S + b] = first[a * S + c]; this.second[a * S + b] = first[c * S + b] } } }
-    this.near.fill(-1)
+    this.near.fill(-1); this.rail.fill(0)
+    const track = new Set(lines.flatMap(l => l.mode ? l.stops : []))
     for (let n = 0; n < N; n++) if (sim.nodeOpen[n]) {
-      let a = -1, b = -1, x = WALK, y = WALK
-      for (let i = 0; i < S; i++) { const w = sim.walkMin(n, this.stops[i]); if (w < x) { b = a; y = x; a = i; x = w } else if (w < y) { b = i; y = w } }
+      let a = -1, b = -1, x = WALK, y = WALK, z = WALK * 1.5
+      for (let i = 0; i < S; i++) { const w = sim.walkMin(n, this.stops[i]); if (w < z && track.has(this.stops[i])) { z = w; this.rail[n] = i + 1; this.railFoot[n] = w } if (w < x) { b = a; y = x; a = i; x = w } else if (w < y) { b = i; y = w } }
       this.near[n * 2] = a; this.near[n * 2 + 1] = b; this.foot[n * 2] = x; this.foot[n * 2 + 1] = y
     }
   }
   /** the buses of a day join the traffic, from six in the morning until ten at night */
   drive() {
     const { sim } = this, { map: m, traffic: t } = sim, N = m.nodes
-    for (const l of this.running) for (const way of [l.stops, [...l.stops].reverse()]) for (let at = 21600 + l.id * 97 % 300; at < 79200; at += l.every * 60) {
+    for (const l of this.running) if (!l.mode) for (const way of [l.stops, [...l.stops].reverse()]) for (let at = 21600 + l.id * 97 % 300; at < 79200; at += l.every * 60) {
       let x = at
       for (let i = 1; i < way.length; i++) { t.add(way[i - 1], way[i], x | 0); x += t.time[way[i] * N + way[i - 1]] * SLOWER + HALT * 60 }
     }
@@ -110,10 +131,10 @@ export class Buses {
   get legs() { return this.running.reduce((s, l) => s + 2 * l.stops.length * Math.ceil(960 / l.every + 1), 0) }
 
   /** stops along the way from one junction to another: at both ends, and in between where the busiest streets cross */
-  along(ends: number[]) {
+  along(ends: number[], APART: readonly number[] = MODES[0].apart) {
     const { map: m, traffic: t, nodeOpen } = this.sim, path = [ends[0]]
     for (let i = 1; i < ends.length; i++) for (let n = ends[i - 1], k = 0; n !== ends[i] && k < 400; k++) { const e = t.next[ends[i] * m.nodes + n]; if (e < 0) return; n = m.to[e]; if (!nodeOpen[n] || path.includes(n)) return; path.push(n) }
-    const far = [0], busy = (n: number) => { let arms = 0, x = 0; for (let j = m.inStart[n]; j < m.inStart[n + 1]; j++) if (t.built[m.inLink[j]]) { arms++; x += t.flow[m.inLink[j]] } return arms > 2 ? x + 1 : x * .2 }
+    const far = [0], busy = (n: number) => { let arms = 0, x = 0; for (let j = m.inStart[n]; j < m.inStart[n + 1]; j++) if (t.built[m.inLink[j]]) { arms++; x += t.flow[m.inLink[j]] } if (this.stops.includes(n)) x *= 2; return arms > 2 ? x + 1 : x * .2 }
     for (let i = 1; i < path.length; i++) far.push(far[i - 1] + Math.hypot(m.nx[path[i]] - m.nx[path[i - 1]], m.ny[path[i]] - m.ny[path[i - 1]]))
     const end = far[far.length - 1], stops = [path[0]]
     for (let i = 0; end - far[i] > APART[1];) {
@@ -130,7 +151,8 @@ export class Buses {
   }
 
   /** The line that would do most for people on their way to work, judged by a sample of them: between where some live and others work, often by way of the busiest crossing. A bus every few minutes costs more, but finds more riders. `cost`: of one bus a month */
-  plan(salt: number, cost: number): Plan | undefined {
+  plan(salt: number, cost: number, mode = 0): Plan | undefined {
+    const M = MODES[mode]
     const { sim } = this, { map: m, traffic: t } = sim, N = m.nodes, step = Math.max(1, sim.pTop / 2500 | 0), r = new Rng(sim.o.seed, salt, sim.month, 95), { fare } = sim.policy
     const from: number[] = [], to: number[] = [], now: number[] = [], car: number[] = []
     for (let i = r.int(step); i < sim.pTop; i += step) {
@@ -146,11 +168,11 @@ export class Buses {
     for (let c = 0; c < 90; c++) {
       const a = any(), b = any(), d = apart(a, b), way = c % 3 ? [a, hub, b] : [a, b]
       if (d < 1200 || a === hub || b === hub || c % 3 && apart(a, hub) + apart(hub, b) > d * 1.5) continue
-      const stops = this.along(way)
-      if (!stops || stops.length < 4 || stops.length > 14) continue
+      const stops = this.along(way, M.apart)
+      if (!stops || stops.length < 4 || stops.length > M.most) continue
       const at = [0]
-      for (let i = 1; i < stops.length; i++) at.push(at[i - 1] + t.time[stops[i] * N + stops[i - 1]] / 60 * SLOWER + HALT)
-      const near = new Map<number, [number, number]>(), nearest = (n: number) => { let x = near.get(n); if (!x) { x = [-1, WALK]; stops.forEach((s, i) => { const w = sim.walkMin(n, s); if (w < x![1]) x = [i, w] }); near.set(n, x) } return x }
+      for (let i = 1; i < stops.length; i++) at.push(at[i - 1] + this.leg(stops[i - 1], stops[i], mode) * M.slower + M.halt)
+      const near = new Map<number, [number, number]>(), nearest = (n: number) => { let x = near.get(n); if (!x) { x = [-1, mode ? WALK * 1.5 : WALK]; stops.forEach((s, i) => { const w = sim.walkMin(n, s); if (w < x![1]) x = [i, w] }); near.set(n, x) } return x }
       const on: number[] = [], rest: number[] = []
       for (let i = 0; i < from.length; i++) {
         const [p, u] = nearest(from[i]), [q, v] = nearest(to[i])
@@ -161,13 +183,13 @@ export class Buses {
       }
       for (const every of PACES) {
         let worth = 0, riders = 0, drivers = 0
-        for (let k = 0; k < on.length; k++) { const x = rest[k] - every / 2 * MINUTE; if (x > 0) { worth += x * step; riders += step; drivers += car[on[k]] * step } }
-        const buses = Math.ceil(2 * at[at.length - 1] / Math.max(OFTEN, Math.min(every, 60 * ROOM * .8 / Math.max(1, riders / RUSH * FULLEST))))
+        for (let k = 0; k < on.length; k++) { const x = rest[k] - (every / 2 + (mode === 2 ? 1.5 : 0)) * MINUTE; if (x > 0) { worth += x * step; riders += step; drivers += car[on[k]] * step } }
+        const buses = Math.ceil(2 * at[at.length - 1] / Math.max(M.often, Math.min(every, 60 * M.room * .8 / Math.max(1, riders / RUSH * FULLEST))))
         const net = (worth + drivers * SPARED) * sim.level + riders * fare - buses * cost
-        if (riders && net > (best?.net ?? -Infinity)) best = { stops, every, worth, riders, drivers, buses, net }
+        if (riders && net > (best?.net ?? -Infinity)) best = { mode, stops, every, worth, riders, drivers, buses, net }
       }
     }
     return best
   }
-  open(stops: number[], opens: number, plan = RARE) { const l: Line = { id: this.nextId++, stops, opens, plan, wanted: 1, buses: 1, every: RARE, riders: 0 }; this.lines.push(l); return l }
+  open(stops: number[], opens: number, plan = RARE, mode = 0) { const l: Line = { id: this.nextId++, mode, stops, opens, plan, wanted: 1, buses: 1, every: RARE, riders: 0 }; this.lines.push(l); return l }
 }

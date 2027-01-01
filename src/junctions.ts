@@ -2,16 +2,20 @@
 
 /** right: whoever comes from the right goes first. yield: the bigger street does. */
 export const RIGHT = 0, YIELD = 1, SIGNALS = 2, ROUND = 3
+/** To compare (T113, exploration). signals: how much more those let through that react to the cars that come, 1.2 on the test page; rush: how much longer the rush hours last, as people leave earlier or later */
+export const TUNE = { signals: 1, rush: 1, busways: false }
 /** One direction of a street that arrives at a junction. */
 export interface Leg { /** main streets 2, widened side streets 1, others 0 */ rank: number; major: number; times: number; /** vehicles an hour that arrive and that leave, at the busiest time */ q: number; out: number }
 /** lanes each way after 0 to 3 widenings, and whether there is one for turning left; side streets, then main streets */
-export const LANES = [[1, 1, 2, 2], [1, 2, 2, 3]], POCKET = [[0, 1, 0, 1], [0, 0, 1, 1]]
+export const LANES = [[1, 1, 2, 2], [1, 1, 2, 2]], POCKET = [[0, 1, 0, 1], [0, 1, 1, 1]]
+/** main streets keep their cycle lanes however often they are widened (Esther, 2027-01-01); the third time buses get a lane of their own */
+export const TRACK = [[0, 0, 0, 0], [1, 1, 1, 1]], BUSWAY = [[0, 0, 0, 0], [0, 0, 0, 1]]
 /** what a street between junctions can take, as a multiple of one that was never widened */
-export const BEAR = [[1, 1.3, 2, 2.5], [1, 1.9, 2.4, 2.8]]
+export const BEAR = [[1, 1.3, 2, 2.5], [1, 1.3, 2.4, 2.4]]
 /** lanes that count at signals: whoever turns left without a lane of their own blocks the others */
-const SIGNAL = [[.5, .8, 1, 1.5], [.5, 1, 1.5, 2.1]]
+const SIGNAL = [[.5, .8, 1, 1.5], [.5, .8, 1.5, 1.5]]
 /** vehicles an hour for a street that does not have to wait, and how much those who turn left hold up the others */
-const PASS = [[1500, 1600, 2800, 3000], [1600, 2800, 3000, 4200]], HOLD = [[8, 2, 4, 1], [8, 4, 1, 1]]
+const PASS = [[1500, 1600, 2800, 3000], [1600, 1700, 3000, 3000]], HOLD = [[8, 2, 4, 1], [8, 2, 1, 1]]
 /** vehicles an hour that a junction takes where everybody gives way to the right */
 const SHARED = 1050
 /** seconds to get across an empty junction, and to go around where one may only turn right */
@@ -52,7 +56,7 @@ export const capacity = (legs: readonly Leg[], rule: number): number[] => {
     const need = legs.map(l => (l.q + 20) / SIGNAL[l.major][l.times]), half = n >> 1, phase = (i: number) => n < 4 ? i === 2 ? 1 : 0 : i % half, most: number[] = []
     legs.forEach((_, i) => { const p = phase(i); most[p] = Math.max(most[p] ?? 0, need[i]) })
     const sum = most.reduce((a, x) => a + (x ?? 0), 0)
-    return legs.map((l, i) => 1600 * .82 * SIGNAL[l.major][l.times] * most[phase(i)] / sum)
+    return legs.map((l, i) => TUNE.signals * 1600 * .82 * SIGNAL[l.major][l.times] * most[phase(i)] / sum)
   }
   const top = Math.max(...legs.map(l => l.rank)), big = legs.filter(l => l.rank === top), main = big.reduce((a, l) => a + l.q, 0)
   // half of those who leave into a smaller street turn left

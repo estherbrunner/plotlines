@@ -18,7 +18,7 @@ export const BAY = 2
 /** what fits between the plots after 0 to 3 widenings. The first one takes no land: it uses the parking. */
 const PLANS: [lanes: number, wide: number, middle: number, cycle: number, bays: number][][] = [
   [[1, 3, 0, 0, 1], [1, 3, 3, 0, 0], [2, 3, 0, 0, 0], [2, 3, 3, 0, 0]],
-  [[1, 3.25, 0, 1.75, 2], [2, 3.25, 0, 0, 0], [2, 3.25, 3, 0, 0], [3, 3, 3, 0, 0]],
+  [[1, 3.25, 0, 1.75, 2], [1, 3.25, 3, 1.75, 0], [2, 3, 3, 1.75, 0], [3, 3, 0, 1.75, 0]],
 ]
 export const profile = (major: number, times: number): Profile => {
   const [lanes, wide, middle, cycle, bays] = PLANS[major][times], edge = HALF[major] + Math.max(VERGE, LANE * times), kerb = middle / 2 + lanes * wide + cycle
