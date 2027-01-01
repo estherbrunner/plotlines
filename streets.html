@@ -39,7 +39,8 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;margin:0;font-size:1
     <form id="form">
       <label for="city"><span>City</span><select id="city"></select></label>
       <fieldset><legend><h2>Junctions</h2></legend>
-        <label><input type="radio" name="rule" value="suits" checked>What suits each of them</label>
+        <label><input type="radio" name="rule" value="suits" checked>By their streets</label>
+        <label><input type="radio" name="rule" value="tuned">By their streets and traffic</label>
         <label><input type="radio" name="rule" value="yield">Right of way everywhere</label>
         <label><input type="radio" name="rule" value="signals">Signals everywhere</label>
         <label><input type="radio" name="rule" value="round">Roundabouts everywhere</label>
@@ -49,7 +50,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;margin:0;font-size:1
       <label class="tick"><input type="checkbox" id="jams">Show where the count sees jams</label>
     </form>
     <section aria-live="polite"><h2>Street or junction</h2><p id="hint" class="note">Click one.</p><dl id="details"></dl><p id="why" class="note"></p><div id="section" role="img"></div>
-      <label id="change" for="rule" hidden><span>This junction</span><select id="rule"><option value="">As above</option><option value="yield">Main street first</option><option value="right">Right before left</option><option value="signals">Signals</option><option value="round">Roundabout</option></select></label></section>
+      <label id="change" for="rule" hidden><span>This junction</span><select id="rule"><option value="">As above</option><option value="yield">Bigger street first</option><option value="right">Right before left</option><option value="signals">Signals</option><option value="round">Roundabout</option></select></label></section>
     <section><h2>City</h2><dl id="facts"></dl></section>
     <p class="note">Drag or arrow keys to move, scroll or + and − to zoom. Streets, plots and the count of cars are those of real cities. For every car a day in the count, one an hour drives here. Buses are made up. Nothing here affects a running city.</p>
   </aside>

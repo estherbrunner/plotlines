@@ -1,4 +1,5 @@
 import { BUILDING, DEPARTMENTS, FINANCE, LEAST, allot, divide, INCOME, PLANNING, RENEWALS, REPAIRS, RUNNING, STAFF, ITEMS, CULTURE, SECURITY, SOCIAL, TRANSPORT, UTILITIES, inCharge } from './accounts.ts'
+import { BEAR } from './junctions.ts'
 import { HALF, LANE, WIDENINGS } from './streets.ts'
 import { FUMES, LAWYER, NOISE, type Sim } from './sim.ts'
 import { Rng, unit } from './rng.ts'
@@ -1084,7 +1085,7 @@ export class Services {
       // the way out that drivers take: the quickest to the centre. Nearly all go the same way, even where there are two.
       const next = (e: number) => m.from[e] === n ? m.to[e] : m.from[e]
       const long = (e: number) => t.free[m.from[e] === n ? e : e ^ 1] + t.time[m.centre * m.nodes + next(e)], way = ways.reduce((a, e) => long(e) < long(a) ? e : a)
-      for (let lanes = t.lanes[way]; lanes < WIDENINGS && staff > BEARS * (m.major[way] ? 1.8 : 1) * 2 ** lanes; lanes++) { links.push(way); price += m.len[way] * (m.crossing[way] < 0 ? STREET_COST : BRIDGE_COST * .4) * (m.major[way] ? 1.4 : 1) * STREET_RISE ** lanes * publicPrice + this.margins(way, lanes + 1) - (lanes > t.lanes[way] ? this.margins(way, lanes) : 0) }
+      for (let lanes = t.lanes[way]; lanes < WIDENINGS && staff > BEARS * (m.major[way] ? 1.8 : 1) * BEAR[m.major[way]][lanes]; lanes++) { links.push(way); price += m.len[way] * (m.crossing[way] < 0 ? STREET_COST : BRIDGE_COST * .4) * (m.major[way] ? 1.4 : 1) * STREET_RISE ** lanes * publicPrice + this.margins(way, lanes + 1) - (lanes > t.lanes[way] ? this.margins(way, lanes) : 0) }
       if (m.major[way]) break
       n = next(way); came = way
     }
@@ -1294,29 +1295,31 @@ export class Services {
     const { sim } = this, { map: m, traffic: t, month } = sim
     if (month < this.retry[STREET] || this.proposals.some(p => p.kind === STREET) || month < 36) return
     // once a queue forms it grows much faster than traffic does, so a stretch that is slow today counts for what it will be soon
-    const queue = (e: number) => Math.max(0, t.T[e] - t.free[e]) * t.flow[e] * (t.T[e] > 2.5 * t.free[e] ? 4 : 1), taken = new Uint8Array(m.links), loss = new Float64Array(m.links)
-    for (let e = 0; e < m.links; e += 2) if (t.lanes[e] < WIDENINGS && t.built[e] && (sim.open[m.ltile[e]] || m.trunk[e])) loss[e] = queue(e) + queue(e ^ 1)
-    const gain = (list: number[]) => list.reduce((s, e) => s + loss[e], 0) / 3600 * 28 * VEHICLES
-    const strips = (list: number[]) => list.reduce((s, e) => s + this.margins(e, t.lanes[e] + 1), 0)
-    const price = (list: number[]) => list.reduce((s, e) => s + m.len[e] * (m.crossing[e] < 0 ? STREET_COST : BRIDGE_COST * .4) * (m.major[e] ? 1.4 : 1) * STREET_RISE ** t.lanes[e], 0) * sim.publicPrice + strips(list)
-    // an hour in traffic is worth half an hour's pay; about half of the delay goes
-    const worth = (list: number[]) => gain(list) * .5 * sim.meanWageNow / 320 * 12 * 15 / price(list)
-    const ways: number[][] = [], order = Array.from({ length: m.links / 2 }, (_, i) => i * 2).filter(e => loss[e] > 0).sort((a, b) => loss[b] - loss[a]).slice(0, 80), most = Math.min(WAYS, 1 + this.homes / WAY_PEOPLE | 0)
-    for (const worst of order) {
+    const queue = (e: number) => Math.max(0, t.T[e] - t.free[e] - t.away[e]) * t.flow[e] * (t.T[e] - t.away[e] > 2.5 * t.free[e] ? 4 : 1), loss = new Float64Array(m.nodes)
+    for (let e = 0; e < m.links; e++) if (t.built[e]) loss[m.to[e]] += queue(e)
+    // a street that is widened twice at once is in the list twice
+    const before = (list: number[], k: number) => { let x = t.lanes[list[k]]; for (let i = 0; i < k; i++) if (list[i] === list[k]) x++; return x }
+    const strips = (list: number[]) => list.reduce((s, e, k) => { const x = before(list, k); return s + this.margins(e, x + 1) - (x > t.lanes[e] ? this.margins(e, x) : 0) }, 0)
+    const price = (list: number[]) => list.reduce((s, e, k) => s + m.len[e] * (m.crossing[e] < 0 ? STREET_COST : BRIDGE_COST * .4) * (m.major[e] ? 1.4 : 1) * STREET_RISE ** before(list, k), 0) * sim.publicPrice + strips(list)
+    // hours a month saved at the junctions these streets lead to
+    const gain = (list: number[]) => [...new Set(list.flatMap(e => [m.from[e], m.to[e]]))].reduce((s, n) => s + (loss[n] > 0 ? loss[n] * t.relief(n, list) : 0), 0) / 3600 * 28 * VEHICLES
+    // an hour in traffic is worth half an hour's pay
+    const value = sim.meanWageNow / 320 * 12 * 15, can = (e: number) => t.lanes[e] < WIDENINGS && (sim.open[m.ltile[e]] || m.trunk[e]), near = (a: number, b: number) => a === b || [m.from[a], m.to[a]].some(n => n === m.from[b] || n === m.to[b])
+    const ways: number[][] = [], order = Array.from(loss, (_, n) => n).filter(n => loss[n] > 0).sort((a, b) => loss[b] - loss[a]).slice(0, 40), most = Math.min(WAYS, 1 + this.homes / WAY_PEOPLE | 0)
+    for (const n of order) {
       if (ways.length >= most) break
-      if (taken[worst]) continue
-      const links = [worst]
-      // follow the traffic in both directions
-      for (const end of [m.to[worst], m.from[worst]]) for (let n = end, k = 0; k < 4; k++) {
-        let next = -1
-        for (let j = m.inStart[n]; j < m.inStart[n + 1]; j++) { const e = m.inLink[j] & ~1; if (!taken[e] && !links.includes(e) && (next < 0 || loss[e] > loss[next])) next = e }
-        if (next < 0 || !loss[next]) break
-        links.push(next); n = m.from[next] === n ? m.to[next] : m.from[next]
+      // one street alone often changes nothing: those opposite it, or all of them, have to grow too
+      const arms = t.arms(n).map(e => e & ~1), sets = [...arms.map(e => [e]), ...arms.flatMap((e, i) => arms.slice(i + 1).map(f => [e, f])), arms].map(l => l.filter(can)).filter(l => l.length).flatMap(l => [l, [...l, ...l.filter(e => t.lanes[e] + 1 < WIDENINGS)]])
+      let found: number[] | undefined, top = 0
+      for (const l of sets) { const x = gain(l) * value - price(l); if (x > top) { top = x; found = l } }
+      // and the street goes on, as long as that is worth more than it costs
+      for (let k = 0; found && k < 4; k++) {
+        let more: number[] | undefined
+        for (const end of new Set(found.flatMap(e => [m.from[e], m.to[e]]))) if (end !== n && loss[end] > 0) for (const e of t.arms(end).map(e => e & ~1)) if (can(e) && !found.includes(e)) { const l = [...found, e], x = gain(l) * value - price(l); if (x > top) { top = x; more = l } }
+        if (!more) break
+        found = more
       }
-      const part = links.slice(0, 3), way = worth(links) > worth(part) * .7 ? links : part
-      if (worth(way) < 1) continue
-      for (const e of way) taken[e] = 1
-      ways.push(way)
+      if (found && !ways.some(w => w.some(a => found!.some(b => near(a, b))))) ways.push(found)
     }
     if (!ways.length) { this.retry[STREET] = month + 6; return }
     const site = (list: number[], name: string): Site =>

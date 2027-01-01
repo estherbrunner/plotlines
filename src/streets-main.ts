@@ -1,18 +1,20 @@
 // Test page for T113: streets with lanes and junctions, and cars that follow them. Nothing here affects a running city.
-import { BAY, bend, Course, crossed, floor, junction, line, profile, radius, suits, ZEBRA, type Arm, type Junction, type Point, type Profile, type Rule } from './lanes.ts'
+import { BAY, bend, Course, crossed, floor, junction, line, profile, radius, rank, suits, ZEBRA, type Arm, type Junction, type Point, type Profile, type Rule } from './lanes.ts'
 import { Cars } from './lanes-cars.ts'
+import { BEAR } from './junctions.ts'
+import { EACH, PEAK } from './traffic.ts'
 import { CITIES, type City } from './streets-cities.ts'
 import { Rng } from './rng.ts'
 
 const $ = <T extends Element>(id: string) => document.getElementById(id) as unknown as T
 const num = (x: number) => Math.round(x).toLocaleString('en-GB'), input = (id: string) => $<HTMLInputElement>(id)
 const canvas = $<HTMLCanvasElement>('view'), ctx = canvas.getContext('2d')!, view = { x: 0, y: 0, k: 2.2 }
-const NAMES: Record<Rule, string> = { right: 'right before left', yield: 'main street first', signals: 'signals', round: 'roundabout' }
+const NAMES: Record<Rule, string> = { right: 'right before left', yield: 'bigger street first', signals: 'signals', round: 'roundabout' }
 interface Street { k: number; line: Course; plan: Profile; major: number; times: number; flow: [number, number]; slow: number; over: number; from: number; to: number }
 interface Plot { kind: number; at: Point[]; body: Point[] }
 interface Scene { streets: Street[]; junctions: Junction[]; why: string[]; plots: Plot[]; cars: Cars; paths: Record<string, Path2D>; land: number[] }
 let city: City = CITIES[1], scene: Scene, running = !matchMedia('(prefers-reduced-motion: reduce)').matches, picked: { street?: number; node?: number } = {}
-const chosen = new Map<number, Rule>()
+const chosen = new Map<number, Rule>(), HOUR = EACH * PEAK
 
 const pairs = (q: number[]): Point[] => Array.from({ length: q.length / 2 }, (_, k) => [q[k * 2] / 10, q[k * 2 + 1] / 10] as const)
 const inside = (q: Point[], x: number, y: number) => { let is = false; for (let i = 0, k = q.length - 1; i < q.length; k = i++) if (q[i][1] > y !== q[k][1] > y && x < (q[k][0] - q[i][0]) * (y - q[i][1]) / (q[k][1] - q[i][1]) + q[i][0]) is = !is; return is }
@@ -27,13 +29,14 @@ const needs = (plots: Plot[], x: number, y: number, R: number) => {
 const build = () => {
   const streets: Street[] = city.streets.map(([from, to, major, times, a, b, slow, over, , q], k) => ({ k, from, to, major, times, flow: [a, b], slow, over, line: new Course(pairs(q)), plan: profile(major, times) }))
   const plots: Plot[] = city.plots.map(([kind, at, body]) => ({ kind, at: pairs(at), body: pairs(body) })), arms: Arm[][] = city.nodes.map(() => []), why: string[] = [], land: number[] = []
-  for (const s of streets) { arms[s.from].push({ link: s.k * 2, line: s.line, plan: s.plan, major: s.major, angle: 0, s: 1 }); arms[s.to].push({ link: s.k * 2 + 1, line: s.line.back(), plan: s.plan, major: s.major, angle: 0, s: 1 }) }
+  for (const s of streets) { arms[s.from].push({ link: s.k * 2, line: s.line, plan: s.plan, major: s.major, times: s.times, angle: 0, s: 1 }); arms[s.to].push({ link: s.k * 2 + 1, line: s.line.back(), plan: s.plan, major: s.major, times: s.times, angle: 0, s: 1 }) }
   const all = document.querySelector<HTMLInputElement>('input[name=rule]:checked')!.value
   const junctions = city.nodes.map(([X, Y], n) => {
     const x = X / 10, y = Y / 10, a = arms[n], room = a.length > 2 ? needs(plots, x, y, radius(a)) : { land: 0, blocked: false }
     // cars that arrive on an arm, an hour, at the usual traffic
-    let [rule, text] = suits(a, q => streets[q.link >> 1].flow[q.link & 1 ^ 1], room, a.some(q => streets[q.link >> 1].over > 0))
-    if (a.length > 2 && all !== 'suits') { rule = all as Rule; if (rule === 'yield' && !(a.some(q => q.major) && a.some(q => !q.major))) rule = 'right'; text = 'Chosen for all junctions.' }
+    for (const q of a) { const [px, py] = q.line.spot(Math.min(14, q.line.long / 2)); q.angle = Math.atan2(py - y, px - x) }
+    let [rule, text] = suits(a, room, a.some(q => streets[q.link >> 1].over > 0), all === 'tuned' ? q => [streets[q.link >> 1].flow[q.link & 1 ^ 1] * HOUR, streets[q.link >> 1].flow[q.link & 1] * HOUR] : undefined)
+    if (a.length > 2 && all !== 'suits' && all !== 'tuned') { rule = all as Rule; if (rule === 'yield' && !(new Set(a.map(rank)).size > 1)) rule = 'right'; text = 'Chosen for all junctions.' }
     if (a.length > 2 && chosen.has(n)) { rule = chosen.get(n)!; text = 'Chosen by you.' }
     why.push(text); land.push(room.land); return junction(x, y, a, rule)
   })
@@ -83,7 +86,7 @@ const draw = (streets: Street[], junctions: Junction[], plots: Plot[]) => {
       const { plan: p, line: l } = a, e = line(j, a), mid = p.middle / 2, right = -(mid + p.lanes * p.wide), c0 = j.rule === 'round' ? j.R + 4 : a.s + .3
       if (crossed(j, a) && c0 + ZEBRA < l.long * .5) for (let x = -p.kerb + .5; x < p.kerb - .3; x += 1) band('paint', l, x, x + .5, c0, c0 + ZEBRA)
       if (j.rule === 'signals') band('paint', l, right, p.middle ? mid : 0, e, e + .5)
-      if (j.rule === 'round' || j.rule === 'yield' && !a.major && j.arms.some(b => b.major)) for (let x = right + .2; x < -.5; x += .9) { const q = l.spot(e + 1.1, x), r = l.spot(e + 1.1, x + .6), t = l.spot(e + .2, x + .3); shape('paint', [[q[0], q[1]], [r[0], r[1]], [t[0], t[1]]]) }
+      if (j.rule === 'round' || j.rule === 'yield' && j.arms.some(b => rank(b) > rank(a))) for (let x = right + .2; x < -.5; x += .9) { const q = l.spot(e + 1.1, x), r = l.spot(e + 1.1, x + .6), t = l.spot(e + .2, x + .3); shape('paint', [[q[0], q[1]], [r[0], r[1]], [t[0], t[1]]]) }
       // arrows where lanes lead to different places
       if (j.rule !== 'round' && p.middle && l.long > 50) { const at = (s: number, o: number): Point => { const q = l.spot(e + s, o); return [q[0], q[1]] }; shape('arrow', [at(9, 0), at(5.5, 0), at(5, .8)], true); shape('arrow', [at(5.9, .75), at(5, 1), at(4.4, .5)], true) }
     }
@@ -134,7 +137,7 @@ const show = () => {
   } else $('why').textContent = ''
   if (s) {
     const p = s.plan, inUse = s.times ? `widened ${['', 'once', 'twice', 'three times'][s.times]}` : 'not widened', flow = s.flow[0] + s.flow[1]
-    rows('details', [[s.major ? 'Main street' : 'Side street', inUse], ['Between the plots', `${p.edge * 2} m`], ['Lanes each way', `${p.lanes}${p.middle ? ', and one to turn left' : ''}`], ['Cars a day in the count', num(flow)], ['Most the count allows', `${num(90000 / ((s.major ? 20 : 36) / 2 ** s.times) * 2)} a day`], ['A drive takes', `${(s.slow / 10).toFixed(1)} × the free time`]])
+    rows('details', [[s.major ? 'Main street' : 'Side street', inUse], ['Between the plots', `${p.edge * 2} m`], ['Lanes each way', `${p.lanes}${p.middle ? ', and one to turn left' : ''}`], ['Cars a day in the count', num(flow)], ['Takes at most, about', `${num(90000 / (s.major ? 20 : 36) * BEAR[s.major][s.times] * 2)} a day`], ['A drive takes', `${(s.slow / 10).toFixed(1)} × the free time`]])
     const half: [string, number, string][] = [['Pavement', p.walk, 'walk'], ['Parking, trees', p.bays ? BAY : 0, 'bay'], ['Cycle lane', p.cycle, 'cycle'], ...Array.from({ length: p.lanes }, (): [string, number, string] => ['Lane', p.wide, 'lane'])]
     const other = [...half].reverse(); if (p.bays === 1) { half[0] = ['Pavement', p.walk + BAY, 'walk']; half[1] = ['', 0, ''] }
     $('section').replaceChildren(...[...half, ['Turning, trees', p.middle, 'green'] as [string, number, string], ...other].filter(x => x[1] > 0).map(([name, wide, kind]) => { const d = document.createElement('div'); d.className = kind; d.style.flexGrow = String(wide); d.title = `${name}, ${wide.toFixed(2)} m`; d.textContent = wide.toFixed(1).replace('.0', ''); return d }))

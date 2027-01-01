@@ -8,6 +8,7 @@ import { Bank, BRIDGE } from './bank.ts'
 import type { Ground } from './ground.ts'
 import { Crime } from './crime.ts'
 import { Air } from './air.ts'
+import { BEAR } from './junctions.ts'
 import { Traffic } from './traffic.ts'
 import { Buses } from './buses.ts'
 import { PARK as COMMON, GROUNDWORK, STREET_COST, Services, KINDS, ESSENTIAL, SCHOOL, HOSPITAL, SECONDARY, VOCATIONAL, UNIVERSITY } from './services.ts'
@@ -2431,12 +2432,13 @@ export class Sim {
   wayFor(p: number) {
     const { map: m, traffic: t } = this, own = m.plink[p] & ~1
     if (own < 0) return Infinity
+    const bears = (e: number) => RUSH / (m.major[e] ? 20 : 36) * Math.min(1.25, .4 + .6 * this.quality) * BEAR[m.major[e]][t.lanes[e]]
     const out = (n: number, came: number, hops: number): number => {
       let best = 0
-      for (let j = m.inStart[n]; j < m.inStart[n + 1]; j++) { const e = m.inLink[j] & ~1; if (e === came || !t.built[e]) continue; const r = RUSH / t.headway[e]; if (r > best) best = Math.max(best, m.major[e] || !hops ? r : Math.min(r, out(m.from[e] === n ? m.to[e] : m.from[e], e, hops - 1))) }
+      for (let j = m.inStart[n]; j < m.inStart[n + 1]; j++) { const e = m.inLink[j] & ~1; if (e === came || !t.built[e]) continue; const r = bears(e); if (r > best) best = Math.max(best, m.major[e] || !hops ? r : Math.min(r, out(m.from[e] === n ? m.to[e] : m.from[e], e, hops - 1))) }
       return best
     }
-    const here = RUSH / t.headway[own]
+    const here = bears(own)
     return Math.min(here, out(m.from[own], own, 2)) + Math.min(here, out(m.to[own], own, 2))
   }
   /** cars that go to work from homes, or to work at firms, on so many m² */
@@ -2510,6 +2512,7 @@ export class Sim {
     const { map: m, traffic: t } = this
     if (t.lanes[e] >= WIDENINGS) return
     t.lanes[e]++; t.lanes[e ^ 1]++
+    t.rebuilt(m.from[e]); t.rebuilt(m.to[e])
     const margins = m.margin(e, m.half(e))
     for (const { p, lost } of margins) {
       const x = this.stripPrice(p, lost), own = this.plotOwner(p), left = 1 - lost / m.area[p]

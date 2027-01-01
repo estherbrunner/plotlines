@@ -1,3 +1,4 @@
+import { best, usual, rightOnly as reach, type Leg } from './junctions.ts'
 import { HALF, LANE, VERGE } from './streets.ts'
 
 // How a street is divided into lanes and pavements, and what its junctions look like (T113). Shapes only, in metres; y grows downwards as in the city seen from above.
@@ -17,7 +18,7 @@ export const BAY = 2
 /** what fits between the plots after 0 to 3 widenings. The first one takes no land: it uses the parking. */
 const PLANS: [lanes: number, wide: number, middle: number, cycle: number, bays: number][][] = [
   [[1, 3, 0, 0, 1], [1, 3, 3, 0, 0], [2, 3, 0, 0, 0], [2, 3, 3, 0, 0]],
-  [[1, 3.25, 0, 1.75, 2], [2, 3.25, 0, 0, 0], [2, 3.25, 3, 0, 0], [3, 3.2, 0, 0, 0]],
+  [[1, 3.25, 0, 1.75, 2], [2, 3.25, 0, 0, 0], [2, 3.25, 3, 0, 0], [3, 3, 3, 0, 0]],
 ]
 export const profile = (major: number, times: number): Profile => {
   const [lanes, wide, middle, cycle, bays] = PLANS[major][times], edge = HALF[major] + Math.max(VERGE, LANE * times), kerb = middle / 2 + lanes * wide + cycle
@@ -52,10 +53,18 @@ export class Course {
 }
 
 /** a street as seen from one of its ends */
-export interface Arm { link: number; line: Course; plan: Profile; major: number; angle: number; /** where the junction ends, metres from its middle */ s: number }
-/** right: whoever comes from the right goes first. yield: the main street does. */
+export interface Arm { link: number; line: Course; plan: Profile; major: number; /** how often it was widened */ times: number; angle: number; /** where the junction ends, metres from its middle */ s: number }
+/** right: whoever comes from the right goes first. yield: the bigger street does. */
 export type Rule = 'right' | 'yield' | 'signals' | 'round'
 export interface Junction { x: number; y: number; arms: Arm[]; rule: Rule; /** radius of a roundabout */ R: number }
+
+/** main streets before widened side streets before other side streets */
+export const rank = (a: { major: number; times: number }) => a.major ? 2 : +(a.times > 0)
+/** the kinds by their numbers in junctions.ts */
+export const KINDS: Rule[] = ['right', 'yield', 'signals', 'round']
+const leg = (a: Arm, q = 0, out = 0): Leg => ({ rank: rank(a), major: a.major, times: a.times, q, out })
+/** the arms one may turn into, by their place in the junction, where cars may only turn right */
+export const rightOnly = (j: { arms: Arm[]; rule: Rule }, i: number) => reach(j.arms.map(a => leg(a)), KINDS.indexOf(j.rule), i)
 
 export const turnOf = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const full = (a: number) => (a % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI)
@@ -102,19 +111,17 @@ export const floor = (j: Junction): Point[][] => {
 /** which arms have a crossing for pedestrians: where cars have to stop anyway, and once over the main street */
 export const crossed = (j: Junction, a: Arm) => {
   if (j.arms.length < 3 || j.rule === 'right') return false
-  if (j.rule !== 'yield' || !a.major) return true
-  const main = j.arms.filter(b => b.major); return a === main.reduce((x, b) => b.line.long > x.line.long ? b : x)
+  const top = Math.max(...j.arms.map(rank))
+  if (j.rule !== 'yield' || rank(a) < top) return true
+  const main = j.arms.filter(b => rank(b) === top); return a === main.reduce((x, b) => b.line.long > x.line.long ? b : x)
 }
 /** metres from the middle of the junction to where cars wait, and to where they leave it */
 export const line = (j: Junction, a: Arm) => j.rule === 'round' ? Math.min(j.R + .8, a.s) : j.arms.length < 3 ? a.s : a.s + (crossed(j, a) ? ZEBRA + STOP : .6)
-/** Which rule suits a junction, from its streets, the cars an hour and the room. */
-export const suits = (arms: Arm[], cars: (a: Arm) => number, room: { land: number; blocked: boolean }, bridge: boolean): [Rule, string] => {
-  const main = arms.filter(a => a.major), side = arms.filter(a => !a.major), sum = arms.reduce((a, x) => a + cars(x), 0), lanes = Math.max(...arms.map(a => a.plan.lanes)), small = side.reduce((a, x) => a + cars(x), 0)
+const WHY: Record<Rule, string> = { right: 'Only side streets that were never widened.', yield: 'Small side streets wait for the bigger street.', signals: 'A main street here has more than two lanes each way.', round: 'Several large streets, with two lanes each way at most.' }
+/** Which rule a junction gets: by its streets alone (Esther, 2027-01-01), or adjusted to the vehicles an hour that arrive and leave on each arm. */
+export const suits = (arms: Arm[], room: { blocked: boolean }, bridge: boolean, cars?: (a: Arm) => [number, number]): [Rule, string] => {
   if (arms.length < 3) return ['yield', 'No junction, the street only bends or changes its width.']
-  if (!main.length && sum < 900) return ['right', 'Only side streets, and few cars.']
-  if (main.length && main.length < 3 && side.length && (small < 160 || sum < 700)) return ['yield', 'Few cars come from the side streets.']
-  if (bridge) return ['signals', 'No room for a roundabout beside a bridge or tunnel.']
-  if (room.blocked) return ['signals', 'A building stands where a roundabout would need room.']
-  if (lanes === 1 && sum < 1900 || lanes === 2 && sum < 2600) return ['round', 'It lets this many cars through without signals.']
-  return ['signals', lanes > 2 ? 'Too many lanes for a roundabout.' : 'Too many cars for a roundabout.']
+  const tight = bridge || room.blocked, legs = [...arms].sort((a, b) => a.angle - b.angle).map(a => leg(a, ...(cars?.(a) ?? [0, 0] as [number, number]))), first = usual(legs, tight), last = cars ? best(legs, first, tight) : first, kind = KINDS[last]
+  if (last !== first) return [kind, `Saves drivers time here, compared with ${{ right: 'right before left', yield: 'priority for the bigger street', signals: 'signals', round: 'a roundabout' }[KINDS[first]]}.`]
+  return [kind, last === 2 && tight && !arms.some(a => a.major && a.times > 1) ? 'No room for a roundabout: a bridge, tunnel or building is in the way.' : kind === 'yield' && legs.some((_, i) => reach(legs, last, i)) ? 'Small side streets wait, and may only turn right.' : WHY[kind]]
 }

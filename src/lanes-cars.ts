@@ -1,4 +1,4 @@
-import { Course, line, turnOf, type Arm, type Junction, type Point } from './lanes.ts'
+import { Course, line, rank, rightOnly, turnOf, type Arm, type Junction, type Point } from './lanes.ts'
 import type { Rng } from './rng.ts'
 
 // Cars, lorries and buses that follow lanes and wait at junctions, for the test page of T113. Nothing here affects a running city.
@@ -54,7 +54,7 @@ export class Cars {
     if (out.length || !stay) c.next = out.find(w => (x -= w.flow + 1) <= 0) ?? out[0]
     if (!c.next && c.kind === 2) c.next = this.exits(n, c.way)[0]
   }
-  private exits(n: Node, w: Way) { return n.j.arms.length < 2 ? [] : n.j.arms.map(a => this.ways[a.link]).filter(x => x && x.id !== (w.id ^ 1)) }
+  private exits(n: Node, w: Way) { const only = n.j.arms.length > 2 ? rightOnly(n.j, n.j.arms.indexOf(w.arm)) : undefined; return n.j.arms.length < 2 ? [] : n.j.arms.filter((_, k) => !only || only.includes(k)).map(a => this.ways[a.link]).filter(x => x && x.id !== (w.id ^ 1)) }
   private turn(w: Way, to: Way): -1 | 0 | 1 { const t = turnOf(this.nodes[w.to].j.arms.find(a => a.link === to.id)!.angle - w.arm.angle - Math.PI); return this.nodes[w.to].j.arms.length < 3 ? 0 : t > .6 ? 1 : t < -.6 ? -1 : 0 }
   private pocket(w: Way) { const { j } = this.nodes[w.to]; return w.middle > 0 && j.arms.length > 2 && j.rule !== 'round' }
   /** the lanes from which one gets there */
@@ -93,7 +93,7 @@ export class Cars {
   private before(n: Node, b: Path, a: Path) {
     const d = turnOf(a.from.arm.angle - b.from.arm.angle)
     if (n.j.rule === 'signals') return a.turn < 0 && b.turn >= 0
-    if (n.j.rule === 'yield' && a.from.major !== b.from.major) return b.from.major > a.from.major
+    if (n.j.rule === 'yield' && rank(a.from.arm) !== rank(b.from.arm)) return rank(b.from.arm) > rank(a.from.arm)
     return Math.abs(d) > 2.3 ? a.turn < 0 && b.turn >= 0 : d > 0
   }
   /** what a signal shows: 0 red, 1 amber, 2 green */
