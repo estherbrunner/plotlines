@@ -20,60 +20,19 @@ None open. Those made are in `DECISIONS.md`.
   - Lane through the park (month 319): paving of bent lanes covered land beside them.
   - Measured in three new cities after 18 years: private plots with more than eight corners 34 before and 13 now on average, hollow plots 22 and 13, places narrower than 6 m 46 and 37. No overlaps.
   - Twelve cities after 60 years: population, wellbeing, commute and debt as before, within chance (61,000 people instead of 59,000). All long checks passed; the twelve cities there are 3% larger in sum.
-  - Look at: gaps in a city older than four years; the last plots in a block; the town hall.
-- [ ] T123: streets and lanes are laid only where they open land, and given up where nobody needs them.
-  - Planning (Esther, 2026-12-31): new side streets and lanes should give as much land as possible that can be sold in pieces large enough to build on. At the founding, 30 of 127 side streets in cities 1 and 29 served no plot that had no other street, and about half of the lanes. A new side street now has to open at least 700 m² in one piece beside it, or be three times as short as the way there is. The founding offers the same amount of land with 37% fewer side streets, and 6 of them serve nobody alone.
-  - Not done: larger pieces where factories may stand. At 2,500 m² only 17 side streets were left, and cities without side streets grew less before (T120, second findings). Halls join plots and reach back into open land instead.
-  - Cleanup: every two years the city looks at each side street and lane. It gives one up if every plot there has another street, no building faces it, no land is left to sell there, at most 60 cars a day use it, and the way round is no longer than 500 m. The plots along one side reach over it, with their own sides drawn on, and pay for the land; parks get it for nothing. Buildings stay where they are.
-  - It stays if the neighbours could only take it with a step in their plot, or if a public building other than a park would have to take it. A footpath instead of the street (Esther's first idea) was not needed so far.
-  - Measured in cities 10 to 40 years old, founded before this: 2 to 5 streets and 1 to 5 lanes given up in two years. No overlaps, no plot without a street.
-  - Cities saved before 2026-12-31 open again: they were refused since T120 step 3, because the check compared the plots at the founding. Now it compares the land only.
-  - A loaded city could take a slightly different course than the one saved, as it still took some plots for courtyards that were none. No longer.
-  - Measured over twelve starts and 60 years: 4% fewer people, within chance (0.9 standard errors). All twelve test cities pass 100 years, with 3% more people on average. A first version crashed in one of the starts after 38 years, because an empty plot stayed linked to a street given up; now a street stays unless every plot there can use another one.
-  - Look at: whether new cities have enough side streets; whether blocks are still too deep anywhere; gardens where a street was.
-- [ ] T120, step 3: owners sell land their building does not need. Seems to work, rare but it happens; Esther goes on testing (2026-12-31).
-  - Whoever has just bought a building may sell land beside or behind it: as a plot of its own, to a neighbour, or back to the city. The building stays where it is, at least 3 m from the new border.
-  - That alone was rare, 2 of 525 sales. So whoever wants to build next door may now buy just the spare part, instead of the neighbour's whole plot with the house on it.
-  - Measured in cities 29 and 1: 7 and 13 plots split in 20 years; it was 10 and 16 before nobody wanted L-shaped plots any more. No building moves or stands outside its plot, and no plots overlap.
-  - Measured with the fifth to seventh findings below: no difference beyond chance over twelve starts and 60 years (people +6%, 1.2 standard errors). All twelve test cities pass 100 years, with 4% fewer people on average. The weakest one, which starts with 5000 people, reaches 27,000 instead of 49,000 and loses 30% of its people at its worst, 18% before.
-  - Look at: hedges that move while the house stays; whether it happens often enough.
-- [ ] T120, step 2: the running city divides its blocks by the plot rules. Much better, some fine-tuning may follow (Esther, 2026-12-31).
-  - Buyers cut their plot from what is left of the block, the last one takes what nobody else could use and pays for it, and dead-end lanes open the land inside. Hedges and gardens follow the new outlines. Whoever wants to build larger may now also buy the plot behind.
-  - Cities saved before this cannot be opened any more.
-  - A lane costs the city nothing so far, and traffic is counted on the street it leaves.
-  - Measured over twelve starts: 17% fewer people after 30 years (5.9 standard errors), 13% after 45, 10% after 60 (2.2 standard errors); wellbeing equal or better, shorter ways to work, less debt. There are about 30% fewer, larger plots at the start, so fewer owners build at a time, and the city lays fewer new streets. Founding a city takes about 10 s instead of 6 s.
-  - First finding (Esther, 2026-12-30, `inbox/T120-ponds-along-road.png`, `T120-landfill-along-road.png`): settling ponds, landfill and coal plant stood in a row along the street. The founders had filled every plot with houses first and then cleared a row of them, half a hectare instead of three to five. Now power plants, waste and sewage get one large plot behind those at the street, with a drive nine metres wide. Existing works stay where they are until they are replaced. Not yet for prisons. Twelve starts: no fewer people after 60 years.
-  - Second findings (Esther, 2026-12-31, `inbox/T120-not-facing-street.png`). The shapes of the plots are fine.
-    - Behind other plots, reached by a lane only: homes, offices, workshops, building firms, small factories, water, power, waste, sewage and bus depots. Not shops, restaurants, doctors, hotels, large factories, or public buildings and parks. Whoever is there already may stay.
-    - A building faces a main street before a side street, and that before a lane. Before, 29 of 749 in one test city faced another street than their plot belonged to, so their distance to the street was wrong too.
-    - Side streets had nearly disappeared: 8 to 10 km after 60 years instead of 26 to 32. Blocks were sold through at once and counted as land that needs no street. Now founders divide large blocks, only strips along the streets are sold while a side street still fits through, planners keep its way free, and the city pays for the strip it takes, not for whole plots. Lanes come only where no side street fits.
-    - The strips kept for side streets belong to the city (Esther, 2026-12-31): nobody can buy them, and they show as red strips in the Analysis map. If the city needs the place for a large facility, that land costs nothing and the side street is given up; it sells the rest of the strip, also where no side street fits any more.
-    - No plot reaches into water any more, and none overlaps another.
-  - Third finding (Esther, 2026-12-31, city 29, year 250, `inbox/2026-12-31-093551-…`): the land inside blocks was never developed, and every plot had the usual depth, so no large factory was built.
-    - Inside blocks: that city ran without the side streets above. In cities 29 and 1, a quarter of the land within 600 m of the centre still belonged to nobody after 45 years; now it is 5 to 6%.
-    - Depth: until T120, whoever planned a hall could buy open land up to 115 m back from the street. Step 2 lost that, and sold only strips 36 m deep. Halls can reach back again, and about a third of all buyers go further back than the usual depth where there is open land behind. Large halls after 40 years: 22 and 10; before T120 29 and 12, with step 2 only 2 and 2.
-    - Measured with both findings: over twelve starts 15% more people after 60 years (4.4 standard errors), wellbeing equal by then (lower after 30 years, 1.8 standard errors), ways to work 4% longer. After 100 years the twelve test cities have 15% more people on average.
-    - The city could lay out a large plot on top of one it had built on, where their sides lay exactly on each other. No longer.
-  - Fourth finding (Esther, 2026-12-31, city 29, year 19, `inbox/2026-12-31-124249-…`), reproduced exactly: a block of flats with a restaurant on the ground floor stood in a courtyard, its access looked broken, and it stood right at the border.
-    - Its plot reached the street with a strip ten metres wide, so it counted as standing at the street. Now a building that begins more than 12 m behind the front of its plot counts as behind others, with the same rules as at a lane. Homes, offices and bus depots there are fine, restaurants, doctors and parks are not (Esther, 2026-12-31).
-    - Such a strip is now an asphalt drive like the lanes, from the street to the building.
-    - Every wall stands at least 3 m from the land of a neighbour, also in public buildings. Roof edges reach out further, and garages and sheds may be nearer. A plot too small for that stays empty until a neighbour buys it: 7 of 684 after 18 years.
-    - Measured: no difference beyond chance over twelve starts and 60 years (people −5%, 1.0 standard error). After 100 years the twelve test cities have 3% fewer people on average.
-    - Shops already in courtyards of saved cities stay until they close. Buildings there move away from the border at once.
-  - Fifth finding (Esther, 2026-12-31, city 29, year 27, `inbox/2026-12-31-143533-…`), reproduced exactly: the drive to a courtyard ran through the neighbour's garden, and the building there still stood right on the border.
-    - The drive left the street at a right angle, but the strip of land to the courtyard was oblique. Now it follows the strip.
-    - The building stood 3.25 m from the border, which looks like nothing beside a block 120 m long. Behind others, private buildings now keep up to 6 m. Elsewhere, 20 to 25 of about 620 buildings stood only 2.4 m away at their front; no longer.
-  - Sixth finding (Esther, 2026-12-31, city 29, year 94, `inbox/2026-12-31-145601-…`): plots reach back at varying depths and have more than four corners. Most steps came from joining neighbours of unequal depth. Now all buyers of a strip go equally far back, joined plots are filled up from open land or not joined, and scraps no longer make an L. Clear steps after 45 years: 15.5% of the private plots before, 7.5% now. Existing plots in saved cities keep their shape.
-  - Seventh finding (Esther, 2026-12-31): strips kept for side streets reached across the street they start from and cut notches into the plots opposite. They began 12 m behind the middle of the street; now they begin at the middle. Plots with a notch towards the street after ten years in three cities: 7% before, about 1% now. Notches in saved cities stay.
-  - Found by the long checks (2026-12-31): one test city's land price rose to 107 million after 75 years and the city got trillions. Plots taken off the map for a planned side street could still be given scraps of land, so they grew from nothing and their price was divided by almost nothing. The bug came with the side streets, so cities saved since then may have it. Now plots taken off the map get nothing.
-  - Look at: side streets in a new city and as it grows; large halls at the outskirts; what stands at lanes, and which way it faces; the shapes of plots as the city grows; lanes; very large gardens or yards where one owner took the rest of a block; whether growth feels too slow.
+  - Second step (Esther, 2027-01-01: much improved, but some gaps and too complex plots remain). Whoever plans to renew or to build looks at the shape of their plot, on average every three years:
+    - Two neighbours draw a new, straight border between their buildings, and share the land of nobody that lies between them. Each pays for what they get.
+    - What makes a plot odd is cut off and goes to the neighbour it suits. Esther suggested that the neighbour picks it up with their next plan; here it changes hands at once, so that no new gaps appear. If it makes a good plot of its own, it becomes one.
+    - Whoever builds can also buy land next door that belongs to nobody, for a larger building.
+    - Parks take part. Other public buildings keep their plots.
+    - Measured in city 29 from year 74 on, six years with and without: plots with more than six corners 186 instead of 271, hollow plots 35 instead of 49. In three new cities after 18 years: plots with more than eight corners 7 instead of 13, hollow 10 instead of 13. No overlaps.
+  - Look at: gaps and odd plots in the middle of a city, now and about ten years later; the last plots in a block.
 
 ## Next
 
-1. T120: plots cut from the block as they are bought. Replaces the jagged outlines of T100, which works in principle and is closed (Esther, 2026-12-30). All three steps are done and wait for a test.
-2. T123: side streets hardly anybody uses give way. Works in principle (Esther, 2027-01-01); the awkward plots it left are T124.
-3. T122: fewer, larger parks that serve more people.
-4. T113: realistic streets and a basic traffic simulation that works for cities up to 200,000 people. First the plot fixes (T124), then this (Esther, 2027-01-01). In the separate branch `streets`.
+1. T124: plots without gaps and with simple shapes. Two steps are done and wait for a test.
+2. T122: fewer, larger parks that serve more people.
+3. T113: realistic streets and a basic traffic simulation that works for cities up to 200,000 people. First the plot fixes (T124), then this (Esther, 2027-01-01). In the separate branch `streets`.
 
 T92 (trees) fits in whenever a small graphics task does.
 
@@ -134,19 +93,6 @@ Decided on 2026-12-25: lands differ in difficulty, but on none may a city be doo
 
 The street pattern stays as it is (Esther, 2026-12-28). Widening works: of 348 jammed streets, 27 were still jammed a year later and 43 after five years. But they then carry about 65% more cars, and jams appear elsewhere, mostly in the centre and in new industrial zones. Most time in jams is lost by people driving to work, only 1 to 6% by lorries. Shopping trips are not counted.
 
-- [ ] T120 Plots cut from the block as they are bought (Esther, 2026-12-30, `inbox/T120-plots-proposal.png`, `inbox/2026-12-30-165215-…`). Until step 2, plots were cut along a street in advance, and since T100 owners filled the gaps with rays, which left jagged hedges like fingers. Esther's rules:
-  - Whoever comes first decides the width and depth of their plot.
-  - If that leaves too little for another plot with a house, they have to buy all the land to the next street, behind and at the sides. That rest of the block is part of the price of the plot.
-  - Those who come later buy a piece of what is left in the block.
-  - Where a building is sold with its plot, the owners may split it and sell parts to neighbours or back to the city.
-  - Every plot and all land left over faces a street. Where land inside the block belongs to nobody, room for a dead-end access lane is spared to reach it: as wide as a side street before it is first widened (10 m), never widened, without pavements.
-  - Outlines as simple as possible, right angles preferred.
-  - Refined after the first test page (Esther, 2026-12-30, `inbox/T120-plots-feedback.png`): buyers prefer four corners, all between 75° and 105°, that meet existing corners or edges. They have to buy land that would otherwise leave a corner below 30° or a neck narrower than 10 m in what remains, up to the next plot.
-  - Access lanes follow the edges of existing plots. Whoever does not buy the whole courtyard leaves room for the lane to go on to the rest.
-  - Refined again (Esther, 2026-12-30, `inbox/T120-orphan-triangle.png`, `T120-neck.png`, `T120-lane-end.png`): land that would touch the rest only in a point goes with the plot; what remains is nowhere narrower than 20 m, except room kept for a lane; a lane ends where the last other lane leaves it, and a neighbour buys the stub.
-  - Step 1 is done, Esther finds the shapes much better (2026-12-30): only drawn, on a test page (`plots.html`), blocks from real cities divided by these rules, for Esther to judge. Step 2, in the simulation instead of the rows of plots and the rays, waits for a test (2026-12-30), and so does step 3, splitting and selling parts (2026-12-31).
-  - Still open: whoever cannot pay for the whole rest of a block should choose another size or place.
-- [ ] T123 Side streets with no or hardly any traffic are given up (Esther, 2026-12-30, city 29, year 137, `inbox/2026-12-30-172322-…`: a dead end runs into the middle of a park). The park grows, or neighbours buy the land; if nobody wants it, it becomes a footpath to the park. No plot may lose its only street. With T120. Extended to access lanes and to the planning of new streets (Esther, 2026-12-31). Waits for a test.
 - [ ] T107 Roads to other towns take credible routes (Esther, `inbox/2026-12-29-132403-…`, city 1, year 209). The road leaving in the south-east follows the coast, turns north through a side valley past three lakes and ends in a tunnel, though the land looks flat enough for a direct way along the coast or past the first lake. Find out where it is meant to lead, and what makes the direct way dearer. Saved cities keep the roads they have, or can no longer be opened: check first.
 - [ ] T113 Realistic streets and traffic (Esther, 2026-12-29). A direction for now, to be split into tasks that can be tested one by one. A first order:
   - Streets drawn with lanes, pavements and pedestrian crossings, at widths that match the lanes the simulation counts. The building line keeps the room for them. Before it is widened, a main street leaves a narrow green gap to the front gardens (Esther, 2026-12-30): the street should reach the gardens at any width.

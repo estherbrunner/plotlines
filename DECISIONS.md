@@ -371,7 +371,7 @@ When and how to add or change an entry: see Decisions in `WORKFLOW.md`.
 
 ### Plots are cut from the block as they are bought
 
-- **Date:** 2026-12-30, being tested
+- **Date:** 2026-12-30, confirmed by Esther on 2027-01-01
 - **Decision:** The first buyer decides width and depth. The last one takes what nobody else could use behind their own front (see No land is left between plots). Dead-end lanes open the land inside.
 - **Reason:** Plots cut in advance left gaps. Selling the gaps to the neighbours (T100) left hedges like fingers. Price: 17% fewer people after 30 years, 10% after 60, and older saved cities no longer open.
 - **Rejected:** Rows of plots cut in advance; leftover strips for the neighbours (**both replaced**, the second on the day it was built).
@@ -379,7 +379,7 @@ When and how to add or change an entry: see Decisions in `WORKFLOW.md`.
 
 ### Side streets through large blocks, on land the city keeps
 
-- **Date:** 2026-12-31, being tested
+- **Date:** 2026-12-31, confirmed by Esther on 2027-01-01
 - **Decision:** Where a side street fits through a block, only strips along the streets are sold, and planners keep its way free. That land belongs to the city. It gives it up if a large facility needs the place, and sells the rest. The strip begins at the middle of the street it leaves and never cuts into the plots opposite.
 - **Reason:** Blocks were sold through at once, side streets nearly disappeared, and a quarter of the land near the centre belonged to nobody after 45 years. Now it is 5 to 6%, and cities have 15% more people after 60 years.
 - **Rejected:** Selling whole blocks at once (**replaced**); dead-end lanes where a street would fit.
@@ -387,7 +387,7 @@ When and how to add or change an entry: see Decisions in `WORKFLOW.md`.
 
 ### Streets exist to open land that can be built on
 
-- **Date:** 2026-12-31, being tested
+- **Date:** 2026-12-31, confirmed by Esther on 2027-01-01
 - **Decision:** A new side street has to open at least 700 m² in one piece, or shorten a way to a third. Side streets and lanes on which no plot, no building and hardly any traffic depends are given up, and the plots along one side buy the land.
 - **Reason:** Esther: side streets and lanes should give as much land as possible that is large enough for the buildings the city wants there; giving them up is the cleanup after plots were joined, or after wrong planning. A quarter of the founders' side streets served no plot without another street. The numbers (700 m², 60 cars a day, 500 m round, every two years) are Claude's.
 - **Rejected:** Larger pieces where factories may stand: too few side streets were left. Giving up streets that a building faces: it would stand with its front to a garden.
@@ -395,7 +395,7 @@ When and how to add or change an entry: see Decisions in `WORKFLOW.md`.
 
 ### Buyers go as deep as they need
 
-- **Date:** 2026-12-31, being tested
+- **Date:** 2026-12-31, confirmed by Esther on 2027-01-01
 - **Decision:** A factory may reach up to 115 m back into open land. Along about a third of the strips all buyers go deeper than usual, and equally far.
 - **Reason:** With strips 36 m deep hardly any large factory was built.
 - **Rejected:** One usual depth for all (**replaced**). A depth of their own for every third buyer (**replaced**): it left steps in the land beside and behind them.
@@ -403,7 +403,7 @@ When and how to add or change an entry: see Decisions in `WORKFLOW.md`.
 
 ### Plots have four corners where possible
 
-- **Date:** 2026-12-31, being tested
+- **Date:** 2026-12-31, confirmed by Esther on 2027-01-01
 - **Decision:** Buyers avoid corners that point inwards. Neighbours of unequal depth are joined only if open land behind fills the step. Scraps that would make a plot L-shaped stay with nobody.
 - **Reason:** Esther asked for simple shapes. In city 29, 15.5% of the private plots had a clear step after 45 years, now 7.5%.
 - **Rejected:** Forbidding steps altogether: the last buyer still has to take what nobody else could use.
@@ -417,9 +417,17 @@ When and how to add or change an entry: see Decisions in `WORKFLOW.md`.
 - **Rejected:** One buyer for all that is left of a block, **replaced**. Filling every scrap: plots would get steps and thin strips.
 - **Source:** T124; reports of 2027-01-01
 
+### Plots are tidied up when their owners plan to build or renew
+
+- **Date:** 2027-01-01, being tested
+- **Decision:** Owners then buy land of nobody next door, and give away what makes their plot odd. Two neighbours may draw a new, straight border between their buildings, and share the gap between them. Nobody's plot may get a worse shape in such a deal without at least as much gained next door, buildings stay where they are, and each pays for what they get at the price of open land.
+- **Reason:** Plots get simpler over time (Esther). Most gaps lay between two plots of which neither could take them alone.
+- **Rejected:** Putting the part that is cut off up for sale until a neighbour plans to build, as Esther first suggested: it would be a new gap for years. It changes hands at once (Claude's choice).
+- **Source:** T124
+
 ### Nothing the public has to find stands in a courtyard
 
-- **Date:** 2026-12-31, being tested
+- **Date:** 2026-12-31, confirmed by Esther on 2027-01-01
 - **Decision:** A building counts as behind others if only a lane leads to it, or if it begins more than 12 m behind the front of its plot, with a drive of its own. There may be homes, offices, workshops, small factories, utilities and bus depots, but no shops, restaurants, doctors, hotels, parks or public services. A building faces a main street before a side street, and that before a lane.
 - **Reason:** Inferred: visitors have to find such places from the street.
 - **Rejected:** None recorded.
@@ -427,7 +435,7 @@ When and how to add or change an entry: see Decisions in `WORKFLOW.md`.
 
 ### Three metres to the neighbours
 
-- **Date:** 2026-12-31, being tested
+- **Date:** 2026-12-31, confirmed by Esther on 2027-01-01
 - **Decision:** Every wall stands at least 3 m from the land of a neighbour, also in public buildings. Private buildings behind others keep up to 6 m if their plot is large enough. Roof edges may reach out further; garages and sheds may stand nearer (confirmed by Esther, 2026-12-31). Where a plot is too narrow, nobody builds until a neighbour buys it.
 - **Reason:** A block of flats stood right at the border. That some owners need larger plots is intended. Measured over twelve starts, cities do not get smaller beyond chance.
 - **Rejected:** Leaving 60 cm (**replaced**). The 6 m are Claude's choice, not yet confirmed: a long block 3 m behind a hedge still looked as if it stood on the border.
@@ -435,7 +443,7 @@ When and how to add or change an entry: see Decisions in `WORKFLOW.md`.
 
 ### Owners sell land their building does not need
 
-- **Date:** 2026-12-31, being tested
+- **Date:** 2026-12-31, confirmed by Esther on 2027-01-01
 - **Decision:** Whoever buys a building may sell the land beside or behind it, if it is worth more to somebody else: as a plot of its own, to a neighbour, or back to the city where the land behind is still open. Whoever wants to build next door may also buy just such a part. The building stays where it is, at least 3 m from the new border, and 10 m from one behind it.
 - **Reason:** Those who come first take large plots, and houses on them use about a third of what they could. The rule of selling parts is Esther's; that somebody who builds next door may ask for a part at any time is Claude's addition, because sales alone led to 2 splits in 525.
 - **Rejected:** Splitting only when a building is sold (too rare).
@@ -511,7 +519,7 @@ When and how to add or change an entry: see Decisions in `WORKFLOW.md`.
 
 ### Dirty plants behind the houses
 
-- **Date:** 2026-12-30, being tested
+- **Date:** 2026-12-30, confirmed by Esther on 2027-01-01
 - **Decision:** Power, waste and sewage plants get one large plot inside a block, with a drive.
 - **Reason:** They stood in a row along the street, on half a hectare instead of three to five.
 - **Rejected:** None recorded.

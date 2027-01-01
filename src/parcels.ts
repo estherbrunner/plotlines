@@ -187,6 +187,19 @@ export const united = (list: Piece[]): Piece | undefined => { const [p, ...more]
 export const proper = (p: Piece) => simple(p) && !sharp(p) && necks(p, 12) === 0 && jagged(p) < 1.45 && corners(p) <= 8
 /** how odd a plot is, 0 for four corners near right angles */
 export const odd = (p: Piece) => skewed(p) + Math.max(0, corners(p) - 4) + (jagged(p) - 1) * 4
+/** how badly a plot is shaped: odd, with steps, strips and points; 0 for four corners near right angles. Nobody's plot may get worse in a deal that is meant to tidy up. */
+export const messy = (p: Piece) => odd(p) + 8 * Math.max(0, hollow(p) - .02) + 1.5 * sharp(p) + Math.min(2, necks(p, THIN))
+/** Straight cuts that could make a plot simpler: along its own sides where they meet a corner that points inwards, and along or square to its front at any corner. */
+export const cuts = (p: Piece): { o: Point; n: Point }[] => {
+  const N = p.at.length, out: { o: Point; n: Point }[] = [], f = face(p), add = (o: Point, x: number, y: number) => { const l = Math.hypot(x, y); if (l > .1 && !out.some(c => Math.abs(c.n[0] * y / l - c.n[1] * x / l) > .999 && Math.abs((o[0] - c.o[0]) * c.n[0] + (o[1] - c.o[1]) * c.n[1]) < .3)) out.push({ o, n: [-y / l, x / l] }) }
+  const a = f && p.at[f.k], b = f && p.at[(f.k + f.n) % N]
+  for (let k = 0; k < N; k++) {
+    const c = p.at[k], h = p.at[(k + N - 1) % N], j = p.at[(k + 1) % N]
+    if (angle(p, k) > 190) { add(c, c[0] - h[0], c[1] - h[1]); add(c, j[0] - c[0], j[1] - c[1]) }
+    if (a && b && Math.abs(angle(p, k) - 180) > 12) { add(c, b[0] - a[0], b[1] - a[1]); add(c, a[1] - b[1], b[0] - a[0]) }
+  }
+  return out
+}
 /** corners so sharp that nothing fits there, degrees */
 const SPIKE = 14
 /** a plot has no strips narrower than this beside or in front of another, metres */
@@ -211,8 +224,8 @@ export const leftovers = (land: Piece[], plots: Map<number, Piece>): { land: Pie
 }
 /** how far back an owner may have to buy land that nobody else can use; where there is more between two rows of plots, each row gets half */
 const BACK = 30
-/** What plot p becomes with the land behind or beside it that is too narrow for a plot of its own, up to those opposite. Its sides go straight on. `free`: what is left of a piece once plots, streets, lanes and strips kept for streets are taken out. */
-export const reach = (p: Piece, free: (q: Piece) => Piece[]): Piece | undefined => {
+/** What plot p becomes with the land behind or beside it that is too narrow for a plot of its own, up to those opposite. Its sides go straight on. `free`: what is left of a piece once plots, streets, lanes and strips kept for streets are taken out. `any`: also land that would do for a plot of its own, as whoever builds may want it. */
+export const reach = (p: Piece, free: (q: Piece) => Piece[], any = false): Piece | undefined => {
   const N = p.at.length, turn = (k: number) => Math.abs(angle(p, k) - 180) > 25
   let best: Piece | undefined, low = Infinity
   for (let k = 0; k < N; k++) {
@@ -225,7 +238,7 @@ export const reach = (p: Piece, free: (q: Piece) => Piece[]): Piece | undefined 
       const v = on(p.at[(k + N - 1) % N], c), w = on(p.at[(k + n + 1) % N], d), far = 2 * BACK + 1, band: Piece = { at: [...line.slice().reverse(), pt(c[0] + v[0] * far, c[1] + v[1] * far), pt(d[0] + w[0] * far, d[1] + w[1] * far)], by: Array.from({ length: n + 3 }, () => LAND) }
       if (!simple(band)) continue
       const gap = free(band).filter(along).sort((a, b) => area(b) - area(a))[0]; if (!gap || area(gap) < 15) continue
-      const all = deep(gap), low0 = Math.min(0, ...line.map(off)); if (all > 2 * BACK || homely(gap)) continue
+      const all = deep(gap), low0 = Math.min(0, ...line.map(off)); if (all > 2 * BACK && !any || !any && homely(gap)) continue
       for (const t of all > BACK ? [.5, .35, .2] : [1, .8, .6, .4, .2]) {
         const y = low0 + (all - low0) * t, part = t < 1 ? split(gap, pt(c[0] + out[0] * y, c[1] + out[1] * y), [-out[0], -out[1]])[0].filter(along).sort((a, b) => area(b) - area(a))[0] : gap
         if (!part || area(part) < 15) continue

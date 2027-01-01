@@ -143,6 +143,8 @@ flowchart TD
 
 **Closing gaps.** `giveWay()` also asks `CityMap.gap()` for each plot every four years. `reach()` in `parcels.ts` draws the plot's sides on into land too narrow for a house. `cropLane()` cuts lanes where a side street crosses them, and `ownLane()` gives a short one to the only plot it serves. All of them hand over land through `Sim.hand()`.
 
+**Tidying plots.** `land()` lets about a third of the owners a year look at the shape of their plot. `messy()` in `parcels.ts` says how odd one is. `Sim.border()` draws a new border with a neighbour (`CityMap.adjust`), including the land of nobody between them (`nooks`), and `Sim.trim()` cuts off what makes a plot odd (`simpler`) for whoever it suits (`taker`). Before a new building is planned, `joining()` also tries the land of nobody next door (`gap(p, true)`).
+
 **Splitting.** `CityMap.spare()` lists what can be cut off beside or behind a building. `Sim.partition()` offers it when a building has been sold, and `Sim.joining()` lets whoever builds next door buy it. `redraw()` changes the outlines.
 
 **Public buildings.** `Services.search()` first looks for plots to join (`lot`) or, for plants, a large site behind the houses (`CityMap.sites`). Neither may touch built plots. Only at the founding may a site clear houses.

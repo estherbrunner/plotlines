@@ -2,7 +2,7 @@ import { Accounts, BUILDING, CULTURE, DEPARTMENTS, EDUCATION, FINANCE, INCOME, P
 import { Rng, hash, unit as h01 } from './rng.ts'
 import { CityMap, extent, BLOCK, ENOUGH, TILE, type Lot } from './map.ts'
 import { HALF, LANE, WIDENINGS, type Branch } from './streets.ts'
-import { hidden, lot, odd, stretch } from './parcels.ts'
+import { hidden, lot, odd, stretch, messy } from './parcels.ts'
 import { area as extentOf, hollow, STEPPED, type Piece } from './blocks.ts'
 import { Bank, BRIDGE } from './bank.ts'
 import type { Ground } from './ground.ts'
@@ -2408,6 +2408,7 @@ export class Sim {
           const o2 = this.plotOwner(p)
           this.fromOutside(o2 < 0 ? cost + land : cost + land - equity)
           if (this.bCls[p] >= 0) this.demolish(p)
+          if (!join) this.trim(p, false, rest => { const q = lot(rest), x = q && this.design(p, extentOf(rest), m.slope[p], occ, yieldNeed, undefined, q, hidden(rest), rest); if (!x || x.value < best * .85 || x.cost > cost) return false; plan = x; return true })
           if (join) for (const q of join.plots) { const v = this.bLand[q]; this.buyPlot(q, this.asks(q)); this.absorb(p, q, v) }
           if (join?.slice) { const { of, rest, all } = join.slice; this.yieldTo(of, rest, join.price); this.bLand[p] += join.price; m.redraw(p, all) }
           if (join?.deep) { this.fromOutside(-join.more!); this.bLand[p] += join.more!; m.redraw(p, join.deep) }
@@ -2420,6 +2421,7 @@ export class Sim {
       if (!dry && h01(o.seed, p, month, 74) < .3) {
         this.refit(p, occ, yieldNeed)
       }
+      if (!dry && h01(o.seed, p, month, 78) < .35) { this.border(p, true); for (let k = 0; k < 4 && this.trim(p, true); k++); }
       if (own >= 0 && (this.hCash[own] < -4000 || r.next() < .02)) this.sell(p, own, r)
       else if (own < 0) this.offer(p, r)
       if (this.plotOwner(p) !== own && !dry) this.partition(p, occ, yieldNeed)
@@ -2538,6 +2540,14 @@ export class Sim {
       }
     }, works = this.allows(m.pnode[p], 2)
     if (works) reach(m.shapes[p]!, false)
+    // land next door that belongs to nobody
+    if (alone.value * luck > old * .7 && alone.value > 0) {
+      const to = m.gap(p, true), quad = to && lot(to)
+      if (to && quad) {
+        const B = extentOf(to), more = (B - A) * Math.max(20, this.bLand[p] / A * RAW), plan = this.design(p, B, rise / A, occ, yieldNeed, undefined, quad, hidden(to), to), gain = plan.value - more
+        if (gain > Math.min(best, alone.value) && plan.value * luck > plan.cost * .08 && plan.value * luck - more > old * 1.1) { best = gain; found = { plan, plots: [], price: more, deep: to, more } }
+      }
+    }
     while (plots.length < JOIN) {
       // the neighbour that suits best and asks least
       let q = -1, low = Infinity, land: Piece | undefined
@@ -2632,6 +2642,57 @@ export class Sim {
     else if (to === -1) { const k = m.found(part); if (k !== undefined) { this.blank(k); this.admit(k); this.bLand[k] = Math.max(price, B * 20) } else this.again.add(m.plink[p]) }
     else { this.cityCash -= price; this.fromOutside(-price); this.accounts.add(PLANNING, BUILDING, -price); m.freed += B; this.again.add(m.plink[p]) }
   }
+  /** who next door would take a piece of land of plot p without getting a worse plot themselves: whoever it suits best; -1: it makes a plot of its own */
+  private taker(p: number, part: Piece): number | undefined {
+    const { map: m, services } = this
+    let to: number | undefined, low = .05
+    for (const k of m.beside[p]) {
+      if (!this.ready[k] || this.bBusy[k] || this.bPub[k] || this.bHeld[k] || m.site[k] || services.eyed(k)) continue
+      const u = m.united(k, part); if (!u || !lot(u)) continue
+      const x = messy(u) - messy(m.shapes[k]!); if (x < low) { low = x; to = k }
+    }
+    return to ?? (m.alone(part) && messy(part) < 1 ? -1 : undefined)
+  }
+  /** Whoever plans to renew or to build also looks at the shape of the plot (Esther, 2027-01-01): what makes it odd goes to the neighbour it suits, at the price of open land. `stays`: so does the building. */
+  private trim(p: number, stays: boolean, fits: (rest: Piece) => boolean = () => true) {
+    const { map: m } = this; if (messy(m.shapes[p]!) < .5) return false
+    const deal = m.simpler(p, parts => { const to = parts.map(q => this.taker(p, q)); return to.every((k, i) => k !== undefined && (k < 0 || to.indexOf(k) === i)) }, stays && this.bCls[p] >= 0 ? this.stands(p) : undefined); if (!deal || !fits(deal.rest)) return false
+    const A = m.area[p], each = Math.max(20, this.bLand[p] / A * RAW)
+    const takers = deal.parts.map(q => this.taker(p, q))
+    this.hold(p); m.redraw(p, deal.rest); this.bLand[p] *= m.area[p] / A; this.bCover[p] *= A / m.area[p]; this.trimmed++
+    for (const [i, part] of deal.parts.entries()) {
+      const to = takers[i], B = extentOf(part), x = B * each
+      if (to === undefined) { this.again.add(m.plink[p]); continue }
+      this.credit(p, x)
+      if (to >= 0) { const was = m.area[to]; this.hold(to); m.redraw(to, m.united(to, part)!); this.pay4(to, x); this.stretch(to, m.area[to] / was, x) }
+      else { const k = m.found(part); if (k === undefined) this.again.add(m.plink[p]); else { this.blank(k); this.admit(k); this.bLand[k] = Math.max(x, B * 20) } }
+    }
+    return true
+  }
+  /** The owner of plot p and the neighbour with whom it helps most draw a straight border between them. Each pays for what they get, at the price of open land. */
+  private border(p: number, stays: boolean) {
+    const { map: m, services } = this, A = m.shapes[p]!, nooks = m.nooks(p); if (!nooks.length && messy(A) < .5) return false
+    let to = -1, best: ReturnType<typeof m.adjust>
+    for (const k of new Set([...m.beside[p], ...m.around(nooks, p)])) {
+      if (!this.ready[k] || this.bBusy[k] || this.bPub[k] && this.bPub[k] !== COMMON + 1 || this.bHeld[k] || m.site[k] || services.eyed(k)) continue
+      const x = m.adjust(p, k, nooks, stays && this.bCls[p] >= 0 ? this.stands(p) : undefined, this.bCls[k] >= 0 ? this.stands(k) : undefined)
+      if (x && x.gain > (best?.gain ?? 0)) { best = x; to = k }
+    }
+    if (best) for (const [k, s] of [[p, best.p], [to, best.k]] as const) {
+      const was = m.area[k], more = extentOf(s) - was, x = Math.abs(more) * Math.max(20, this.bLand[k] / was * RAW)
+      if (!this.bPub[k]) this.hold(k)
+      m.redraw(k, s)
+      if (this.bPub[k]) this.stretch(k, m.area[k] / was, 0)
+      else if (more > 0) { this.pay4(k, x); this.stretch(k, m.area[k] / was, x) } else { this.credit(k, x); this.bLand[k] *= m.area[k] / was; this.bCover[k] *= was / m.area[k] }
+    }
+    if (best) this.straightened++
+    const full = nooks.length && m.filled(p, best ? m.nooks(p) : nooks)
+    if (full) this.hand(new Map([[p, full]]), () => m.redraw(p, full))
+    return !!(best || full)
+  }
+  straightened = 0
+  /** plots made simpler so far */
+  trimmed = 0
   /** land given away by owners of buildings: to the city, as a plot of its own, to a neighbour, to one who builds */
   splits = [0, 0, 0, 0]
   /** to an outside investor, at market value */
