@@ -129,7 +129,7 @@ flowchart TD
   G --> I
 ```
 
-**Dividing.** `CityMap.divide()` asks `beside()` in `parcels.ts` for the land next to a street. A closed block below 4 ha (`WHOLE`) is offered as a whole, otherwise a strip of 36 m (`BAND`). `settle()` in `blocks.ts` lets buyers cut plots from it until nothing is left. The last buyer takes the rest. Land in the middle is reached by a dead-end lane, not by a street.
+**Dividing.** `CityMap.divide()` asks `beside()` in `parcels.ts` for the land next to a street. A closed block below 4 ha (`WHOLE`) is offered as a whole, otherwise a strip of 36 m (`BAND`). `settle()` in `blocks.ts` lets buyers cut plots from it until nobody wants more. The last buyer takes the land behind one front, at most 55 m deep (`trunk`). Land in the middle is reached by a dead-end lane, not by a street.
 
 **Founding.** `foundStreets()` lays streets until the plots add up to a target **area**. The deeper the plots, the fewer metres of street it takes. `populate()` then puts a house on nearly every plot.
 
@@ -140,6 +140,8 @@ flowchart TD
 **Planning.** `CityMap.promise()` measures the free land a street would open, in runs along each side; runs below `ENOUGH` (700 m²) do not count. `sprout()`, `foundStreets()` and the strips kept free all use it.
 
 **Giving up.** `Sim.giveWay()` looks at each side street and lane every two years. `CityMap.vacate()` and `spareLane()` say what the plots would become, or that somebody needs it. `over()` in `parcels.ts` draws a plot's sides on across the street. A street given up keeps its number: it is in `CityMap.closed`, not `built`, in no junction, and unknown to `streets.ts` (`forget`).
+
+**Closing gaps.** `giveWay()` also asks `CityMap.gap()` for each plot every four years. `reach()` in `parcels.ts` draws the plot's sides on into land too narrow for a house. `cropLane()` cuts lanes where a side street crosses them, and `ownLane()` gives a short one to the only plot it serves. All of them hand over land through `Sim.hand()`.
 
 **Splitting.** `CityMap.spare()` lists what can be cut off beside or behind a building. `Sim.partition()` offers it when a building has been sold, and `Sim.joining()` lets whoever builds next door buy it. `redraw()` changes the outlines.
 

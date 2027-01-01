@@ -575,6 +575,7 @@ export class Sim {
     t.grow()
     if (cut) { t.split(cut.e, cut.tail, cut.node); if (this.traffic.open[cut.node]) this.join(cut.node, m.from[cut.e]) }
     this.grown = true
+    m.lanes = m.lanes.flatMap(o => m.cropLane(o, k => t.built[k] > 0 || k >> 1 === e >> 1) ?? [o])
     this.openStreet(e)
     return e
   }
@@ -667,7 +668,10 @@ export class Sim {
       for (const d of lost) t.route(d)
       this.given++; this.nearby(); this.air.nearby(); this.distances()
     }
-    for (const o of m.lanes.filter((_, k) => k % 24 === month % 24)) { const now = m.spareLane(o, built, takes); if (now) { this.hand(now, () => m.dropLane(o, now)); this.spared++ } }
+    for (const o of m.lanes.filter((_, k) => k % 24 === month % 24)) { const parts = m.cropLane(o, built); if (parts) { m.lanes = m.lanes.flatMap(l => l === o ? parts : [l]); m.changes.lanes = true } }
+    // owners take what lies between them and the next plots, and nobody else can use
+    for (let p = month % 48; p < m.plots; p += 48) if (m.shapes[p] && this.ready[p] && takes(p)) { const to = m.gap(p); if (to) this.hand(new Map([[p, to]]), () => m.redraw(p, to)) }
+    for (const o of m.lanes.filter((_, k) => k % 24 === month % 24)) { const now = m.spareLane(o, built, takes) ?? m.ownLane(o, built, takes); if (now) { this.hand(now, () => m.dropLane(o, now)); this.spared++ } }
   }
   /** streets and lanes given up so far */
   given = 0; spared = 0
@@ -817,7 +821,7 @@ export class Sim {
     const order = Array.from({ length: m.plots }, (_, p) => p).filter(p => this.ready[p])
       .sort((a, b) => this.centreDist[m.pnode[a]] + h01(o.seed, a, 3, 0) * .5 - this.centreDist[m.pnode[b]] - h01(o.seed, b, 3, 0) * .5)
     // the first hotel, close to the centre
-    const inn = order.find(p => m.area[p] > 500 && !m.rear(p))
+    const inn = order.find(p => m.area[p] > 500 && !m.rear(p) && !m.aside(p))
     if (inn !== undefined) { this.erect(inn, RES, 1, 2, clamp(CLASS_AREA[RES] / .85 / 2 / m.area[inn], .1, .5), -r.int(480)); this.bInn[inn] = 1 }
     for (const p of order) {
       const room = m.space4(p) * .95 / m.area[p]
@@ -1595,7 +1599,7 @@ export class Sim {
     let best = 0, pick = -1, floors = 0, cover = 0, cost = 0
     for (let k = 0; k < 80; k++) {
       const p = r.int(m.plots), n = m.pnode[p], A = m.area[p]
-      if (!this.ready[p] || A < 400 || A > 3000 || this.bBusy[p] || this.bPub[p] || this.bHeld[p] || this.bInn[p] || m.site[p] || m.rear(p) || [4, 5, 7].some(w => wet[w * m.nodes + n] < .3)) continue
+      if (!this.ready[p] || A < 400 || A > 3000 || this.bBusy[p] || this.bPub[p] || this.bHeld[p] || this.bInn[p] || m.site[p] || m.rear(p) || m.aside(p) || [4, 5, 7].some(w => wet[w * m.nodes + n] < .3)) continue
       const f = Math.max(2, Math.ceil(gross / (most * A))), foot = gross / f
       if (f > this.maxFloors(n)) continue
       const price = gross * BUILD_COST * (1 + .035 * (f - 1) ** 1.3) * this.buildPrice + foot * m.slope[p] * GROUNDWORK * this.buildPrice * clamp(Math.sqrt(foot) / LOT, .5, 4)

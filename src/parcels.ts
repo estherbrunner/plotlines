@@ -1,5 +1,5 @@
 /** The land of a city between its streets: which blocks there are, what of them is still for sale, and where a building fits on a plot (T120). The rules by which people buy are in `blocks.ts`. */
-import { angle, area, corners, dist, facing, fronts, given, hollow, inside, jagged, join, LAND, LANE, MAIN, necks, outline, plain, pt, SIDE, sharp, simple, skewed, split, STEPPED, tidy, touch, useful, type Front, type Opening, type Piece, type Point } from './blocks.ts'
+import { angle, area, corners, dist, facing, fronts, given, hollow, homely, inside, jagged, join, LAND, LANE, MAIN, necks, outline, plain, pt, SIDE, sharp, simple, skewed, split, STEPPED, tidy, touch, useful, type Front, type Opening, type Piece, type Point } from './blocks.ts'
 
 /** a stretch of street with the land it needs, and a little more at its ends */
 export const stretch = (P: ArrayLike<number>, i: number, half: number, more0 = 0, more1 = 0): Piece => { const dx = P[i + 2] - P[i], dy = P[i + 3] - P[i + 1], l = Math.hypot(dx, dy) || 1, u = dx / l, v = dy / l, at = (d: number, o: number): Point => [P[i] + u * d - v * o, P[i + 1] + v * d + u * o]; return { at: [at(-more0, -half), at(l + more1, -half), at(l + more1, half), at(-more0, half)], by: [0, 0, 0, 0] } }
@@ -182,13 +182,15 @@ export const border = (p: Piece, q: ArrayLike<number>): Float32Array => {
 }
 
 /** a plot made of several, if they make one sensible plot */
-export const united = (list: Piece[]): Piece | undefined => { const [p, ...more] = join(list); return p && !more.length && proper(p) ? p : undefined }
+export const united = (list: Piece[]): Piece | undefined => { const [p, ...more] = join(list); return p && !more.length && proper(p) && hollow(p) <= Math.max(.2, ...list.map(hollow)) ? p : undefined }
 /** could one plan a building on such a plot? */
 export const proper = (p: Piece) => simple(p) && !sharp(p) && necks(p, 12) === 0 && jagged(p) < 1.45 && corners(p) <= 8
 /** how odd a plot is, 0 for four corners near right angles */
 export const odd = (p: Piece) => skewed(p) + Math.max(0, corners(p) - 4) + (jagged(p) - 1) * 4
 /** corners so sharp that nothing fits there, degrees */
 const SPIKE = 14
+/** a plot has no strips narrower than this beside or in front of another, metres */
+const THIN = 6
 const spikes = (p: Piece) => { let n = 0; for (let k = 0; k < p.at.length; k++) if (angle(p, k) < SPIKE) n++; return n }
 /** does another corner lie between a corner and its neighbours? */
 const holds = ({ at }: Piece, k: number) => { const N = at.length, h = (k + N - 1) % N, j = (k + 1) % N, t = { at: [at[h], at[k], at[j]], by: [] }; return at.some((c, i) => i !== h && i !== k && i !== j && inside(t, c[0], c[1])) }
@@ -202,10 +204,38 @@ export const leftovers = (land: Piece[], plots: Map<number, Piece>): { land: Pie
     if (area(q) / (jagged(q) * Math.sqrt(area(q)) * 2) < .7) continue
     if (useful(q)) { out.push(q); continue }
     let best: Piece | undefined, who = -1, low = Infinity
-    for (const [p, was] of plots) { const a = grow.get(p) ?? was; if (!near(a, q, .1) || !touch(a, q)) continue; const [one, ...more] = join([a, q]); if (!one || more.length || !simple(one) || spikes(one) > spikes(a) || hollow(one) > Math.max(.12, hollow(a) + .01)) continue; const x = odd(one) - odd(a) + 10 * (hollow(one) - hollow(a)) + area(q) / area(a); if (x < low) { low = x; best = one; who = p } }
+    for (const [p, was] of plots) { const a = grow.get(p) ?? was; if (!near(a, q, .1) || !touch(a, q)) continue; const [one, ...more] = join([a, q]); if (!one || more.length || !simple(one) || spikes(one) > spikes(a) || necks(one, THIN) > necks(a, THIN) || hollow(one) > Math.max(.12, hollow(a)) || corners(one) > Math.max(8, corners(a))) continue; const x = odd(one) - odd(a) + 10 * (hollow(one) - hollow(a)) + area(q) / area(a); if (x < low) { low = x; best = one; who = p } }
     if (best) grow.set(who, best)
   }
   return { land: out, grow }
+}
+/** how far back an owner may have to buy land that nobody else can use; where there is more between two rows of plots, each row gets half */
+const BACK = 30
+/** What plot p becomes with the land behind or beside it that is too narrow for a plot of its own, up to those opposite. Its sides go straight on. `free`: what is left of a piece once plots, streets, lanes and strips kept for streets are taken out. */
+export const reach = (p: Piece, free: (q: Piece) => Piece[]): Piece | undefined => {
+  const N = p.at.length, turn = (k: number) => Math.abs(angle(p, k) - 180) > 25
+  let best: Piece | undefined, low = Infinity
+  for (let k = 0; k < N; k++) {
+    // a side or the back, with slight bends, as a whole
+    if (p.by[k] !== LAND) continue
+    for (let n = 1; n < N - 1 && (n === 1 || p.by[(k + n - 1) % N] === LAND && !turn((k + n - 1) % N)); n++) {
+      const line = Array.from({ length: n + 1 }, (_, i) => p.at[(k + i) % N]), c = line[0], d = line[n], l = dist(c, d); if (l < 8) continue
+      const out: Point = [(d[1] - c[1]) / l, -(d[0] - c[0]) / l], off = (e: Point) => (e[0] - c[0]) * out[0] + (e[1] - c[1]) * out[1], deep = (x: Piece) => Math.max(...x.at.map(off)), along = (x: Piece) => line.some((a, i) => i < n && touch({ at: [a, line[i + 1]], by: [] }, x))
+      const on = (from: Point, at: Point): Point => { const m = dist(from, at) || 1, v: Point = [(at[0] - from[0]) / m, (at[1] - from[1]) / m], x = v[0] * out[0] + v[1] * out[1]; return x > .9 ? [v[0] / x, v[1] / x] : out }
+      const v = on(p.at[(k + N - 1) % N], c), w = on(p.at[(k + n + 1) % N], d), far = 2 * BACK + 1, band: Piece = { at: [...line.slice().reverse(), pt(c[0] + v[0] * far, c[1] + v[1] * far), pt(d[0] + w[0] * far, d[1] + w[1] * far)], by: Array.from({ length: n + 3 }, () => LAND) }
+      if (!simple(band)) continue
+      const gap = free(band).filter(along).sort((a, b) => area(b) - area(a))[0]; if (!gap || area(gap) < 15) continue
+      const all = deep(gap), low0 = Math.min(0, ...line.map(off)); if (all > 2 * BACK || homely(gap)) continue
+      for (const t of all > BACK ? [.5, .35, .2] : [1, .8, .6, .4, .2]) {
+        const y = low0 + (all - low0) * t, part = t < 1 ? split(gap, pt(c[0] + out[0] * y, c[1] + out[1] * y), [-out[0], -out[1]])[0].filter(along).sort((a, b) => area(b) - area(a))[0] : gap
+        if (!part || area(part) < 15) continue
+        const [to, ...more] = join([p, part]); if (!to || more.length || !simple(to) || !lot(to) || spikes(to) > spikes(p) || necks(to, THIN) > necks(p, THIN) || hollow(to) > Math.max(STEPPED, hollow(p)) || corners(to) > Math.max(6, corners(p))) continue
+        const x = odd(to) - odd(p) + 10 * (hollow(to) - hollow(p)) - area(part) / area(p); if (x < low) { low = x; best = to }
+        break
+      }
+    }
+  }
+  return best
 }
 /** lanes some of these plots cannot do without, and those they lead to */
 export const needed = (lanes: Opening[], plots: Iterable<Piece>): Set<Opening> => {

@@ -56,6 +56,9 @@ const blocks = (W: number, D: number, t: number, area: number, f: number, side: 
   return out
 }
 
+/** is it a wing that another block in front of it holds? */
+const joined = (list: Box[], b: Box) => list.some(o => o !== b && Math.abs(o.z0 - b.z1) < .1 && o.x0 <= b.x0 + .1 && o.x1 >= b.x1 - .1)
+
 /** the plot of a public building: made level, with what is needed again and again */
 class Plot {
   lot: Lot; W: number; D: number; x0: number; x1: number; back: number; street: number; id: Civic; solid: Box[] = []; private n = 0
@@ -275,7 +278,7 @@ export const school: Pattern = {
     const all = zone(p) * (p.id.part ? .42 : cover(zone(p))), list = blocks(p.W, p.D, Math.min(set('depth'), p.D), Math.max(110, all), f, p.side, trade === 'primary' ? 60 : 80)
     // on a plot of its own a school has its hall there too
     const alone = p.id.of === 1 && p.id.part === 0, door = p.side > 0 ? .3 : .7
-    list.forEach((b, i) => { const { at, top } = mass(p, b, look, i ? -1 : door, i > 0 && list.some(o => Math.abs(o.z0 - b.z1) < .1 && o.x0 <= b.x0 + .1 && o.x1 >= b.x1 - .1)); if (i) return
+    list.forEach((b, i) => { const { at, top } = mass(p, b, look, i ? -1 : door, joined(list, b)); if (i) return
       kit.box(at - 3.2, look.S - .55, 0, at + 3.2, look.S - .3, 2.3, PLAIN, bright)
       if (p.id.part) return
       flags(p, at + (p.side > 0 ? 5 : -5), bright); kit.put(`sign:${clamp(Math.round((b.x1 - b.x0) * .2), 3, 7)}`, clamp(at + (p.side > 0 ? 7 : -7), b.x0 + 4, b.x1 - 4), look.S - .45, .02, 0, bright)
@@ -304,7 +307,7 @@ export const university: Pattern = {
     p.ground(PAVING)
     const area = zone(p), list = blocks(p.W, p.D, Math.min(set('depth'), p.D), Math.max(110, area * (main ? cover(area) : .42)), f, p.side)
     list.forEach((b, i) => {
-      const { at, top } = mass(p, b, look, i ? -1 : .5, i > 0 && list.some(o => Math.abs(o.z0 - b.z1) < .1 && o.x0 <= b.x0 + .1 && o.x1 >= b.x1 - .1)), w = b.x1 - b.x0
+      const { at, top } = mass(p, b, look, i ? -1 : .5, joined(list, b)), w = b.x1 - b.x0
       if (i || !main) return
       if (old && w > 16) { portico(p, at, Math.min(14, w * .4), Math.min(top - 1, look.S + look.H - .6), stone, roof)
         // a small tower with a dome above the middle
@@ -327,7 +330,7 @@ export const hospital: Pattern = {
     p.ground(PAVING)
     const area = zone(p), main = !p.id.part, list = blocks(p.W, p.D, Math.min(set('depth'), p.D), Math.max(110, area * (main ? cover(area) : .45)), f, p.side, 90)
     list.forEach((b, i) => {
-      const wing = i > 0 && list.some(o => Math.abs(o.z0 - b.z1) < .1 && o.x0 <= b.x0 + .1 && o.x1 >= b.x1 - .1)
+      const wing = joined(list, b)
       // each row further back is a little lower, so that all wards look out
       const { at, top } = mass(p, b, look, i ? -1 : p.side > 0 ? .4 : .6, wing), w = b.x1 - b.x0
       kit.box(b.x0 - .04, look.S - .3, b.z0 - .04, b.x1 + .04, look.S - .08, b.z1 + .04, PLAIN, blue)
@@ -360,7 +363,7 @@ export const police: Pattern = {
     p.ground(PAVING)
     const list = blocks(p.W, p.D, Math.min(set('depth'), p.D), Math.max(100, area * cover(area)), f, p.side, 45)
     list.forEach((b, i) => {
-      const { at, top } = mass(p, b, look, i ? -1 : .5, i > 0 && b.x1 - b.x0 < 11.2 && b.z1 < -5), w = b.x1 - b.x0
+      const { at, top } = mass(p, b, look, i ? -1 : .5, joined(list, b)), w = b.x1 - b.x0
       kit.box(b.x0 - .05, look.S - .35, b.z0 - .05, b.x1 + .05, look.S + (b.f > 1 ? .15 : -.02), b.z1 + .05, PLAIN, blue)
       if (i) return
       kit.box(at - 2, 3, 0, at + 2, 3.2, 1.6, PLAIN, blue); if (!p.id.part) kit.put(`sign:${clamp(Math.round(w * .3), 3, 6)}`, at, 3.2, 1.45, 0, blue)
@@ -403,7 +406,7 @@ export const court: Pattern = {
     p.ground(PAVING)
     const list = blocks(p.W, p.D, Math.min(set('depth'), p.D), Math.max(100, area * cover(area)), f, p.side, 50)
     list.forEach((b, i) => {
-      const { at, top } = mass(p, b, look, i ? -1 : .5, i > 0 && b.x1 - b.x0 < 11.2 && b.z1 < -5), w = b.x1 - b.x0
+      const { at, top } = mass(p, b, look, i ? -1 : .5, joined(list, b)), w = b.x1 - b.x0
       if (i || p.id.part) return
       if (w > 10) portico(p, at, Math.min(12, w * .55), Math.min(top - 1, look.S + look.H - .7), stone, roof); else kit.put('sign:3', at, look.S - .6, .05, 0, navy)
       if (w > 18) flags(p, at + 6, navy)
@@ -414,7 +417,7 @@ export const court: Pattern = {
 
 /** Front of a town hall: an odd number of bays, so that door, columns and tower stand in the middle, and a wing at each end behind it. */
 const palace = (p: Plot, t: number, area: number, f: number): Box[] => {
-  const bays = Math.floor((Math.min(p.W - (p.W > 30 ? 4.6 : 0), 65) - .7) / 3.4), n = Math.max(3, bays - +!(bays % 2)), w = n * 3.4 + .7, deep = Math.min(p.D, t), out: Box[] = [{ x0: -w / 2, x1: w / 2, z0: -deep, z1: 0, f }]
+  const bays = Math.floor((Math.min(p.W - (p.W > 30 && p.id.of < 2 ? 4.6 : 0), 65) - .7) / 3.4), n = Math.max(3, bays - +!(bays % 2)), w = n * 3.4 + .7, deep = Math.min(p.D, t), out: Box[] = [{ x0: -w / 2, x1: w / 2, z0: -deep, z1: 0, f }]
   const long = Math.min(p.D - deep - 1, 34, (area - w * deep) / 22)
   if (w > 30 && long > 6) for (const x of [1 - w / 2, w / 2 - 12]) out.push({ x0: x, x1: x + 11, z0: -deep - long, z1: -deep, f: Math.max(1, f - 1) })
   return out
@@ -428,9 +431,10 @@ export const townHall: Pattern = {
     if (openPlot(p, at0('hall', undefined, p.id.part))) return
     const look: Look = branch ? { skin: { style: 'bands', kind: CONCRETE, tint: plain, frame: DARK_FRAME }, S: 4.2, H: 3.7, roof: 'flat', tiles: COPPER, cover: GREENROOF, panels: true, base: darker(plain, .82) } : { skin: { style: 'rooms', kind: PLASTER, tint: stone, frame: rgb(0xf2efe8) }, S: 5, H: 4, roof: 'pitched', tiles: COPPER, sheet: METAL, cover: GREY, panels: false, base: STONE }, area = zone(p), t = Math.min(set('depth'), p.D)
     p.ground(PAVING)
-    const list = branch || p.id.part ? blocks(p.W, p.D, t, Math.max(100, area * cover(area)), f, p.side, 60) : palace(p, t, area * cover(area), f)
+        // on several plots, each has a front as wide as it is, and wings that are joined to it
+    const list = branch ? blocks(p.W, p.D, t, Math.max(100, area * cover(area)), f, p.side, 60) : palace(p, t, area * cover(area), f)
     list.forEach((b, i) => {
-      const { at, top } = mass(p, b, look, i ? -1 : .5, i > 0 && b.x1 - b.x0 < 11.2 && b.z1 < -5), w = b.x1 - b.x0, d = b.z1 - b.z0
+      const { at, top } = mass(p, b, look, i ? -1 : .5, joined(list, b)), w = b.x1 - b.x0, d = b.z1 - b.z0
       if (branch) { if (!i && !p.id.part) { kit.put(`sign:${clamp(Math.round(w * .2), 3, 6)}`, at, look.S - .6, .05, 0, colour); if (w > 18) flags(p, at + 6, colour) } return }
       // cornices all around, above the ground floor and below the roof
       for (const [y, h, o] of [[look.S - .2, .3, .14], [top - .55, .5, .32]]) { kit.box(b.x0 - o, y, b.z1, b.x1 + o, y + h, b.z1 + o, PLAIN, white); kit.box(b.x0 - o, y, b.z0, b.x0, y + h, b.z1, PLAIN, white); kit.box(b.x1, y, b.z0, b.x1 + o, y + h, b.z1, PLAIN, white); kit.box(b.x0 - o, y, b.z0 - o, b.x1 + o, y + h, b.z0, PLAIN, white) }

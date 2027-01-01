@@ -4,7 +4,7 @@ import type { Ground } from './ground.ts'
 import { apart, APART, buildable, passing, standing } from './line.ts'
 import type { Footprint } from './footprint.ts'
 import { area as extentOf, hollow, outline, STEPPED, facing, inside, LAND, LANE, settle, SIDE, MAIN, plain, simple, split, pt, tidy, touch, type Opening, type Piece, type Point } from './blocks.ts'
-import { beside, border, box, clash, covers, face, forget, hidden, leftovers, lot, minus, near, needed, odd, over, proper, road, shaven, stretch, united } from './parcels.ts'
+import { beside, border, box, clash, covers, face, forget, hidden, leftovers, lot, minus, near, needed, odd, over, proper, reach, road, shaven, stretch, united } from './parcels.ts'
 
 export const BLOCK = 100
 /** a land tile is this many times BLOCK wide */
@@ -86,6 +86,8 @@ const overlap = (a: ArrayLike<number>, b: ArrayLike<number>, o = 0, gap = 0) => 
 /** `ends` are the junctions it connects, `span` its metres over water or under the hill */
 export interface Crossing { tunnel: boolean; links: number[]; ends: [number, number]; span: number; major: boolean }
 /** what changed on the map since somebody last asked */
+/** m² up to which a lane may become part of the only plot it serves */
+const STUB = 320
 export interface Changes { plots: Set<number>; streets: Set<number>; nodes: number; lanes?: boolean }
 
 /**
@@ -449,6 +451,20 @@ export class CityMap {
     for (const k of fresh) this.laid[this.ptile[k]] += this.area[k]
     return { gone, fresh: fresh.filter(p => this.area[p]), grown, again }
   }
+  /** What plot p becomes if its owner has to take the land up to the next plots, where there is too little for another plot. */
+  gap(p: number): Piece | undefined {
+    const s = this.shapes[p]; if (!s || this.site[p]) return
+    const to = reach(s, q => {
+      const [x0, y0, x1, y1] = box(q); let left = [q]
+      if (Math.min(x0, y0) < 10 || Math.max(x1, y1) > this.size - 10) return []
+      for (const k of new Set(this.taken.within(x0, y0, x1, y1))) if (k !== p && this.shapes[k]) left = left.flatMap(x => minus(x, this.shapes[k]!))
+      for (const k of this.passing([x0, y0, x1, y0, x1, y1, x0, y1])) for (const w of road(this, k, this.edge(k))) left = left.flatMap(x => minus(x, w))
+      for (const strip of this.planned.values()) for (const w of strip) left = left.flatMap(x => minus(x, w))
+      for (const o of this.lanes) left = left.flatMap(x => minus(x, o.lane))
+      return left
+    })
+    return to && !this.hits(to, p) && this.damp(to) <= Math.max(.06, this.damp(s)) ? to : undefined
+  }
   /** the plots along street e */
   facing4(e: number) {
     const out: number[] = [], P = this.path
@@ -529,6 +545,35 @@ export class CityMap {
     const mx = (o.a[0] + o.b[0]) / 2, my = (o.a[1] + o.b[1]) / 2, left = (x: number, y: number) => (x - mx) * -o.d[1] + (y - my) * o.d[0] > 0, a = left(...o.a) ? o.a : o.b, b = a === o.a ? o.b : o.a
     return this.share(plots, extentOf(o.lane), [{ far: edge(b), mine: p => left(...middle(this.shapes[p]!)) }, { far: edge(a), mine: p => !left(...middle(this.shapes[p]!)) }], (c, d) => touch({ at: [c, d], by: [] }, o.lane), takes, streets, rest)
   }
+  /** What is left of a lane once side streets run across it: each part begins at the street it meets. Nothing if none does. */
+  cropLane(o: Opening, built: (e: number) => boolean): Opening[] | undefined {
+    const [x0, y0, x1, y1] = box(o.lane), mouth: Piece = { at: [o.a, o.b], by: [] }
+    let left = [o.lane]; const over: number[] = []
+    for (const e of this.passing([x0, y0, x1, y0, x1, y1, x0, y1])) if (this.crossing[e] < 0 && built(e)) {
+      const was = left; for (const w of road(this, e, this.edge(e))) left = left.flatMap(x => minus(x, w))
+      if (was.reduce((n, x) => n + extentOf(x), 0) - left.reduce((n, x) => n + extentOf(x), 0) > 20) over.push(e); else left = was
+    }
+    if (!over.length) return
+    return left.filter(x => extentOf(x) > 20).flatMap((lane): Opening[] => {
+      if (touch(mouth, lane)) return [{ ...o, lane }]
+      const [mx, my] = middle(lane); let best: Opening | undefined, low = 2
+      lane.at.forEach((a, k) => {
+        const b = lane.at[(k + 1) % lane.at.length], x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 4) return
+        const way = (mx - x) * o.d[0] + (my - y) * o.d[1] < 0 ? -1 : 1
+        for (const e of over) { const off = Math.abs(this.off(e, x, y) - this.edge(e)); if (off < low) { low = off; best = { lane, rest: [], a, b, d: [o.d[0] * way, o.d[1] * way] } } }
+      })
+      return best ? [best] : []
+    })
+  }
+  /** A short lane that serves one plot only belongs to that plot, which faces the street then. */
+  ownLane(o: Opening, built: (e: number) => boolean, takes: (p: number) => boolean): Map<number, Piece> | undefined {
+    if (extentOf(o.lane) > STUB || this.lanes.some(l => l !== o && touch(l.lane, o.lane))) return
+    const [x0, y0, x1, y1] = box(o.lane), plots = [...new Set(this.taken.within(x0, y0, x1, y1))].filter(p => this.shapes[p] && near(this.shapes[p]!, o.lane, .1) && touch(this.shapes[p]!, o.lane)), need = plots.filter(p => { const f = face(this.shapes[p]!); return !f || this.shapes[p]!.by[f.k] === LANE })
+    if (need.length !== 1 || !takes(need[0]) || this.site[need[0]]) return
+    const streets = [...this.passing([x0, y0, x1, y0, x1, y1, x0, y1])].filter(e => this.crossing[e] < 0 && built(e)), lane = streets.reduce((q, e) => this.front(q, e), { at: o.lane.at, by: o.lane.at.map(() => LAND) } as Piece)
+    const to = united([this.without(this.shapes[need[0]]!, streets, this.lanes.filter(l => l !== o)), lane]), f = to && face(to)
+    return to && f && lot(to) && to.by[f.k] !== LANE && f.long >= 8 && hollow(to) < .2 ? new Map([[need[0], to]]) : undefined
+  }
   dropLane(o: Opening, now: Map<number, Piece>) { this.lanes = this.lanes.filter(l => l !== o); this.changes.lanes = true; for (const [p, to] of now) this.redraw(p, to) }
   /** The city gives up the side street planned at junction n; `keep`: land of the strip it still needs. */
   release(n: number, keep?: Piece) { for (const w of this.planned.get(n) ?? []) this.freed += keep ? minus(w, keep).reduce((a, x) => a + extentOf(x), 0) : extentOf(w); this.planned.delete(n); this.changes.lanes = true }
@@ -578,6 +623,8 @@ export class CityMap {
   remote(p: number) { return this.site[p] > 0 && this.shapes[p]!.at.length > 6 }
   /** Is plot p behind others, reached by a lane only? Homes, offices, workshops and small factories may be there, but nothing the public has to find. */
   rear(p: number) { const s = this.shapes[p]; return !!s && !this.site[p] && hidden(s) }
+  /** is plot p at a side street that leads nowhere? Guests would not find a hotel there */
+  aside(p: number) { const e = this.plink[p]; return !this.major[e] && [this.from[e], this.to[e]].some(n => this.inStart[n + 1] - this.inStart[n] === 1) }
   /** The land `s` of the plots `mine`, reaching up to `deep` metres back from its street into open land, or none if anything is in the way there: water, slopes, streets, lanes, other plots, or strips kept for side streets. */
   deeper(s: Piece, mine: number[], deep: number, own: (tile: number) => number): Piece | undefined {
     const f = face(s), N = s.at.length; if (!f) return

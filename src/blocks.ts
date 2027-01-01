@@ -408,6 +408,29 @@ export const trim = (l: Opening, lanes: Opening[], plots: Piece[]): { lane: Piec
   }
   return best && { lane: under[0], now: new Map([...next.map(({ p, k }): [number, Piece] => [k, facing(p)]), [best.plot, best.now]]) }
 }
+/** how far back the last buyer at a street has to take what nobody else wants, metres */
+const LAST = 55
+/** The part of leftover land behind one of its fronts, between the sides there, not deeper than `LAST`; and the rest. Nothing if the land is a sensible plot as it is. */
+export const trunk = (p: Piece): { plot: Piece; rest: Piece[] } | undefined => {
+  const N = p.at.length, whole = { hollow: hollow(p), corners: corners(p) }
+  let best: { plot: Piece; rest: Piece[] } | undefined, top = -Infinity, deepest = Infinity
+  for (const f of fronts(p)) {
+    if (f.long < HOUSE.wide) continue
+    const e = (f.k + f.n) % N, a = p.at[f.k], b = p.at[e], l = dist(a, b) || 1, u: Point = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], n: Point = [-u[1], u[0]], deep = Math.max(...p.at.map(c => (c[0] - a[0]) * n[0] + (c[1] - a[1]) * n[1]))
+    deepest = Math.min(deepest, deep)
+    // along the plots next door if they stand about square to the street
+    const on = (c: Point, d: Point): Point => { const m = dist(c, d) || 1, v: Point = [(d[0] - c[0]) / m, (d[1] - c[1]) / m]; return v[0] * n[0] + v[1] * n[1] > .94 ? v : n }
+    const va = on(a, p.at[(f.k + N - 1) % N]), vb = on(b, p.at[(e + 1) % N]), by: Point = [(a[0] + b[0]) / 2 + n[0] * 1.5, (a[1] + b[1]) / 2 + n[1] * 1.5]
+    for (const far of [LAST, 40, 30]) {
+      const rest: Piece[] = []; let plot: Piece | undefined = p
+      for (const [o, d] of [[a, [-va[1], va[0]]], [b, [-vb[1], vb[0]]], ...deep > far + 4 ? [[pt(a[0] + n[0] * far, a[1] + n[1] * far), n]] : []] as [Point, Point][]) { if (!plot) break; const parts: Piece[] = split(plot, o, d).flat(); plot = parts.find(q => inside(q, by[0], by[1])); rest.push(...parts.filter(q => q !== plot)) }
+      if (!plot || !homely(plot) || !simple(plot)) continue
+      const score = Math.min(1, area(plot) / 1500) - 6 * hollow(plot) - .3 * Math.max(0, corners(plot) - 4) - 2 * sharp(plot) + (p.by[f.k] === LANE ? -.5 : 0)
+      if (score > top) { top = score; best = { plot, rest: join(rest) } }
+    }
+  }
+  return best && (whole.hollow > .12 || whole.corners > 6 || deepest > LAST + 15) && area(best.plot) < area(p) * .97 ? best : undefined
+}
 export const settle = (land: Piece[], next: () => number, large = .04): { events: Event[]; left: Piece[]; ways: Opening[] } => {
   let open = land.slice()
   const events: Event[] = [], ways: Opening[] = []
@@ -432,7 +455,9 @@ export const settle = (land: Piece[], next: () => number, large = .04): { events
       let sold = false
       for (const w of plain) { const s = area(p) > 700 ? sell(p, w, next) : undefined; if (s) { take(p, s, w.kind); sold = true; break } }
       // what cannot be split any more has one buyer, who pays for all of it
-      if (!sold) { const m = area(p); take(p, { plot: p, extra: 0, rest: [], score: 0 }, m > 2500 ? 'large' : m > 700 ? 'block' : 'house') }
+      if (sold) continue
+      // of land that goes far back or round corners the last buyer takes what lies behind the street; neighbours take the rest in time
+      const part = trunk(p), { plot, rest } = part ?? { plot: p, rest: [] }, m = area(plot); take(p, { plot, extra: 0, rest: rest.filter(q => useful(q) && q.by.some(k => k !== LAND)), score: 0 }, m > 2500 ? 'large' : m > 700 ? 'block' : 'house')
     }
   }
   for (const l of ways) {

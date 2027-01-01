@@ -8,6 +8,19 @@ None open. Those made are in `DECISIONS.md`.
 
 ## Ready to test
 
+- [ ] T124: no gaps between plots, and nobody has to take the whole rest of a block. Seven reports of 2027-01-01, city 29, `inbox/2027-01-01-…`; T123 works in principle, its streets now look credible (Esther).
+  - Gaps (month 649): every four years each owner buys the land up to the next plots, where it is too narrow for a plot of its own. Between two rows of plots each takes half of up to 60 m. Nobody takes land that would give their plot a strip narrower than 6 m, a deep step or more than six corners, so small scraps can remain.
+  - The last buyer (months 1290, 1464): took everything nobody else wanted, in one case 7,360 m² with 35 corners. Now only the land behind their front, at most 55 m deep. Neighbours take the rest in time. Plots already sold in saved cities keep their shape, and so do their buildings.
+  - Joined plots may no longer wrap around a neighbour.
+  - Lane across a side street (month 981): the lane was there first. Now a new side street cuts it, and what nobody needs is given up. Saved cities are put right within two years. The narrow house had no street because a neighbour owned a strip half a metre wide in front of it; such strips are no longer made.
+  - A lane up to 32 m long that serves one plot only becomes part of that plot, if its shape allows. Did not happen in the test runs so far.
+  - Hotel (month 888): it stood at a side street that is a dead end, which looks like a lane. Hotels now need a street that leads on. Shops and restaurants may still be at a dead end.
+  - Courtyard building (month 1290): could not be replayed exactly. A side street there instead of a lane was not built as a rule of its own; less deep plots leave more room for one.
+  - Town hall (month 290): wings are attached, and the building keeps behind the building line.
+  - Lane through the park (month 319): paving of bent lanes covered land beside them.
+  - Measured in three new cities after 18 years: private plots with more than eight corners 34 before and 13 now on average, hollow plots 22 and 13, places narrower than 6 m 46 and 37. No overlaps.
+  - Twelve cities after 60 years: population, wellbeing, commute and debt as before, within chance (61,000 people instead of 59,000). All long checks passed; the twelve cities there are 3% larger in sum.
+  - Look at: gaps in a city older than four years; the last plots in a block; the town hall.
 - [ ] T123: streets and lanes are laid only where they open land, and given up where nobody needs them.
   - Planning (Esther, 2026-12-31): new side streets and lanes should give as much land as possible that can be sold in pieces large enough to build on. At the founding, 30 of 127 side streets in cities 1 and 29 served no plot that had no other street, and about half of the lanes. A new side street now has to open at least 700 m² in one piece beside it, or be three times as short as the way there is. The founding offers the same amount of land with 37% fewer side streets, and 6 of them serve nobody alone.
   - Not done: larger pieces where factories may stand. At 2,500 m² only 17 side streets were left, and cities without side streets grew less before (T120, second findings). Halls join plots and reach back into open land instead.
@@ -58,7 +71,7 @@ None open. Those made are in `DECISIONS.md`.
 ## Next
 
 1. T120: plots cut from the block as they are bought. Replaces the jagged outlines of T100, which works in principle and is closed (Esther, 2026-12-30). All three steps are done and wait for a test.
-2. T123: side streets hardly anybody uses give way. Done, waits for a test.
+2. T123: side streets hardly anybody uses give way. Works in principle (Esther, 2027-01-01); the awkward plots it left are T124.
 3. T122: fewer, larger parks that serve more people.
 4. T113: realistic streets and traffic, a new topic (Esther, 2026-12-29). Perhaps after T92.
 

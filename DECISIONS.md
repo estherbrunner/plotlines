@@ -364,7 +364,7 @@ When and how to add or change an entry: see Decisions in `WORKFLOW.md`.
 ### Plots are cut from the block as they are bought
 
 - **Date:** 2026-12-30, being tested
-- **Decision:** The first buyer decides width and depth. The last one takes what nobody else could use. Dead-end lanes open the land inside.
+- **Decision:** The first buyer decides width and depth. The last one takes what nobody else could use behind their own front (see No land is left between plots). Dead-end lanes open the land inside.
 - **Reason:** Plots cut in advance left gaps. Selling the gaps to the neighbours (T100) left hedges like fingers. Price: 17% fewer people after 30 years, 10% after 60, and older saved cities no longer open.
 - **Rejected:** Rows of plots cut in advance; leftover strips for the neighbours (**both replaced**, the second on the day it was built).
 - **Source:** `1b6184f`, `be5ec44`, `9839bea`, T120
@@ -400,6 +400,14 @@ When and how to add or change an entry: see Decisions in `WORKFLOW.md`.
 - **Reason:** Esther asked for simple shapes. In city 29, 15.5% of the private plots had a clear step after 45 years, now 7.5%.
 - **Rejected:** Forbidding steps altogether: the last buyer still has to take what nobody else could use.
 - **Source:** T120
+
+### No land is left between plots
+
+- **Date:** 2027-01-01, being tested
+- **Decision:** Where land between two rows of plots is too narrow for another one, the owners have to buy it, up to the edge of the plots opposite. The last buyer in a block takes only the land behind their own front, at most 55 m deep.
+- **Reason:** The gaps were too small to be sold (Esther). Taking the whole rest gave plots with up to 35 corners, and buildings that faced the wrong way.
+- **Rejected:** One buyer for all that is left of a block, **replaced**. Filling every scrap: plots would get steps and thin strips.
+- **Source:** T124; reports of 2027-01-01
 
 ### Nothing the public has to find stands in a courtyard
 

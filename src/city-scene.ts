@@ -301,8 +301,8 @@ export class CityScene {
       const c = [0, 1, 2, 3].map(k => [m.poly[p * 8 + k * 2], m.poly[p * 8 + k * 2 + 1]]), lerp = (a: number, b: number) => [0, 1].map(k => (c[0][k] * (1 - a) + c[1][k] * a) * (1 - b) + (c[3][k] * (1 - a) + c[2][k] * a) * b)
       const civic = busy ? undefined : r?.civic, kind = civic ?? (r || busy ? undefined : patternOf(v.cls[p], v.use[p], v.floors[p], v.mixed[p] > 0)), cell = (k: number) => ((c[0][k] + c[2][k]) / 2 / wide | 0) % CELLS, to = kind ? cells[cell(1) * CELLS + cell(0)] : rest, { pos, col, idx, walls } = to
       const plot = m.poly.subarray(p * 8, p * 8 + 8), own = m.plink[p], ground = this.garden(m, p)
-      // away from the neighbours, but parts of one public building may touch
-      const lines = r?.park || busy ? undefined : r ? Array.from(plot) : buildable(m, this.near!(plot), own, plot, e => HALF[m.major[e]] + LANE * v.lanes[e]), land = (ground?.yard.edges ?? []).filter((e, k) => e[4] && !civic?.civic.open?.[k]).map(e => [e[0] + s, e[1] + s, e[2] + s, e[3] + s])
+      // away from the neighbours, but parts of one public building may touch; public buildings keep behind the building line of their own street only
+      const lines = r?.park || busy ? undefined : buildable(m, r ? [] : this.near!(plot), own, plot, e => HALF[m.major[e]] + LANE * v.lanes[e]), land = (ground?.yard.edges ?? []).filter((e, k) => e[4] && !civic?.civic.open?.[k]).map(e => [e[0] + s, e[1] + s, e[2] + s, e[3] + s])
       const room = lines && { q: clearOf(lines, land, r ? APART : v.clear[p]), yard: r ? FRONT : yard(m, own, plot) }
       const b = r || busy ? undefined : v.bodies.get(p), body = b && { x: b[0], y: b[1], u: [b[2], b[3]] as [number, number], w: [b[4], b[5]] as [number, number] }
       if (kind) to.plots.push({ floors: v.floors[p], share: civic ? .75 : v.foot[p], room: room && { q: room.q.map(x => x - s), yard: room.yard }, ...body && { body: { ...body, x: body.x - s, y: body.y - s } }, ...kind, poly: c.flatMap(([x, y]) => [x - s, y - s]), seed: p, ...ground && { yard: civic?.civic.open ? { ...ground.yard, edges: ground.yard.edges.map((e, k) => [...e, civic.civic.open![k]]) } : ground.yard, rough: ground.rough } })
@@ -373,7 +373,12 @@ export class CityScene {
     const pos: number[] = [], idx: number[] = [], s = this.shift, put = (x: number, y: number) => { pos.push(x - s, this.land.heightAt(x - s, y - s) + .22, y - s); return pos.length / 3 - 1 }
     for (const q of m.alleys) {
       const N = q.length / 2, long = (k: number) => Math.hypot(q[(k + 1) % N * 2] - q[k * 2], q[(k + 1) % N * 2 + 1] - q[k * 2 + 1]), up = turning(q) < 0, face = (a: number, b: number, c: number) => idx.push(a, up ? b : c, up ? c : b)
-      if (N !== 4) { const at = Array.from({ length: N }, (_, k) => put(q[k * 2], q[k * 2 + 1])); for (let k = 1; k + 1 < N; k++) face(at[0], at[k], at[k + 1]); continue }
+      if (N !== 4) {
+        // it may have a hollow, and nothing may cover the land there
+        const at = Array.from({ length: N }, (_, k) => put(q[k * 2], q[k * 2 + 1]))
+        for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(at.map((_, k) => new THREE.Vector2(q[k * 2], q[k * 2 + 1])), [])) { const turned = (q[b * 2] - q[a * 2]) * (q[c * 2 + 1] - q[a * 2 + 1]) - (q[b * 2 + 1] - q[a * 2 + 1]) * (q[c * 2] - q[a * 2]) < 0; idx.push(at[a], turned ? at[b] : at[c], turned ? at[c] : at[b]) }
+        continue
+      }
       // in steps along the lane, to follow the ground
       const f = long(0) > long(1) ? 0 : 1, c = (k: number) => [q[(f + k) % 4 * 2], q[(f + k) % 4 * 2 + 1]], [a, b, d, e] = [c(0), c(1), c(2), c(3)], n = Math.max(1, Math.ceil(long(f) / 6))
       let last = [0, 0]
