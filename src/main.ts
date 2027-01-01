@@ -292,10 +292,11 @@ const border = (p: number) => {
   q.closePath(); return q
 }
 /** new streets and plots, and changed ones */
-const extend = ({ links, plots, grid, streets: ways, lots, nodes, yards, alleys, plans }: News) => {
+const extend = ({ links, plots, grid, streets: ways, lots, nodes, yards, alleys, plans, closed }: News) => {
   const m = map!
   if (alleys) { m.alleys = alleys; alley = lanes(alleys) }
   if (plans) { m.plans = plans; spared = lanes(plans) }
+  for (const e of closed ?? []) m.closed.add(e)
   m.links = links; m.plots = plots; if (grid) m.grid = grid
   for (const { n, x, y, z } of nodes) { m.nx[n] = x; m.ny[n] = y; m.nz[n] = z }
   for (const { k, from, to, major, tile, len, at, line } of ways) {

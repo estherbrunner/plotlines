@@ -68,6 +68,8 @@ export interface Network {
   branches(n: number, blocked: (path: number[]) => boolean): Branch[]
   /** Lays one of them. Returns the street, and the one it cut in two with the new part of that, or -1. */
   add(b: Branch): { street: number; cut: number; tail: number }
+  /** street s is given up; its number stays taken */
+  forget(s: number): void
 }
 
 /**
@@ -840,8 +842,12 @@ export const plan = (seed: number, size: number, ground: Ground): Network => {
     const S = streets.length, to = end >= 0 ? end : hit ? split(hit.s, hit.k, hit.x, hit.y) : junction(path[path.length - 2], path[path.length - 1], h)
     return { street: lay(from, to, path, false), cut: hit ? hit.s : -1, tail: hit ? S : -1 }
   }
+  const forget = (s: number) => {
+    for (const n of [streets[s].a, streets[s].b]) { at[n] = at[n].filter(q => q !== s); if (!at[n].length) { const c = junctions[cell(x[n], y[n])], i = c.indexOf(n); if (i >= 0) c.splice(i, 1) } }
+    for (const c of cells) { const i = c.indexOf(s); if (i >= 0) c.splice(i, 1) }
+  }
 
-  return { x, y, z, streets, centre, exits, roads, at, cells, junctions, branches, add }
+  return { x, y, z, streets, centre, exits, roads, at, cells, junctions, branches, add, forget }
 }
 
 const length = (p: number[]) => { let s = 0; for (let k = 0; k + 3 < p.length; k += 2) s += Math.hypot(p[k + 2] - p[k], p[k + 3] - p[k + 1]); return s }

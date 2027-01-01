@@ -37,13 +37,13 @@ export const behind = (m: Ways, e: number, q: number[], need: number): number[] 
 }
 
 /** which streets pass near a plot; tunnels do not count */
-export const passing = (m: Ways, tunnel: (e: number) => boolean) => {
+export const passing = (m: Ways, tunnel: (e: number) => boolean, closed: Set<number> = new Set()) => {
   const C = 40, R = 14
-  let cells = new Map<number, number[]>(), known = -1
+  let cells = new Map<number, number[]>(), known = -1, less = 0
   return (q: ArrayLike<number>) => {
-    if (known !== m.links) {
-      known = m.links; cells = new Map()
-      for (let e = 0; e < m.links; e += 2) if (!tunnel(e)) for (let i = m.pathAt[e >> 1] * 2; i + 2 < m.pathTo[e >> 1] * 2; i += 2) {
+    if (known !== m.links || less !== closed.size) {
+      known = m.links; less = closed.size; cells = new Map()
+      for (let e = 0; e < m.links; e += 2) if (!tunnel(e) && !closed.has(e)) for (let i = m.pathAt[e >> 1] * 2; i + 2 < m.pathTo[e >> 1] * 2; i += 2) {
         const span = (o: number) => { const a = m.path[i + o], b = m.path[i + 2 + o]; return [Math.floor((Math.min(a, b) - R) / C), Math.floor((Math.max(a, b) + R) / C)] }, [x0, x1] = span(0), [y0, y1] = span(1)
         for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const c = y * 4096 + x, l = cells.get(c); if (!l) cells.set(c, [e]); else if (l[l.length - 1] !== e) l.push(e) }
       }

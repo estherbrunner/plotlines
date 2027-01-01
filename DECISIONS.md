@@ -377,6 +377,14 @@ When and how to add or change an entry: see Decisions in `WORKFLOW.md`.
 - **Rejected:** Selling whole blocks at once (**replaced**); dead-end lanes where a street would fit.
 - **Source:** `6deabf3`, T120
 
+### Streets exist to open land that can be built on
+
+- **Date:** 2026-12-31, being tested
+- **Decision:** A new side street has to open at least 700 m² in one piece, or shorten a way to a third. Side streets and lanes on which no plot, no building and hardly any traffic depends are given up, and the plots along one side buy the land.
+- **Reason:** Esther: side streets and lanes should give as much land as possible that is large enough for the buildings the city wants there; giving them up is the cleanup after plots were joined, or after wrong planning. A quarter of the founders' side streets served no plot without another street. The numbers (700 m², 60 cars a day, 500 m round, every two years) are Claude's.
+- **Rejected:** Larger pieces where factories may stand: too few side streets were left. Giving up streets that a building faces: it would stand with its front to a garden.
+- **Source:** T123
+
 ### Buyers go as deep as they need
 
 - **Date:** 2026-12-31, being tested

@@ -111,6 +111,14 @@ export class Traffic {
     return fresh
   }
 
+  /** a street is given up: whoever drove along it takes another way */
+  close(e: number) {
+    const { m, next, open } = this, N = m.nodes, by = [e, e ^ 1], lost: number[] = []
+    for (let d = 0; d < N; d++) if (open[d] && by.some(q => next[d * N + m.from[q]] === q)) lost.push(d)
+    for (const q of by) { this.built[q] = 0; this.flow[q] = this.sum[q] = this.cnt[q] = this.last[q] = 0; this.lanes[q] = 0 }
+    return lost
+  }
+
   /** All shortest paths into node d. */
   route(d: number) {
     if (!this.open[d]) return

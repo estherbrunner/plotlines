@@ -137,6 +137,10 @@ flowchart TD
 
 **Growing.** `streetworks()` adds streets only while less than 12% (`SPARE`) of the plot area is empty, and only if the purse keeps 0.3 months of income. A few large empty plots are enough to stop it. `land()` gives each **plot** one decision a year, so a city with fewer plots starts fewer buildings.
 
+**Planning.** `CityMap.promise()` measures the free land a street would open, in runs along each side; runs below `ENOUGH` (700 m²) do not count. `sprout()`, `foundStreets()` and the strips kept free all use it.
+
+**Giving up.** `Sim.giveWay()` looks at each side street and lane every two years. `CityMap.vacate()` and `spareLane()` say what the plots would become, or that somebody needs it. `over()` in `parcels.ts` draws a plot's sides on across the street. A street given up keeps its number: it is in `CityMap.closed`, not `built`, in no junction, and unknown to `streets.ts` (`forget`).
+
 **Splitting.** `CityMap.spare()` lists what can be cut off beside or behind a building. `Sim.partition()` offers it when a building has been sold, and `Sim.joining()` lets whoever builds next door buy it. `redraw()` changes the outlines.
 
 **Public buildings.** `Services.search()` first looks for plots to join (`lot`) or, for plants, a large site behind the houses (`CityMap.sites`). Neither may touch built plots. Only at the founding may a site clear houses.
@@ -173,6 +177,8 @@ The figures below are from before `6deabf3` (2026-12-31), which brought side str
 | Costs or income of the city | Streets and repairs first: they get what is left |
 | What counts as behind others (`hidden` in `parcels.ts`) | Where shops, hotels and public buildings may go (`CityMap.rear`), and which drives are drawn (`driveway`) |
 | Merging or splitting plots | Every table by plot id: `bLand`, `bDebt`, `bCover` (a share of the area), `bodies`, `woods`, `parts`, facilities, open proposals |
+| Loops over links | Unbuilt main streets have a number too, and so have streets given up (`CityMap.closed`) |
+| The land (`terrain.ts`) or how many junctions `streets.ts` plans | `survey` in `worker.ts` refuses saved cities. How a city is founded may change freely |
 | Any field of `Sim`, `Services` or `CityMap` | `save.ts`: a new name makes older saves unreadable unless listed in `SINCE`; a new meaning needs a higher `FORMAT` |
 | `traffic` or the length of streets | Everything measured in minutes: fire, police, hospitals, jobs, shops |
 | Order of phases in `step()` | Everything. The baselines have to be saved again |

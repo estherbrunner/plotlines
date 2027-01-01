@@ -3,8 +3,8 @@ import { plan, DRIVE, HALF, INCLINE, VERGE, type Branch, type Network, type Stre
 import type { Ground } from './ground.ts'
 import { apart, APART, buildable, passing, standing } from './line.ts'
 import type { Footprint } from './footprint.ts'
-import { area as extentOf, hollow, STEPPED, facing, inside, LAND, LANE, settle, SIDE, MAIN, plain, simple, split, pt, tidy, touch, type Opening, type Piece, type Point } from './blocks.ts'
-import { beside, border, box, clash, covers, face, hidden, leftovers, lot, minus, near, needed, odd, proper, road, shaven, stretch, united } from './parcels.ts'
+import { area as extentOf, hollow, outline, STEPPED, facing, inside, LAND, LANE, settle, SIDE, MAIN, plain, simple, split, pt, tidy, touch, type Opening, type Piece, type Point } from './blocks.ts'
+import { beside, border, box, clash, covers, face, forget, hidden, leftovers, lot, minus, near, needed, odd, over, proper, road, shaven, stretch, united } from './parcels.ts'
 
 export const BLOCK = 100
 /** a land tile is this many times BLOCK wide */
@@ -36,6 +36,8 @@ const FINE = 11
 export const WIDE = 100
 /** metres between two points at which free land is probed */
 const PROBE = 15
+/** m² beside a new street that somebody can build on, in one piece: less is not worth a street */
+export const ENOUGH = 700
 
 /** things by place */
 class Cells {
@@ -184,7 +186,9 @@ export class CityMap {
 
   /** half the width of a street today, pavements included; the city says how often it was widened */
   half = (e: number) => HALF[this.major[e]]
-  private passing = passing(this, e => this.crossing[e] >= 0 && this.crossings[this.crossing[e]].tunnel)
+  /** side streets that were given up, by link */
+  closed = new Set<number>()
+  private passing = passing(this, e => this.crossing[e] >= 0 && this.crossings[this.crossing[e]].tunnel, this.closed)
   /** share of a plot at street e behind the building lines of all streets that pass */
   room(q: ArrayLike<number>, e: number) { return extent(buildable(this, this.passing(q), e, q, this.half)) / (extent(q) || 1) }
   /** the borders of the plots, for the views: x, y, side for each corner */
@@ -256,10 +260,10 @@ export class CityMap {
   private knot() {
     const { inStart, inLink, links: L, to, nodes: N } = this
     inStart.fill(0)
-    for (let e = 0; e < L; e++) inStart[to[e] + 1]++
+    for (let e = 0; e < L; e++) if (!this.closed.has(e & ~1)) inStart[to[e] + 1]++
     for (let i = 0; i < N; i++) inStart[i + 1] += inStart[i]
     const c = inStart.slice()
-    for (let e = 0; e < L; e++) inLink[c[to[e]]++] = e
+    for (let e = 0; e < L; e++) if (!this.closed.has(e & ~1)) inLink[c[to[e]]++] = e
     this.version++
   }
   /** can another street be added? */
@@ -313,14 +317,20 @@ export class CityMap {
     for (const k of this.ways.within(x - r, y - r, x + r, y + r)) if (overlap(q, this.strips[k])) return false
     return !this.plotsAt(q).size
   }
-  /** about how many m² of plots a street along this line would open */
-  promise(path: ArrayLike<number>, major = false) {
+  /** About how many m² a street along this line would open that can be sold in pieces of at least `least` m². Land behind something that is in the way does not count, nor does what streets there are reach already: plots lie there. */
+  promise(path: ArrayLike<number>, major = false, least = ENOUGH) {
     let d = PROBE / 2, sum = 0
+    const runs = [0, 0], end = (k: number) => { if (runs[k] >= least) sum += runs[k]; runs[k] = 0 }
     for (let k = 0; k + 3 < path.length; k += 2) {
       const dx = path[k + 2] - path[k], dy = path[k + 3] - path[k + 1], l = Math.hypot(dx, dy) || 1
-      for (; d < l; d += PROBE) for (const side of [1, -1]) for (const out of [18, 34]) { const o = (out + HALF[+major]) * side; if (this.isFree(path[k] + dx * d / l - dy / l * o, path[k + 1] + dy * d / l + dx / l * o, 5)) sum += PROBE * 18 }
+      for (; d < l; d += PROBE) for (const i of [0, 1]) {
+        let deep = 0
+        for (const out of [18, 34]) { const o = (out + HALF[+major]) * (i ? -1 : 1); if (!this.isFree(path[k] + dx * d / l - dy / l * o, path[k + 1] + dy * d / l + dx / l * o, 5)) break; deep += 18 }
+        if (deep) runs[i] += PROBE * deep; else end(i)
+      }
       d -= l
     }
+    end(0); end(1)
     return sum * .85
   }
   /** the same for street e */
@@ -383,7 +393,7 @@ export class CityMap {
     if (this.crossing[e] >= 0) return { gone, fresh, grown, again }
     const open = (k: number) => built(k) && this.crossing[k] < 0
     // a regular side street through a large block comes before lanes into it
-    const cut = (way: number[], land: Piece) => way.some(k => this.branches(this.from[k], fixed).some(b => { const i = (b.path.length >> 2) * 2; return inside(land, b.path[i], b.path[i + 1]) }))
+    const cut = (way: number[], land: Piece) => way.some(k => this.branches(this.from[k], fixed).some(b => { const i = (b.path.length >> 2) * 2; return inside(land, b.path[i], b.path[i + 1]) && this.promise(b.path) > 0 }))
     for (const side of [e & ~1, e | 1]) { const { land: lands, whole } = beside(this, side, open, this.edge, done, cut); for (const land of lands) {
       if (this.plots + 120 > this.area.length) break
       const [x0, y0, x1, y1] = box(land), around = new Set<number>(), old: number[] = [], stay = new Map<number, Piece>()
@@ -439,6 +449,87 @@ export class CityMap {
     for (const k of fresh) this.laid[this.ptile[k]] += this.area[k]
     return { gone, fresh: fresh.filter(p => this.area[p]), grown, again }
   }
+  /** the plots along street e */
+  facing4(e: number) {
+    const out: number[] = [], P = this.path
+    for (let i = this.pathAt[e >> 1] * 2; i + 2 < this.pathTo[e >> 1] * 2; i += 2) for (const p of this.plotsAt(stretch(P, i, this.edge(e) + 1).at.flat())) if (!out.includes(p)) out.push(p)
+    return out
+  }
+  /** the sides of a piece of land by what is there once street e, or a lane, is gone */
+  private without(s: Piece, streets: number[], lanes: Opening[]): Piece {
+    return { at: s.at, by: s.by.map((x, k) => { if (x === LAND) return x; const a = s.at[k], b = s.at[(k + 1) % s.at.length]; if (x === LANE) return lanes.some(o => touch({ at: [a, b], by: [] }, o.lane)) ? x : LAND; const at = streets.find(e => this.off(e, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2) < this.edge(e) + 1.6); return at === undefined ? LAND : this.major[at] ? MAIN : SIDE }) }
+  }
+  /** What becomes of the plots if side street e is given up, by number; nothing if one of them has no other street, if a building faces it, or if nobody can take the land. `takes`: may this plot grow? `faces`: does its building face the street where it stands now? */
+  vacate(e: number, built: (e: number) => boolean, takes: (p: number) => boolean, faces: (p: number) => boolean): Map<number, Piece> | undefined {
+    const P = this.path, a = this.pathAt[e >> 1] * 2, b = this.pathTo[e >> 1] * 2, w = this.edge(e) + 1, x: number[] = [], y: number[] = []
+    for (let i = a; i < b; i += 2) { x.push(P[i]); y.push(P[i + 1]) }
+    const area4 = [Math.min(...x) - w, Math.min(...y) - w, Math.max(...x) + w, Math.max(...y) + w], near = [...this.passing([area4[0], area4[1], area4[2], area4[1], area4[2], area4[3], area4[0], area4[3]])].filter(k => k !== e && this.crossing[k] < 0)
+    if (this.lanes.some(o => this.off(e, (o.a[0] + o.b[0]) / 2, (o.a[1] + o.b[1]) / 2) < w)) return
+    const plots = this.facing4(e), streets = near.filter(built)
+    for (const p of plots) { const s = this.without(this.shapes[p]!, streets, this.lanes), f = face(s); if (this.site[p] || !f || s.by[f.k] === LANE || f.long < 10 || this.plink[p] === e && faces(p)) return }
+    const line: Point[] = []; for (let i = a; i < b; i += 2) line.push([P[i], P[i + 1]])
+    const mid = plain(line, .5), beside = (s: number): Point[] => { const o = this.edge(e) * s, l = mid.slice(1).map((c, i) => { const q = mid[i], d = Math.hypot(c[0] - q[0], c[1] - q[1]) || 1, x = -(c[1] - q[1]) / d * o, y = (c[0] - q[0]) / d * o; return { a: [q[0] + x, q[1] + y] as Point, b: [c[0] + x, c[1] + y] as Point, by: 0 } }), t = outline(l, true); return [...t.at, l[l.length - 1].b] }
+    const side = (p: number) => { const [cx, cy] = middle(this.shapes[p]!); let best = 1e9, s = 0; for (let i = a; i + 2 < b; i += 2) { const dx = P[i + 2] - P[i], dy = P[i + 3] - P[i + 1], t = Math.max(0, Math.min(1, ((cx - P[i]) * dx + (cy - P[i + 1]) * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(P[i] + dx * t - cx, P[i + 1] + dy * t - cy); if (d < best) { best = d; s = Math.sign(dx * (cy - P[i + 1]) - dy * (cx - P[i])) } } return s }
+    // between the streets at its ends
+    let long = 0; for (let k = 1; k < mid.length; k++) long += Math.hypot(mid[k][0] - mid[k - 1][0], mid[k][1] - mid[k - 1][1])
+    for (const n of [this.from[e], this.to[e]]) { const at = streets.filter(k => this.from[k] === n || this.to[k] === n); if (at.length) long -= Math.max(...at.map(this.edge)) }
+    const now = this.share(plots, long * 2 * this.edge(e), [1, -1].map(s => ({ far: beside(-s), mine: (p: number) => side(p) === s })), (c, d) => this.off(e, (c[0] + d[0]) / 2, (c[1] + d[1]) / 2) < this.edge(e) + 1.6, takes, streets, this.lanes)
+    // every plot that belonged to this street has to find another one
+    if (!now || (this.along[e >> 1] ?? []).some(p => this.shapes[p] && !now.has(p))) return
+    for (const [p, to] of now) if (this.plink[p] === e) { const [x0, y0, x1, y1] = box(to), f = face(to), q = lot(to), at = f && to.by[f.k] !== LANE && q && this.faces(to, q, [...this.passing([x0, y0, x1, y0, x1, y1, x0, y1])].filter(k => k !== e)); if (!at || !built(at.s * 2)) return }
+    return now
+  }
+  /** Which plots take the land, `all` m² of it, where a street or lane was: those along the side of it where that gives the better plots, each as far as the line `far` on the other side. */
+  private share(plots: number[], all: number, sides: { far: Point[]; mine: (p: number) => boolean }[], there: (a: Point, b: Point) => boolean, takes: (p: number) => boolean, streets: number[], lanes: Opening[]): Map<number, Piece> | undefined {
+    const was = new Map(plots.map(p => [p, this.without(this.shapes[p]!, streets, lanes)] as const))
+    let best: Map<number, Piece> | undefined, low = Infinity
+    for (const { far, mine } of sides) {
+      const grow = new Map<number, Piece>()
+      let got = 0, worse = 0
+      for (const p of plots) {
+        const s = was.get(p)!, N = s.at.length; if (!mine(p) || !takes(p)) continue
+        const to = over(s, s.at.map((c, k) => there(c, s.at[(k + 1) % N])), far); if (!to || !lot(to) || this.hits(to, p) || [...grow.values()].some(q => clash(q, to))) continue
+        grow.set(p, streets.reduce((q, k) => this.front(q, k), to)); got += extentOf(to) - extentOf(s); worse += odd(to) - odd(s) + 10 * (hollow(to) - hollow(s))
+      }
+      if (got < all * .85 || worse >= low) continue
+      low = worse; best = new Map([...was, ...grow])
+    }
+    return best
+  }
+  /** Side street e is no more: nobody plans with it, and its land belongs to the plots in `now`. Returns the junctions where no street is left. */
+  close(e: number, now: Map<number, Piece>): number[] {
+    const P = this.path, s = e >> 1
+    this.closed.add(e); this.net.forget(s)
+    for (let i = this.pathAt[s] * 2; i + 2 < this.pathTo[s] * 2; i += 2) {
+      const x = (P[i] + P[i + 2]) / 2, y = (P[i + 1] + P[i + 3]) / 2
+      for (const k of this.ways.within(x, y, x, y)) { const q = this.strips[k]; if (Math.hypot((q[0] + q[2] + q[4] + q[6]) / 4 - x, (q[1] + q[3] + q[5] + q[7]) / 4 - y) < .3) this.strips[k] = [-9e5, -9e5, -9e5 + 1, -9e5, -9e5 + 1, -9e5 + 1, -9e5, -9e5 + 1] }
+      if (Math.min(x, y) > 0 && Math.max(x, y) < this.size) this.taboo[this.spot(x, y)] = 0
+    }
+    this.knot()
+    for (const [p, to] of now) this.redraw(p, to)
+    this.along[s] = undefined
+    const dead = [this.from[e], this.to[e]].filter(n => this.inStart[n + 1] === this.inStart[n])
+    for (const n of dead) for (const p of [...this.nodePlots[n]]) { const k = this.plink[p], q = this.corner(p), x = (q[0] + q[2]) / 2, y = (q[1] + q[3]) / 2, [a, b] = [this.from[k], this.to[k]]; this.settleAt(p, Math.hypot(this.nx[a] - x, this.ny[a] - y) < Math.hypot(this.nx[b] - x, this.ny[b] - y) ? a : b) }
+    for (const n of dead) if (this.planned.has(n)) this.release(n)
+    this.changes.streets.add(s); this.changes.lanes = true
+    return dead
+  }
+  /** plot p belongs to another junction */
+  private settleAt(p: number, n: number) { const l = this.nodePlots[this.pnode[p]], i = l.indexOf(p); if (i >= 0) l.splice(i, 1); this.pnode[p] = n; this.nodePlots[n].push(p) }
+  /** What becomes of the plots beside lane k if it is given up; nothing if somebody needs it, or if nobody can take the land. */
+  spareLane(o: Opening, built: (e: number) => boolean, takes: (p: number) => boolean): Map<number, Piece> | undefined {
+    const [x0, y0, x1, y1] = box(o.lane), plots = [...new Set(this.taken.within(x0, y0, x1, y1))].filter(p => this.shapes[p] && near(this.shapes[p]!, o.lane, .1) && touch(this.shapes[p]!, o.lane)), rest = this.lanes.filter(l => l !== o)
+    // another lane begins here, or land at it is still for sale
+    if (!plots.length || rest.some(l => touch({ at: [l.a, l.b], by: [] }, o.lane))) return
+    if (o.lane.at.some((a, k) => { const b = o.lane.at[(k + 1) % o.lane.at.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let d = 6; d < l; d += 12) { const x = a[0] + (b[0] - a[0]) * d / l + (b[1] - a[1]) / l * 6, y = a[1] + (b[1] - a[1]) * d / l - (b[0] - a[0]) / l * 6; if (this.isFree(x, y, 5)) return true } return false })) return
+    const streets = [...this.passing([x0, y0, x1, y0, x1, y1, x0, y1])].filter(e => this.crossing[e] < 0 && built(e))
+    for (const p of plots) { const f = face(this.without(this.shapes[p]!, streets, rest)); if (!f || this.without(this.shapes[p]!, streets, rest).by[f.k] === LANE || f.long < 10) return }
+    // its sides run from its mouth along its direction
+    const y = o.lane.at.map(c => (c[0] - o.a[0]) * o.d[0] + (c[1] - o.a[1]) * o.d[1]), deep = Math.max(...y), first = Math.min(0, ...y), edge = (c: Point): Point[] => [[c[0] + o.d[0] * first, c[1] + o.d[1] * first], [c[0] + o.d[0] * deep, c[1] + o.d[1] * deep]]
+    const mx = (o.a[0] + o.b[0]) / 2, my = (o.a[1] + o.b[1]) / 2, left = (x: number, y: number) => (x - mx) * -o.d[1] + (y - my) * o.d[0] > 0, a = left(...o.a) ? o.a : o.b, b = a === o.a ? o.b : o.a
+    return this.share(plots, extentOf(o.lane), [{ far: edge(b), mine: p => left(...middle(this.shapes[p]!)) }, { far: edge(a), mine: p => !left(...middle(this.shapes[p]!)) }], (c, d) => touch({ at: [c, d], by: [] }, o.lane), takes, streets, rest)
+  }
+  dropLane(o: Opening, now: Map<number, Piece>) { this.lanes = this.lanes.filter(l => l !== o); this.changes.lanes = true; for (const [p, to] of now) this.redraw(p, to) }
   /** The city gives up the side street planned at junction n; `keep`: land of the strip it still needs. */
   release(n: number, keep?: Piece) { for (const w of this.planned.get(n) ?? []) this.freed += keep ? minus(w, keep).reduce((a, x) => a + extentOf(x), 0) : extentOf(w); this.planned.delete(n); this.changes.lanes = true }
   /** the side streets planned across this land, and m² of it the city has kept for them */
@@ -561,8 +652,8 @@ export class CityMap {
   }
   /** what plot k would be with this land, if that makes one sensible plot */
   united(k: number, s: Piece) { return united([this.shapes[k]!, s]) }
-  /** borders anew, for a city saved when they told less */
-  rim() { this.shapes.forEach((s, p) => { if (s) { this.yards.set(p, border(s, this.corner(p))); this.fenced.add(p) } }) }
+  /** after a saved city was loaded: borders anew, as it may be from a time when they told less */
+  rim() { forget(); this.shapes.forEach((s, p) => { if (s) { this.yards.set(p, border(s, this.corner(p))); this.fenced.add(p) } }) }
   /** gives plot p other land */
   redraw(p: number, to: Piece) {
     const a = extentOf(to)

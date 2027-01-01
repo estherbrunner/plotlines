@@ -1,5 +1,5 @@
 /** The land of a city between its streets: which blocks there are, what of them is still for sale, and where a building fits on a plot (T120). The rules by which people buy are in `blocks.ts`. */
-import { angle, area, corners, dist, facing, fronts, given, hollow, inside, jagged, join, LAND, LANE, MAIN, necks, outline, plain, pt, SIDE, sharp, simple, skewed, split, tidy, touch, useful, type Front, type Opening, type Piece, type Point } from './blocks.ts'
+import { angle, area, corners, dist, facing, fronts, given, hollow, inside, jagged, join, LAND, LANE, MAIN, necks, outline, plain, pt, SIDE, sharp, simple, skewed, split, STEPPED, tidy, touch, useful, type Front, type Opening, type Piece, type Point } from './blocks.ts'
 
 /** a stretch of street with the land it needs, and a little more at its ends */
 export const stretch = (P: ArrayLike<number>, i: number, half: number, more0 = 0, more1 = 0): Piece => { const dx = P[i + 2] - P[i], dy = P[i + 3] - P[i + 1], l = Math.hypot(dx, dy) || 1, u = dx / l, v = dy / l, at = (d: number, o: number): Point => [P[i] + u * d - v * o, P[i + 1] + v * d + u * o]; return { at: [at(-more0, -half), at(l + more1, -half), at(l + more1, half), at(-more0, half)], by: [0, 0, 0, 0] } }
@@ -121,7 +121,9 @@ export const recess = (p: Piece): { by: number; a: Point; b: Point } | undefined
   const a = p.at[f.k], b = p.at[(f.k + f.n) % p.at.length], l = dist(a, b) || 1
   return { by: ((q[0] - a[0]) * -(b[1] - a[1]) + (q[1] - a[1]) * (b[0] - a[0])) / l, a, b }
 }
-const known = new WeakMap<Piece, boolean>()
+let known = new WeakMap<Piece, boolean>()
+/** a saved city was put into the plots of a new one: what was known about those is wrong now */
+export const forget = () => { known = new WeakMap() }
 /** Is it land behind others, that is reached by a lane only, or by a drive of its own? */
 export const hidden = (p: Piece) => {
   let is = known.get(p)
@@ -208,7 +210,31 @@ export const leftovers = (land: Piece[], plots: Map<number, Piece>): { land: Pie
 /** lanes some of these plots cannot do without, and those they lead to */
 export const needed = (lanes: Opening[], plots: Iterable<Piece>): Set<Opening> => {
   const out = new Set<Opening>(), add = (o: Opening) => { if (out.has(o)) return; out.add(o); const mouth = { at: [o.a, o.b], by: [] }; for (const l of lanes) if (l !== o && touch(mouth, l.lane)) add(l) }
-  for (const p of plots) if (p.by.includes(LANE)) for (const o of lanes) if (near(p, o.lane, .1) && touch(p, o.lane)) add(o)
+  for (const p of plots) if (p.by.includes(LANE) && !fronts(p).some(f => p.by[f.k] !== LANE && f.long >= REACH)) for (const o of lanes) if (near(p, o.lane, .1) && touch(p, o.lane)) add(o)
   return out
+}
+/** What plot p becomes if it reaches over a street or lane that is no more, to the line `far` on the other side: its own sides go straight on, so that it keeps its corners. `on`: which of its sides lie there. */
+export const over = (p: Piece, on: boolean[], far: Point[]): Piece | undefined => {
+  const N = p.at.length, i = on.findIndex((x, k) => x && !on[(k + N - 1) % N]); if (i < 0) return
+  let n = 1; while (n < N && on[(i + n) % N]) n++
+  if (on.filter(Boolean).length !== n || n >= N - 1) return
+  const j = (i + n) % N, a = p.at[i], b = p.at[j], L = far.length - 1
+  // the line goes on beyond its ends
+  const ends = [[far[0], far[1]], [far[L], far[L - 1]]].map(([c, d]) => { const l = dist(c, d) || 1; return pt(c[0] + (c[0] - d[0]) / l * 40, c[1] + (c[1] - d[1]) / l * 40) }), line = [ends[0], ...far, ends[1]]
+  const hit = (c: Point, from: Point, to: Point) => {
+    // straight on along its side, or square to the street if that would lead astray
+    const l = dist(from, c) || 1, w = dist(c, to) || 1, u = [(to[0] - c[0]) / w, (to[1] - c[1]) / w]
+    let v = [(c[0] - from[0]) / l, (c[1] - from[1]) / l], along = true
+    if (Math.abs(v[0] * u[0] + v[1] * u[1]) > .6) { const s = c === a ? 1 : -1; v = [u[1] * s, -u[0] * s]; along = false }
+    let best: { at: Point; k: number; t: number; along: boolean } | undefined
+    for (let k = 0; k + 1 < line.length; k++) { const c1 = line[k], ex = line[k + 1][0] - c1[0], ey = line[k + 1][1] - c1[1], D = v[0] * ey - v[1] * ex; if (Math.abs(D) < 1e-6) continue; const t = ((c1[0] - c[0]) * ey - (c1[1] - c[1]) * ex) / D, s = ((c1[0] - c[0]) * v[1] - (c1[1] - c[1]) * v[0]) / D; if (t > 1 && t < 45 && s >= 0 && s <= 1 && (!best || t < best.t)) best = { at: pt(c[0] + v[0] * t, c[1] + v[1] * t), k: k + s, t, along } }
+    return best
+  }
+  const h = (i + N - 1) % N, A = hit(a, p.at[h], p.at[(i + 1) % N]), B = hit(b, p.at[(j + 1) % N], p.at[(j + N - 1) % N]); if (!A || !B) return
+  const mid = line.map((c, k) => ({ c, k })).filter(({ k }) => k > Math.min(A.k, B.k) + .01 && k < Math.max(A.k, B.k) - .01).map(({ c }) => c); if (A.k > B.k) mid.reverse()
+  const at: Point[] = [a, A.at, ...mid, B.at], by = [A.along ? p.by[h] : LAND, LAND, ...mid.map(() => LAND), B.along ? p.by[j] : LAND]
+  for (let k = j; k !== i; k = (k + 1) % N) { at.push(p.at[k]); by.push(p.by[k]) }
+  const q = tidy({ at, by })
+  return simple(q) && area(q) > area(p) + 20 && spikes(q) <= spikes(p) && hollow(q) <= Math.max(STEPPED, hollow(p) + .01) ? q : undefined
 }
 export { facing }
