@@ -361,6 +361,14 @@ When and how to add or change an entry: see Decisions in `WORKFLOW.md`.
 - **Rejected:** None recorded.
 - **Source:** `322bbcb`, T112
 
+### Main streets are widened up to four times, and the last time moves the building line
+
+- **Date:** 2027-01-02, not built (T113)
+- **Decision:** The building line of main streets is 14 m from the middle from the start, instead of 13 m. Widenings, with metres from the middle to the plots: the 1st (9.5 m) adds a lane for turning left, the 2nd (11 m) a second car lane, the 3rd (14 m instead of 12.5 m) a bus lane. In cities of over 200,000 people a 4th (17 m) adds another car lane. For that one the building line of a street moves in to 17 m as soon as it gets its 3rd widening: what stands may stay, what is new or rebuilt keeps behind it, and the street is widened once all buildings along it do. The city may buy and demolish the last ones that stand too near; their price is part of the proposal for the 4th widening. Where a plot gets too shallow or too narrow for that, nobody builds any more until a neighbour buys it. All other main streets keep 14 m. For the 3rd widening the transport minister counts the time bus riders save and how many drivers would change to the bus; without a bus line it is not proposed.
+- **Reason:** Esther: the 3rd widening gets buses out of the way of cars, and the 4th may be expensive and take decades. Measured with the cars on the test page: at 12.5 m the bus lane takes the place of the lane for turning left, and signals let through about 2,800 vehicles an hour instead of 4,400. Most buildings along main streets stand 14 m from the middle already. The line moves with the 3rd widening (Esther) so that many buildings have been replaced by the time the 4th is needed: in three test cities about 40% of the older ones that stood too near were gone after 24 years. With the line at 17.5 m along all main streets, these cities had 3 to 7% fewer people after 24 years; with 14 m the difference went both ways (−14%, +3%, +7%), so no effect beyond chance was seen. One run each, at 37,000 to 51,000 people.
+- **Rejected:** Waiting until the owners have rebuilt every building (**replaced** the same day): one old building blocks a whole stretch, and after 24 years only 24 to 35% of the stretches were free. Moving the line only when the 4th widening is decided: the wait would begin when the street is already jammed. 17 m along all main streets from the start: about two thirds of today's buildings stand nearer.
+- **Source:** T113; branch `streets`
+
 ### Plots are cut from the block as they are bought
 
 - **Date:** 2026-12-30, being tested
