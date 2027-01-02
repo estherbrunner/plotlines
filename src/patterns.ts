@@ -10,7 +10,7 @@ import { landmark, type Mark } from './landmarks.ts'
 import { ASPHALT, BRICK, CONCRETE, GLASS, GRASS, GRAVEL, Kit, METAL, PAVING, PLAIN, PLASTER, SEAM, TILES, WATER, WOOD, rgb, type Opening, type Rgb, type V3 } from './kit.ts'
 
 /** a plot as the simulation knows it: corners x, z (two at the street, then the two at the back), share under the building, floors */
-export interface Site { poly: ArrayLike<number>; share: number; floors: number; seed: number; height: (x: number, z: number) => number; /** whether a street with its pavements lies there, which needs no ground from the plot */ paved?: (x: number, z: number) => boolean; /** where the sun stands at noon, as a unit vector on the map */ sun: readonly [number, number]; /** where on the plot one may build, if not everywhere */ room?: Room; /** a shop at the street; flats have one unless it says no */ shop?: boolean; /** what offices are used for, if not for offices */ trade?: 'lab' | 'works' | 'primary' | 'secondary' | 'vocational' | 'branch' | Work | Mark; /** which part of a public building this is */ civic?: Civic; /** the plot lies in a hole cut out of the land */ rim?: boolean; /** the ground that belongs to it, if that reaches beyond the four corners */ yard?: Yard; /** the same with fewer bends */ rough?: Yard
+export interface Site { poly: ArrayLike<number>; share: number; floors: number; seed: number; height: (x: number, z: number) => number; /** whether a street with its pavements lies there, which needs no ground from the plot */ paved?: (x: number, z: number) => boolean; /** where the sun stands at noon, as a unit vector on the map */ sun: readonly [number, number]; /** kinds of trees people plant here */ grove?: readonly number[]; /** where on the plot one may build, if not everywhere */ room?: Room; /** a shop at the street; flats have one unless it says no */ shop?: boolean; /** what offices are used for, if not for offices */ trade?: 'lab' | 'works' | 'primary' | 'secondary' | 'vocational' | 'branch' | Work | Mark; /** which part of a public building this is */ civic?: Civic; /** the plot lies in a hole cut out of the land */ rim?: boolean; /** the ground that belongs to it, if that reaches beyond the four corners */ yard?: Yard; /** the same with fewer bends */ rough?: Yard
   /** where the building stands, if not where its plot would have it, as after the plot was made smaller, or for one of the sections of a long building, the height of its ground floor, and the sections next to it */ body?: Footprint; floor?: number; joints?: Joint[] }
 /** where a section meets the next one: the edge of its plot, left (-1) or right as seen from the street, and how many floors higher the other one stands */
 interface Joint { edge: number; side: number; rise: number }
@@ -39,6 +39,7 @@ export class Lot {
 
   constructor(site: Site, /** what is level with the ground floor: the highest corner of the building, or of its front only */ level: 'front' | 'all', far = false) {
     const { poly, seed } = site, f = site.body ?? footprint(poly, clamp(site.share, .15, .75), site.room), kit = this.kit = new Kit(far)
+    if (site.grove) kit.grove = site.grove
     this.site = site; this.wide = 2 * Math.hypot(...f.u); this.deep = 2 * Math.hypot(...f.w)
     const l = this.deep / 2, bx = -f.w[0] / l, bz = -f.w[1] / l
     kit.frame(f.x - f.w[0], 0, f.y - f.w[1], bx, bz, seed)
@@ -348,7 +349,7 @@ export class Lot {
     if (!kit.far) for (const [a, b, c, d] of [...open ? [] : [[x0, x1, z1 - t, z1]], [x0, x1, z0, z0 + t], [x0, x0 + t, z0 + t, e], [x1 - t, x1, z0 + t, e]]) kit.box(a, y, c, b, y + high, d, wall, plaster, PLAIN, STONE)
   }
 
-  tree(x: number, z: number, h: number) { this.kit.put(`tree:${this.chance() * 3 | 0}`, x, this.ground(x, z), z, this.chance() * 6, this.pick(GREENS), h) }
+  tree(x: number, z: number, h: number) { this.kit.tree(this.chance(), x, this.ground(x, z), z, this.chance() * 6, this.pick(GREENS), h) }
   /** trees wherever there is room, so many per 100 m² of plot */
   trees(per: number, tall: number) {
     const [x0, z0, x1] = this.span, w = x1 - x0, d = -z0, n = Math.min(60, Math.round(w * d / 100 * per))

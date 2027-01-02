@@ -8,7 +8,7 @@ import { PATTERNS, defaults, raise, type PatternId, type Site } from './patterns
 import { WORLD } from './terrain.ts'
 
 /** a plot with a realistic building; `poly` in metres from the middle of the land */
-export interface Built extends Omit<Site, 'height' | 'sun' | 'paved'> { id: PatternId }
+export interface Built extends Omit<Site, 'height' | 'sun' | 'paved' | 'grove'> { id: PatternId }
 /** which pattern fits a building, if any: `cls` its class in the simulation, `use` what it is used for, `shop` whether the ground floor is for shops */
 export const patternOf = (cls: number, use: number, floors: number, shop = false): { id: PatternId; shop?: boolean; trade?: 'lab' | 'works' } | undefined => {
   if (cls >= 0 && cls < 4) return shop ? { id: 'flats', shop } : { id: floors < 3 ? 'house' : 'flats', shop: false }
@@ -106,6 +106,8 @@ export class CityBuildings {
   /** off while a map layer colours the buildings: then plain blocks stand in for them */
   real = true
   sun: [number, number] = [0, 1]
+  /** kinds of trees people plant here */
+  grove: readonly number[] = [0, 1, 2]
   /** told which entrances for vehicles a cell has, whenever it was built anew */
   ongates?: (cell: number, gates: number[][]) => void
   /** where streets lie */
@@ -130,7 +132,7 @@ export class CityBuildings {
   private build(c: Cell) {
     const plots = c.plots, old = c.block
     if (c.next && c.next.key !== c.key) { c.next.block.dispose(); c.next = undefined }
-    const ready = c.next?.block, block = ready ?? (plots.length ? new Block(far => plots.flatMap(({ id, ...site }) => raise(id, { ...site, sun: this.sun, height: (x, z) => this.land.heightAt(x, z), paved: this.paved, rim: true }, SETTINGS[id], far))) : undefined)
+    const ready = c.next?.block, block = ready ?? (plots.length ? new Block(far => plots.flatMap(({ id, ...site }) => raise(id, { ...site, sun: this.sun, grove: this.grove, height: (x, z) => this.land.heightAt(x, z), paved: this.paved, rim: true }, SETTINGS[id], far))) : undefined)
     // seen close by, the old one stays until the new one has its details too, which are made for the next picture
     if (block && old?.near.visible) { if (!ready) { c.next = { block, key: c.key }; return } block.show(true) }
     this.waiting.delete(c); c.next = undefined; c.block = block

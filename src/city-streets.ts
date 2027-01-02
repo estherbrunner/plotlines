@@ -42,6 +42,8 @@ export class CityStreets {
     for (const g of [...old, ...gates]) { const x = (g[0] + g[2] + g[4] * 2 + g[6] * 2) / 6, z = (g[1] + g[3] + g[5] * 2 + g[7] * 2) / 6; for (const a of this.ground.get(square(x, z)) ?? []) if (inside(a.p, x, z)) hit.add(a.cell) }
     for (const k of hit) { const c = this.cells.get(k); if (c) { c.calm = performance.now() + 400; this.waiting.add(c) } }
   }
+  /** kinds of trees along the streets */
+  grove: readonly number[] = [0, 1, 2]
   constructor(cuts: Cuts) { this.cuts = cuts }
 
   /** `way`: the line of a street with its heights, in metres from the middle of the land, `shift` metres from the map's corner */
@@ -92,7 +94,7 @@ export class CityStreets {
       c.key = key; c.streets = streets; c.corners = corners; this.waiting.add(c)
       const alleys = outs.map(a => a.map(x => x - shift))
       this.plan.set(c, far => {
-        const kit = new Kit(far)
+        const kit = new Kit(far); kit.grove = this.grove
         for (const q of streets) { kit.seed = q.e; paveStreet(q, kit, [stops.has(m.from[q.e]), stops.has(m.to[q.e])], [...alleys, ...this.gatesBy(q)]) }
         for (const x of corners) paveCorner(x, kit)
         return [kit]

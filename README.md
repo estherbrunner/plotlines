@@ -142,6 +142,7 @@ Why things are as they are: `DECISIONS.md`.
 | `src/land-scene.ts`, `src/land-main.ts` | The land in 3D with Three.js, and its page |
 | `src/city-scene.ts`, `src/city-buildings.ts` | The city on that land: streets, bridges, trees and plain blocks; its realistic buildings |
 | `src/patterns.ts`, `src/civic.ts`, `src/park.ts`, `src/kit.ts` | Rules for private buildings, public buildings and parks, and the pieces they share |
+| `src/trees.ts` | Kinds of trees, their shapes, and what grows or is planted in each climate |
 | `src/works.ts`, `src/landmarks.ts`, `src/shapes.ts` | Rules for plants, bus depots and landmarks, and the round shapes they share |
 | `src/water.ts` | Rivers and lakes a plant can use, and what lies downstream of it |
 | `src/building-scene.ts`, `src/buildings-main.ts` | Draws those buildings, and the pattern book |

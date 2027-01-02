@@ -46,7 +46,7 @@ flowchart LR
 | Map | `map` | geometry; stores plots, streets and junctions |
 | City | `sim`, `services`, `air`, `crime`, `court`, `buses`, `bank` | everything below, and each other |
 | Reports | `info`, `mayor`, `worker` | the city, mostly read-only |
-| Page | `main`, `city-scene`, `city-buildings`, `city-streets`, `land-*`, `patterns`, `pave`, `lanes`, `kit`, `civic`, `works`, `landmarks`, `shapes`, `park` | messages and constants |
+| Page | `main`, `city-scene`, `city-buildings`, `city-streets`, `land-*`, `patterns`, `pave`, `lanes`, `kit`, `civic`, `works`, `landmarks`, `shapes`, `park`, `trees` | messages and constants |
 
 The two lower layers are clean: they can be used without a city, as `plots.html` does. The city layer is not layered. `Services` and the smaller classes each get the whole `Sim` and read and write its tables directly.
 
@@ -195,6 +195,7 @@ The figures below are from before `6deabf3` (2026-12-31), which brought side str
 - Commands that alter the city (`rules`, `buy`, `answer`, `goal`) are recorded as `deeds`. With the options and the land they make the same city again.
 - `main.ts` is the whole interface: controls, 2D map, plot panel, budget. The page and the unattended mayor share the budget arithmetic in `mayor.ts`.
 - Streets in 3D: `lanes.ts` says how wide each part is and where junctions end, `pave.ts` builds the surfaces and sets the trees, `city-streets.ts` decides what has changed and cuts the ground away below. Streets are drawn by cells, which cross from one to the next, so they are lifted point by point with distance (`rising`), not as a whole like buildings. Plots leave out their strip of grass where a street lies (`paved`). Every drive or yard that reaches the street reports its entrance (`Lot.gate`), which goes by way of `city-buildings.ts` to the street: no tree and no parked car stands there, and the kerb is lowered. So a new pattern with a drive needs nothing more, as long as it uses `drive` or lays asphalt up to the front.
+- Trees: `trees.ts` has the shape of each kind in three versions (all leaves, few leaves, a plain one from afar) and says what grows in which climate. Gardens and streets plant them with `Kit.tree`. Wild trees are made in blocks by `land-scene.ts`, which swaps squares of 100 m between the versions as the camera moves (`leafy`); a tree must always be drawn in exactly one of them.
 - `city-scene.ts` never asks the simulation. It draws from `map` and `view`. The land comes from its own worker, which generates the same terrain again from the same settings.
 - Buildings are rules, not models. `patterns.ts`, `civic.ts`, `works.ts`, `landmarks.ts` and `park.ts` place pieces from `kit.ts` on a `Lot`. None of them needs Three.js, only the scenes do.
 

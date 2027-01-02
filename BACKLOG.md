@@ -22,12 +22,17 @@ None open. Those made are in `DECISIONS.md`.
   - `verify.json` still holds the figures from before this merge, so `npm run verify` reports changed cities. New baseline, with the full check, once the streets (T113) and the parks are on `main` too (Esther, 2027-01-02).
   - Look at: `npm run buildings`, the last three rows; a new city with a river, where its plants stand. Pictures: `inbox/T84-3c-…`.
 
+- [ ] T92 Trees of one kind (branch `streets`, comes to `main` with T113): wild trees have leaves like those in gardens, and heights that go with the houses. Graphics only, the economy does not know the kinds.
+  - Each climate has its own: firs, oaks and birches in the north, stone pines and cypresses around the Mediterranean, umbrella acacias on the savanna, palms by water where it is warm, tall trees with layered crowns in the rainforest.
+  - Heights: oaks 13 m instead of 21, firs 11 to 16 instead of 14 to 24, rainforest 24 instead of 34, each up to a third more or less.
+  - Gardens, parks and streets have some of them too: firs and birches, cypresses and pines, or palms.
+  - Speed: as many triangles as before or fewer, the graphics card as fast as before; the processor needs about 30% longer per picture (measured while the computer was busy).
+  - Look at: the edge of a city near the woods, and `npm run land` in other climates. Pictures: `inbox/T92-…`.
+
 ## Next
 
 1. T122: fewer, larger parks that serve more people.
 2. T113, together with T43: realistic streets and a basic traffic simulation that works for cities up to 200,000 people. Trips to school and shops and visits to friends and landmarks count towards traffic and bus use. Goes on in a Claude thread of its own, in the branch `streets` (Esther, 2027-01-02).
-
-T92 (trees) fits in whenever a small graphics task does.
 
 ## Buildings and looks (graphics only)
 
@@ -37,7 +42,6 @@ T92 (trees) fits in whenever a small graphics task does.
     - 3a, offices, research, shops and hotels, is done: Esther recognises offices and shops, and stepped blocks convince (2026-12-28). Hotels are recognisable too (Esther, 2026-12-30).
     - 3b, schools, universities, hospitals, police, fire stations, courts and prisons, is done: Esther finds them quite recognisable (2026-12-29).
     - 3c: plants for power, water, waste and sewage, bus depots and landmarks are ready to test; parks are done with T108.
-- [ ] T92 Trees of one kind. In the woods and on open land they are smooth balls and cones up to 25 m high, in gardens leafy ones of about 6 m (`inbox/2026-12-28-144407-…`). Esther prefers the garden trees, but wants to keep the trees that are typical of each climate zone. Draw the wild ones with leaves in the same way, one shape per typical tree (broad crowns, firs, cypresses, palms), at sizes that go with the houses, and let gardens use some of them. Watch the speed: there are many more of them, so from afar they stay simple, in the same colours and outlines. Some also stand in the street (`inbox/2026-12-28-145255-…`).
 - [ ] T4 `npm run shots`: pictures of fixed scenes (lands, seasons, near and far, map layers) in a headless browser, before and after side by side. The scripts that made the pictures for T84 are a start.
 - [ ] T9 Visual clues in the city: decay, vacancy, wealth, jams, missing services. Start with two or three pictures to choose from. The clues sit on the realistic walls and roofs of T84, which are there now.
 - [ ] T24 Several buildings on one plot. Changes the economy.

@@ -72,7 +72,7 @@ class Strip {
   dashes(out: number, s: number, e: number, wide = .15, on = 3, off = 3) { for (let t = s; t < e - .5; t += on + off) this.lay(out - wide / 2, out + wide / 2, t, Math.min(e, t + on), ROAD + LIFT, PLAIN, WHITE) }
   tree(s: number, out: number, tall: number, salt: number) {
     const u = (k: number) => unit(this.q.e, Math.round(s * 10), salt, k), p = this.at(s, out, WALK)
-    this.pen.kit.put(`tree:${this.q.e % 3}`, p[0], p[1], p[2], u(1) * 6.28, GREENS[this.q.e % GREENS.length], tall * (.88 + .24 * u(2)))
+    this.pen.kit.tree(unit(this.q.e, 5, 1, 3), p[0], p[1], p[2], u(1) * 6.28, GREENS[this.q.e % GREENS.length], tall * (.88 + .24 * u(2)))
   }
 }
 
@@ -247,7 +247,7 @@ export const paveCorner = (c: Corner, kit: Kit) => {
   if (ring) {
     const r = j.R - 5, top = y + ROAD + .1, disc = (r: number, h: number, kind: number, tint: Rgb) => { const l = flat(round(j.x, j.y, r, 20), h); pen.up(l, kind, tint); if (near) pen.wall([...l, l[0]], .25, CONCRETE, KERB, true) }
     disc(r, top, PAVING, STONE)
-    if (j.R > 10.5) { disc(r - 1.5, top + .12, GRASS, LAWN); kit.put(`tree:${c.n % 3}`, j.x, top, j.y, c.n, GREENS[c.n % GREENS.length], 8) }
+    if (j.R > 10.5) { disc(r - 1.5, top + .12, GRASS, LAWN); kit.tree(unit(c.n, 5, 1, 3), j.x, top, j.y, c.n, GREENS[c.n % GREENS.length], 8) }
   }
   if (!near) return
   for (const [i, a] of arms.entries()) {

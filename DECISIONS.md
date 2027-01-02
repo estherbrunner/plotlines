@@ -377,6 +377,14 @@ When and how to add or change an entry: see Decisions in `WORKFLOW.md`.
 - **Rejected:** Painting lanes onto a flat ribbon: no kerbs, and lines blur close by. Lifting streets as whole cells with distance, like buildings: steps where two cells meet.
 - **Source:** T113; branch `streets`
 
+### Wild trees look like garden trees, and each climate keeps its own
+
+- **Date:** 2026-12-28 (Esther's wish), built 2027-01-02, being tested (T92)
+- **Decision:** All trees have loose leaves and the same colours. Nine kinds grow wild, by climate and place. They are about a third lower than before. Gardens, parks and streets mix in the kinds of their climate. Leaves are drawn up to about 300 m away, all of them only up to 45 m.
+- **Reason:** Esther likes the garden trees better but wants each climate to keep its typical trees. Smooth balls 25 m high dwarfed the houses. Kinds, heights and distances are Claude's choice.
+- **Rejected:** Smooth balls and cones (**replaced**): they clashed with the garden trees. Leaves on all trees: there are 200,000 around a city.
+- **Source:** T92; branch `streets`
+
 ### Plots are cut from the block as they are bought
 
 - **Date:** 2026-12-30, confirmed by Esther on 2027-01-01

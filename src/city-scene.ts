@@ -13,6 +13,7 @@ import { forget } from './building-scene.ts'
 import { CityBuildings, LEVEL, LIFT, patternOf, type Built } from './city-buildings.ts'
 import { civicOf } from './civic.ts'
 import { CityStreets } from './city-streets.ts'
+import { lining, planted } from './trees.ts'
 import { line as halt, profile } from './lanes.ts'
 import { high } from './pave.ts'
 import { slide } from './solid.ts'
@@ -156,6 +157,7 @@ export class CityScene {
         if (w !== this.worker) return
         this.data = data.land; this.ground = data.land.colour.slice()
         this.buildings.clear(); this.streets.clear(); this.buildings.sun = [0, data.land.lat < 0 ? -1 : 1]
+        this.buildings.grove = planted(data.land.climate); this.streets.grove = lining(this.buildings.grove)
         this.land.standing = undefined; this.land.show(data.land, data.month, true); this.land.lines.visible = false
         const y = this.land.heightAt(0, 0)
         this.land.controls.target.set(0, y, 0); this.land.camera.position.set(-500, y + 1100, 1650)
