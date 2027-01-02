@@ -74,7 +74,7 @@ The running city is saved in the browser every 20 seconds and opens again after 
 `npm run site` bundles the game without the test pages into `site/`. Upload what is in there, the hidden `.htaccess` included, into any folder of a web server with HTTPS. Nothing is loaded from other servers; the font lies in `src/fonts/`.
 
 - Assets have a hash in their name and are kept by browsers for a year. `index.html` is asked for anew at each visit, so a new version shows at once.
-- Scripts, styles and the page are there as `.br` and `.gz` too. The `.htaccess` makes Apache send them, with the right headers. Other servers ignore that file and need the same rules in their own settings.
+- The `.htaccess` holds the rules for caching, and asks Apache to compress; LiteSpeed compresses by itself. Other servers ignore that file and need the same rules in their own settings.
 - Upload `assets/` first and `index.html` last, and leave the old assets for some days: a page that is still open may ask for them.
 
 ## Report a finding

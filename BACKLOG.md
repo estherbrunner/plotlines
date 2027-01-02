@@ -31,8 +31,9 @@ None open. Those made are in `DECISIONS.md`.
   - Look at: a city with a river or coast, proposals for a "Riverside walk" or "Beach promenade"; whether larger cities end up with fewer parks; `npm run buildings`, the rows with walks.
   - Left out: streets with trees and benches that count as parks, with T113. Walks that go on under bridges, and past places where old plots reach the water.
 
-- [ ] T129 The game on a website (Esther, 2027-01-02): `npm run site` puts the game alone into `site/`, with hashed names, Brotli and gzip copies, cache rules for Apache (`.htaccess`) and the font from the own server.
+- [ ] T129 The game on a website (Esther, 2027-01-02): `npm run site` puts the game alone into `site/`, with hashed names, cache rules for Apache and LiteSpeed (`.htaccess`) and the font from the own server.
   - Served by a local Apache from a subfolder, compression, cache times and types are right, nothing comes from elsewhere, and a new city plays.
+  - Copies compressed in advance were dropped: on estherbrunner.ch browsers saved the page as a file, because LiteSpeed sent them without their type. It compresses well by itself.
   - Look at: the game on the website. Other servers than Apache need the same rules in their own settings. Founding a city takes about 30 seconds, while the page still says "Growing forests…".
 - [ ] T113 and T43 Realistic streets and traffic, and buses for more than the way to work (Esther, 2026-12-29 to 2027-01-02). Together with T92.
   - Streets in 3D have lanes, kerbs, pavements, cycle and bus lanes, parked cars, trees, crossings, signals and roundabouts, and reach the gardens at any width. Entrances to garages, yards and lanes stay free of trees and parked cars.
