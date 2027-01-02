@@ -25,7 +25,7 @@ const settings = Object.fromEntries(Object.keys(PATTERNS).map(id => [id, default
 let blocks: Block[] = [], rows = new Map<PatternId, Block[]>(), book = true
 
 interface Case { label: string; wide: number; deep: number; share: number; floors: number; /** rise per metre towards the back and to the right */ back?: number; right?: number; /** how far the back is shifted sideways */ skew?: number; shop?: boolean; trade?: Site['trade']; /** which part of a public building */ part?: number; of?: number; /** 1 for the usual one of its kind */ size?: number }
-const PUBLIC = new Set<PatternId>(['school', 'university', 'hospital', 'police', 'fire', 'court', 'prison', 'hall', 'park'])
+const PUBLIC = new Set<PatternId>(['school', 'university', 'hospital', 'police', 'fire', 'court', 'prison', 'hall', 'park', 'works', 'depot', 'landmark'])
 const CASES: Record<PatternId, Case[]> = {
   house: [
     { label: 'Ordinary plot', wide: 23, deep: 32, share: .17, floors: 2 }, { label: 'Narrow', wide: 10, deep: 32, share: .27, floors: 2 }, { label: 'Wide: a terrace', wide: 36, deep: 30, share: .32, floors: 2 },
@@ -70,6 +70,17 @@ const CASES: Record<PatternId, Case[]> = {
     { label: 'Pocket park', wide: 30, deep: 38, share: .75, floors: 1, size: .4 }, { label: 'Pocket park, small plot', wide: 14, deep: 30, share: .75, floors: 1, size: .4, part: 1, of: 2 }, { label: 'Fountain', wide: 34, deep: 42, share: .75, floors: 1, part: 2, of: 6 }, { label: 'Playground in a park', wide: 34, deep: 42, share: .75, floors: 1, part: 1, of: 6 }, { label: 'Pond', wide: 40, deep: 46, share: .75, floors: 1, part: 0, of: 6 }, { label: 'Meadow', wide: 34, deep: 42, share: .75, floors: 1, part: 3, of: 6 },
     { label: 'Neighbourhood park', wide: 150, deep: 110, share: .75, floors: 1 }, { label: 'City park', wide: 260, deep: 200, share: .75, floors: 1, size: 2 }, { label: 'Park on a slope', wide: 90, deep: 70, share: .75, floors: 1, back: .1, right: .04 },
   ],
+  works: [
+    { label: 'Well and pump', wide: 50, deep: 52, trade: 'well' }, { label: 'Waterworks', wide: 110, deep: 92, trade: 'waterworks' }, { label: 'Large waterworks', wide: 165, deep: 125, trade: 'lake' }, { label: 'Waterworks on a slope', wide: 100, deep: 90, trade: 'waterworks', back: .08, right: .04 },
+    { label: 'Coal plant', wide: 235, deep: 170, trade: 'coal' }, { label: 'Gas plant', wide: 165, deep: 120, trade: 'gas' }, { label: 'Solar and storage plant', wide: 290, deep: 205, trade: 'solar', back: .05, right: .05 },
+    { label: 'Landfill', wide: 260, deep: 190, trade: 'landfill', back: .04 }, { label: 'Waste incinerator', wide: 165, deep: 120, trade: 'incinerator' }, { label: 'Recycling and heating plant', wide: 200, deep: 150, trade: 'recycling' },
+    { label: 'Settling ponds', wide: 260, deep: 190, trade: 'ponds', right: .03 }, { label: 'Sewage works', wide: 150, deep: 107, trade: 'sewage' }, { label: 'Biological sewage works', wide: 185, deep: 135, trade: 'biological', back: .06 }, { label: 'Tanks on a plot of their own', wide: 34, deep: 42, trade: 'sewage', part: 1, of: 4 },
+  ].map(c => ({ share: .75, floors: 1, ...c } as Case)),
+  depot: [{ label: 'Bus depot', wide: 66, deep: 48, share: .75, floors: 1 }, { label: 'Bus depot, narrow', wide: 34, deep: 90, share: .75, floors: 1, right: .05 }, { label: 'More buses', wide: 26, deep: 40, share: .75, floors: 1, part: 1, of: 4 }],
+  landmark: [
+    { label: 'City museum', wide: 100, deep: 80, trade: 'museum' }, { label: 'Botanical garden', wide: 250, deep: 190, trade: 'garden' }, { label: 'Concert hall', wide: 105, deep: 76, trade: 'concert' }, { label: 'Observation tower', wide: 76, deep: 62, trade: 'tower' }, { label: 'Aquarium', wide: 95, deep: 82, trade: 'aquarium' }, { label: 'Stadium', wide: 240, deep: 170, trade: 'stadium' }, { label: 'Opera house', wide: 95, deep: 110, trade: 'opera' }, { label: 'Grand exhibition hall', wide: 250, deep: 190, trade: 'fair' },
+    { label: 'Concert hall, small plot', wide: 50, deep: 46, trade: 'concert' }, { label: 'Stadium, small plot', wide: 120, deep: 90, trade: 'stadium' }, { label: 'Museum on a slope', wide: 80, deep: 62, trade: 'museum', back: .08 }, { label: 'Opera house, small plot', wide: 40, deep: 50, trade: 'opera' },
+  ].map(c => ({ share: .75, floors: 1, ...c } as Case)),
   prison: [ { label: 'Prison', wide: 93, deep: 65, share: .75, floors: 3 }, { label: 'Large prison', wide: 150, deep: 95, share: .75, floors: 4 }, { label: 'Long plot', wide: 111, deep: 42, share: .75, floors: 4 } ],
 }
 const noon = (): [number, number] => { const a = value('sun') * Math.PI / 180; return [Math.sin(a), Math.cos(a)] }
@@ -88,7 +99,7 @@ const tray = (site: Site) => {
 
 const showRow = (id: PatternId) => {
   for (const b of rows.get(id) ?? []) { scene.remove(b.group); b.dispose() }
-  const list = CASES[id], gap = 9, width = list.reduce((s, c) => s + c.wide + gap, -gap), front = { hotel: 320, store: 255, office: 175, house: 75, flats: 10, factory: -95, school: -225, university: -345, hospital: -475, police: -650, fire: -720, court: -790, prison: -860, hall: -985, park: -1135 }[id]
+  const list = CASES[id], gap = 9, width = list.reduce((s, c) => s + c.wide + gap, -gap), front = { hotel: 320, store: 255, office: 175, house: 75, flats: 10, factory: -95, school: -225, university: -345, hospital: -475, police: -650, fire: -720, court: -790, prison: -860, hall: -985, park: -1135, landmark: -1400, depot: -1620, works: -1760 }[id]
   let x = -width / 2
   const made = list.map((c, i) => {
     const x0 = x, s = c.skew ?? 0, low = Math.min(0, c.deep * (c.back ?? 0)) - c.wide / 2 * Math.abs(c.right ?? 0) - Math.abs(s * (c.right ?? 0)), site: Site = {

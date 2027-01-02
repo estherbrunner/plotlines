@@ -41,12 +41,12 @@ flowchart LR
 
 | Layer | Files | Knows about |
 | --- | --- | --- |
-| Land | `terrain`, `climate`, `noise`, `ground` | nothing above it |
+| Land | `terrain`, `climate`, `noise`, `ground`, `water` | nothing above it |
 | Geometry | `blocks`, `parcels`, `line`, `footprint`, `yard`, `streets` | the land; no money, no people |
 | Map | `map` | geometry; stores plots, streets and junctions |
 | City | `sim`, `services`, `air`, `crime`, `court`, `buses`, `bank` | everything below, and each other |
 | Reports | `info`, `mayor`, `worker` | the city, mostly read-only |
-| Page | `main`, `city-scene`, `city-buildings`, `city-streets`, `land-*`, `patterns`, `pave`, `lanes`, `kit`, `civic`, `park` | messages and constants |
+| Page | `main`, `city-scene`, `city-buildings`, `city-streets`, `land-*`, `patterns`, `pave`, `lanes`, `kit`, `civic`, `works`, `landmarks`, `shapes`, `park` | messages and constants |
 
 The two lower layers are clean: they can be used without a city, as `plots.html` does. The city layer is not layered. `Services` and the smaller classes each get the whole `Sim` and read and write its tables directly.
 
@@ -196,7 +196,7 @@ The figures below are from before `6deabf3` (2026-12-31), which brought side str
 - `main.ts` is the whole interface: controls, 2D map, plot panel, budget. The page and the unattended mayor share the budget arithmetic in `mayor.ts`.
 - Streets in 3D: `lanes.ts` says how wide each part is and where junctions end, `pave.ts` builds the surfaces and sets the trees, `city-streets.ts` decides what has changed and cuts the ground away below. Streets are drawn by cells, which cross from one to the next, so they are lifted point by point with distance (`rising`), not as a whole like buildings. Plots leave out their strip of grass where a street lies (`paved`).
 - `city-scene.ts` never asks the simulation. It draws from `map` and `view`. The land comes from its own worker, which generates the same terrain again from the same settings.
-- Buildings are rules, not models. `patterns.ts`, `civic.ts` and `park.ts` place pieces from `kit.ts` on a `Lot`. None of them needs Three.js, only the scenes do.
+- Buildings are rules, not models. `patterns.ts`, `civic.ts`, `works.ts`, `landmarks.ts` and `park.ts` place pieces from `kit.ts` on a `Lot`. None of them needs Three.js, only the scenes do.
 
 ## Words that mean several things
 

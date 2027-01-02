@@ -5,6 +5,7 @@ import { FUMES, LAWYER, NOISE, type Sim } from './sim.ts'
 import { Rng, unit } from './rng.ts'
 import { DRIFT } from './air.ts'
 import { BLOCK, WIDE } from './map.ts'
+import { Waters, type Bank } from './water.ts'
 import { cellsOf } from './crime.ts'
 import { AWAY, duty } from './court.ts'
 import { BUS_COST, BUS_RUNNING, CREW, DEPOT_ROOM, SPARED, STOP_COST, type Plan } from './buses.ts'
@@ -33,10 +34,10 @@ export const KINDS: Kind[] = [
   { id: 'fire', names: ['Volunteer fire station', 'Fire station', 'Main fire station'], plots: [1, 2, 4], wide: [0, .3, .8], capacity: 15000, cost: 12e6, staff: 2, running: 3000, reach: 3, by: 'minutes', effect: -.05, radius: 200, weight: .06 },
   { id: 'school', names: ['Small primary school', 'Primary school', 'Large primary school'], plots: [2, 5, 8], wide: [.45, .5, 1], capacity: 300, cost: 7e6, staff: 105, running: 33000, reach: 900, by: 'metres', effect: .07, radius: 400, weight: .03, share: .06, users: 'pupils' },
   { id: 'hospital', names: ['Clinic', 'Hospital', 'University hospital'], plots: [3, 8, 8], wide: [.5, 2, 5], capacity: 40000, cost: 80e6, staff: 24, running: 20000, reach: 7, by: 'minutes', effect: .06, radius: 400, weight: .1 },
-  { id: 'water', names: ['Well and pump', 'Waterworks', 'Lake waterworks'], plots: [1, 4, 8], wide: [0, .8, 1.5], capacity: 40000, cost: 36e6, staff: 1.5, running: 6000, reach: 3000, by: 'metres', effect: -.05, radius: 250, weight: .25 },
-  { id: 'power', names: ['Coal plant', 'Gas plant', 'Solar and storage plant'], plots: [4, 8, 8], wide: [4, 3, 6], capacity: 50000, cost: 90e6, staff: 1.5, running: 14000, reach: 5000, by: 'metres', effect: -.35, radius: 700, weight: .25 },
+  { id: 'water', names: ['Well and pump', 'Waterworks', 'Large waterworks'], plots: [1, 4, 8], wide: [.25, 1, 2], capacity: 40000, cost: 36e6, staff: 1.5, running: 6000, reach: 3000, by: 'metres', effect: -.05, radius: 250, weight: .25 },
+  { id: 'power', names: ['Coal plant', 'Gas plant', 'Solar and storage plant'], plots: [4, 8, 8], wide: [4, 2, 6], capacity: 50000, cost: 90e6, staff: 1.5, running: 14000, reach: 5000, by: 'metres', effect: -.35, radius: 700, weight: .25 },
   { id: 'waste', names: ['Landfill', 'Waste incinerator', 'Recycling and heating plant'], plots: [6, 6, 8], wide: [5, 2, 3], capacity: 30000, cost: 24e6, staff: 2, running: 6000, reach: 4000, by: 'metres', effect: -.28, radius: 600, weight: .12 },
-  { id: 'sewage', names: ['Settling ponds', 'Sewage works', 'Biological sewage works'], plots: [6, 6, 8], wide: [3, 1.2, 2], capacity: 40000, cost: 32e6, staff: 1, running: 5000, reach: 4500, by: 'metres', effect: -.25, radius: 500, weight: .2 },
+  { id: 'sewage', names: ['Settling ponds', 'Sewage works', 'Biological sewage works'], plots: [6, 6, 8], wide: [5, 1.6, 2.5], capacity: 40000, cost: 32e6, staff: 1, running: 5000, reach: 4500, by: 'metres', effect: -.25, radius: 500, weight: .2 },
   // a longer way is no problem at this age, least of all by bus
   { id: 'secondary', names: ['Small secondary school', 'Secondary school', 'Secondary school campus'], plots: [4, 8, 8], wide: [.8, 1.5, 3], capacity: 600, cost: 17e6, staff: 120, running: 42000, reach: 1800, by: 'metres', effect: .06, radius: 400, weight: .03, share: .07, users: 'pupils' },
   // pleasant or useful, not essential: nobody leaves for lack of one
@@ -47,7 +48,7 @@ export const KINDS: Kind[] = [
   { id: 'university', names: ['Small university', 'University', 'Large university'], plots: [4, 8, 8], wide: [.8, 2, 5], capacity: 600, cost: 42e6, staff: 130, running: 70000, reach: 15, by: 'minutes', effect: .1, radius: 600, weight: .05, share: .012, users: 'students' },
 ]
 const K = KINDS.length
-export const SCHOOL = 2, HOSPITAL = 3, WATER = 4, SECONDARY = 8, PARK = 9, ESSENTIAL = 9, VOCATIONAL = 10, UNIVERSITY = 11, LANDMARK = 12, STREET = 13, CROSSING = 14, BUS = 15, PRISON = 16, COURT = 17, HALL = 18
+export const SCHOOL = 2, HOSPITAL = 3, WATER = 4, POWER = 5, WASTE = 6, SEWAGE = 7, SECONDARY = 8, PARK = 9, ESSENTIAL = 9, VOCATIONAL = 10, UNIVERSITY = 11, LANDMARK = 12, STREET = 13, CROSSING = 14, BUS = 15, PRISON = 16, COURT = 17, HALL = 18
 /** schools of all kinds grow upwards where many live near: up to this many times the usual floors */
 const STOREYS = 3
 export const teaches = (k: number) => k === SCHOOL || k === SECONDARY || k === VOCATIONAL || k === UNIVERSITY
@@ -64,7 +65,7 @@ const OVERDUE = 1.25
 const IN_VAIN = 60
 const share = (k: number) => KINDS[k]?.share ?? 1
 /** a depot: its capacity is buses, not residents, and its staff and running costs depend on how many are out */
-const DEPOT = { names: ['Bus depot', 'Bus depot', 'Bus depot'], plots: [4, 4, 4], capacity: DEPOT_ROOM, cost: 9e6, staff: 0, running: 0, effect: -.08, radius: 200 }
+const DEPOT = { names: ['Bus depot', 'Bus depot', 'Bus depot'], plots: [4, 4, 4], /** square metres for the buses, a workshop and room to turn */ land: 3000, capacity: DEPOT_ROOM, cost: 9e6, staff: 0, running: 0, effect: -.08, radius: 200 }
 /** Its capacity is cells, and it needs staff for those in them. Who lives next door does not like it. */
 const JAIL = { names: ['Small prison', 'Prison', 'Large prison'], plots: [4, 8, 8], wide: [.8, 2, 3.5], capacity: 100, cost: 26e6, staff: 450, running: 900000, effect: -.14, radius: 400 }
 /** Its capacity is cases a month, and it needs judges and clerks for those it hears. */
@@ -147,6 +148,18 @@ const settles = (s: Site) => s.what === 'new' || s.what === 'replace' || s.what 
 const SPACE = .25
 /** power plants, waste and sewage lie behind the plots at the street where there is room */
 const remote = (k: number) => k < ESSENTIAL && KINDS[k].effect < -.2
+/** Mains and sewers from the nearest river, lake or sea, per metre with pumps, the first so many metres free; where water is too far, deep wells or salt water made fresh cost at most this part of what the plant does. */
+const PIPE = 2500, AT_BANK = 100, DRY = .6
+/** metres within which a power, waste or sewage plant spoils a waterworks, from a landfill to the water, by which lorries are on a main street, and that heat can be sent */
+const SPOILS = 600, SEEPS = 200, HAUL = 500, WARMS = 1000
+/** What speaks against a place for a plant, as a share of what it costs to build. Each counts in full at worst: sewage let in above an intake; dirty plants next to a waterworks; fumes over it, from the first figure to the second; lorries through side streets; no river to cool a power plant; sewage pumped uphill, by so many metres; a lake it goes into; what seeps out of a landfill into the water. And what the heat of a waste plant is worth where so many live around it. */
+const ABOVE = 3, SPOILT = 2, TAINTED = 2, CLEAN = 60, THICK = 400, LORRIES = .4, UNCOOLED = .3, UPHILL = .5, RISE = 25, STILL = .5, SEEPAGE = 1, HEAT = .25, WARMED = 10000
+/** Fumes reach further than what a plant does to its next neighbours: so many people within so many metres, those next door counting in full and those at the edge not at all, speak against a usual power, waste or sewage plant with this part of its cost. Without it the river and the main streets draw plants into the city. */
+const CHOKED = 1, BREATHE = 1000, DENSE = 2500
+/** junctions near water that are looked at besides others for waterworks and sewage plants, and how near */
+const BANKS = 20, BANKSIDE = 300
+/** rivers and lakes, by land: they never change, so they are not saved */
+const WATERS = new WeakMap<object, Waters>()
 /** metres within which people count as living around a place */
 const AMONG = 400
 /** a place with fewer people around it than this part of what most have around their home is lonely, and what that costs a facility at worst, as a share of what it costs to build: a school that children walk to, and one that serves the whole city */
@@ -199,7 +212,7 @@ export interface Facility { kind: number; level: number; plots: number[]; node: 
   /** month it was last as good as new, end of works under way, extensions so far, landmark number or -1 */
   renewed: number; works: number; steps: number; mark: number; /** no renewal proposal before this month */ ask: number; /** month in which a larger one takes over, else 0 */ closes: number }
 export type Deed = 'new' | 'replace' | 'rebuild' | 'extend' | 'patch' | 'renew' | 'cleaner' | 'widen' | 'bridge' | 'tunnel' | 'depot' | 'line'
-export interface Site { what: Deed; name: string; mark: number; of?: Facility; /** the ones it stands in for, which are closed and sold once it opens */ gone?: Facility[]; /** several buildings in different places, approved together; the figures are for all of them */ parts?: Site[]; links?: number[]; /** part of the price that goes to the owners along a wider street */ strips?: number; /** a bus lane: hours a month its riders save, how many they are, and drivers who would change to the bus */ lane?: { hours: number; riders: number; drivers: number }; /** stops of a new bus line, and its buses, riders and those of them who drive today */ bus?: Plan; /** a bus line that is to stop at a new school: its stops now and then, buses it takes more, and pupils it brings nearer */ route?: { line: number; was: number[]; stops: number[]; buses: number; pupils: number; longer: boolean; plain: string }; level: number; plots: number[]; node: number; size: number; land: number; price: number; monthly: number; gain: number; /** m² of land a bridge or tunnel makes reachable */ opens?: number; /** neighbours disturbed, relative to those served */ harm: number; /** users to expect there, for a school */ want?: number; /** residents within its radius, and its effect on them */ near: number; effect: number }
+export interface Site { what: Deed; name: string; mark: number; of?: Facility; /** the ones it stands in for, which are closed and sold once it opens */ gone?: Facility[]; /** several buildings in different places, approved together; the figures are for all of them */ parts?: Site[]; links?: number[]; /** metres of mains or sewers to the water, for a plant that needs some */ pipe?: number; /** part of the price that goes to the owners along a wider street */ strips?: number; /** a bus lane: hours a month its riders save, how many they are, and drivers who would change to the bus */ lane?: { hours: number; riders: number; drivers: number }; /** stops of a new bus line, and its buses, riders and those of them who drive today */ bus?: Plan; /** a bus line that is to stop at a new school: its stops now and then, buses it takes more, and pupils it brings nearer */ route?: { line: number; was: number[]; stops: number[]; buses: number; pupils: number; longer: boolean; plain: string }; level: number; plots: number[]; node: number; size: number; land: number; price: number; monthly: number; gain: number; /** m² of land a bridge or tunnel makes reachable */ opens?: number; /** neighbours disturbed, relative to those served */ harm: number; /** users to expect there, for a school */ want?: number; /** residents within its radius, and its effect on them */ near: number; effect: number }
 export interface Proposal { id: number; kind: number; topic: 'build' | 'renew' | 'replace' | /** a cleaner plant that pays for itself, before the old one is worn */ 'better'; /** condition of the facility, for a renewal */ state: number; month: number; far: number; pop: number; cap: number; sites: Site[]; /** index of the one the executive recommends */ pick: number; /** it would not decide so by itself: costs more than it brings */ doubt?: boolean; /** `cap` counts places that are not open yet */ ahead?: boolean; /** what the city saves up for would come too late */ late?: string }
 
 /** more staff than this changes nothing */
@@ -1121,6 +1134,33 @@ export class Services {
     }
     return { links, price }
   }
+  get waters() { const { map: m } = this.sim; let w = WATERS.get(m); if (!w) WATERS.set(m, w = new Waters(m.ground, m.size)); return w }
+  /** where a waterworks at a junction takes its water from, or where a sewage plant lets it out */
+  bank(k: number, node: number) { const { map: m } = this.sim; return this.waters.nearest(m.nx[node], m.ny[node], k === WATER) }
+  /** What a plant of this kind needs of a place, and what it must not do there. `pipe`: metres to the water, `price`: what reaching it costs, `bad`: all that speaks against the place, as a share of what the plant costs. Nothing is ruled out, for no land may doom a city. */
+  suits(k: number): (node: number, level: number) => { pipe: number; price: number; bad: number } {
+    const { sim } = this, { map: m, traffic: t } = sim, none = { pipe: 0, price: 0, bad: 0 }
+    if (k < WATER || k > SEWAGE) return () => none
+    const main: number[] = [], off = (a: number, b: number) => Math.hypot(m.nx[a] - m.nx[b], m.ny[a] - m.ny[b]), wells = this.list.filter(f => f.kind === WATER), dirty = this.list.filter(f => remote(f.kind) && f.mark < 0)
+    for (let e = 0; e < m.links; e += 2) if (m.major[e] && t.built[e]) main.push(m.from[e], m.to[e])
+    const at = (list: Facility[], kind: number) => list.flatMap(f => this.bank(kind, f.node)?.at ?? []), intakes = k === SEWAGE ? at(wells, WATER) : [], outfalls: Bank[] = k === WATER ? at(dirty.filter(f => f.kind === SEWAGE), SEWAGE) : []
+    let high = 0, people = 0
+    if (k === SEWAGE) for (let n = 0; n < m.nodes; n++) if (this.residents[n]) { high += m.nz[n] * this.residents[n]; people += this.residents[n] }
+    high /= Math.max(1, people)
+    return (node, level) => {
+      const water = this.bank(k, node), cost = KINDS[k].cost * CLASSES[level].cost, next = (list: Facility[]) => list.reduce((x, f) => Math.max(x, (1 - off(f.node, node) / SPOILS) * Math.min(1, CLASSES[k === WATER ? f.level : level].harm)), 0)
+      let pipe = 0, price = 0, bad = SPOILT * next(k === WATER ? dirty : wells)
+      if (k === WATER || k === SEWAGE) { pipe = water ? Math.max(0, water.d - AT_BANK) : 0; price = water ? Math.min(pipe * PIPE, DRY * cost) : DRY * cost }
+      if (k === WATER) bad += TAINTED * clamp((sim.air.smog[node] - CLEAN) / (THICK - CLEAN), 0, 1) + (water && outfalls.some(o => this.waters.spoils(o, water.at)) ? ABOVE : 0)
+      if (k === SEWAGE) bad += UPHILL * clamp((m.nz[node] - high) / RISE, 0, 1) + (water && intakes.some(i => this.waters.spoils(water.at, i)) ? ABOVE : 0) + (water?.at.kind === 'lake' ? STILL : 0)
+      if (k === WASTE || k === POWER && !level) bad += LORRIES * clamp(main.reduce((d, n) => Math.min(d, off(n, node)), HAUL) / HAUL, 0, 1)
+      if (k === POWER && level < 2) bad += UNCOOLED * (water ? clamp(water.d / SPOILS, 0, 1) : 1)
+      if (k === WASTE && !level && water) bad += SEEPAGE * clamp(1 - water.d / SEEPS, 0, 1)
+      if (k === WASTE && level === 2) { let warm = 0; for (let n = 0; n < m.nodes; n++) if (this.residents[n] && off(n, node) < WARMS) warm += this.residents[n]; bad -= HEAT * Math.min(1, warm / WARMED) }
+      if (k !== WATER) { let air = 0; for (let n = 0; n < m.nodes; n++) if (this.residents[n]) air += this.residents[n] * Math.max(0, 1 - off(n, node) / BREATHE); bad += CHOKED * CLASSES[level].harm * Math.min(1.5, air / DENSE) }
+      return { pipe, price: price * (sim.month ? sim.publicPrice : 1), bad }
+    }
+  }
   roomy(r: Rng, most: number, town: number[]) {
     const { sim } = this, own = (k: number) => sim.open[k], out: number[] = []
     for (let c = 0; c < most * 5 && out.length < most && town.length; c++) { const n = town[r.int(town.length)]; if (!out.includes(n) && sim.map.open(n, own)) out.push(n) }
@@ -1468,12 +1508,15 @@ export class Services {
   /** a depot on cheap ground near one end of its first line */
   depotSite(b: Plan, keep?: number[]): Site | undefined {
     const { sim } = this, { map: m } = sim, ends = [b.stops[0], b.stops[b.stops.length - 1]]
+    const main = this.town().filter(n => { for (let j = m.inStart[n]; j < m.inStart[n + 1]; j++) { const e = m.inLink[j]; if (m.major[e] && sim.traffic.built[e]) return true } return false })
     const plots = keep ?? largest(DEPOT.plots[1], count => {
       let best: number[] | undefined, low = Infinity
       for (const n of this.town()) {
         const far = Math.min(...ends.map(e => Math.hypot(m.nx[e] - m.nx[n], m.ny[e] - m.ny[n])))
         if (far > 700 || !sim.allows(n, 1)) continue
-        for (const p of this.nodePlots[n]) { const lot = this.lot(p, count, 0, true); if (!lot) continue; const x = lot.reduce((s, q) => s + sim.worth(q) * 1.1 + sim.count(q) * 40000, 0) + this.dig(lot) + far * 2000; if (x < low) { low = x; best = lot } }
+        // buses set out early in the morning, and not through side streets
+        const side = main.reduce((d, q) => Math.min(d, Math.hypot(m.nx[q] - m.nx[n], m.ny[q] - m.ny[n])), HAUL)
+        for (const p of this.nodePlots[n]) { const lot = this.lot(p, count, count === DEPOT.plots[1] ? DEPOT.land : 0, true); if (!lot) continue; const x = side * 4000 + lot.reduce((s, q) => s + sim.worth(q) * 1.1 + sim.count(q) * 40000, 0) + this.dig(lot) + far * 2000; if (x < low) { low = x; best = lot } }
       }
       return best
     })
@@ -1519,6 +1562,9 @@ export class Services {
     const cleanest = Math.max(...levels), town = this.town().filter(n => this.permitted(n, k, cleanest))
     // some places at random, and more where there is open land
     const wide = levels.some(l => e.wide[l]) ? this.roomy(r, 40, town) : []
+    // and beside the water, for those who need it
+    if (k === WATER || k === SEWAGE) { const at = town.filter(n => (this.bank(k, n)?.d ?? BANKSIDE) < BANKSIDE); for (let c = 0; c < BANKS && at.length; c++) wide.push(at[r.int(at.length)]) }
+    const suits = this.suits(k)
     for (let c = 0; c < 70 + wide.length && town.length; c++) {
       const node = c < 70 ? town[r.int(town.length)] : wide[c - 70]
       if (spots.some(x => x.node === node)) continue
@@ -1546,14 +1592,15 @@ export class Services {
       const tall = (x: typeof spots[0]) => !teaches(k) || founding ? 1 : clamp(Math.ceil(x.want / usual - .3), 1, Math.min(STOREYS, 1 + (sim.maxFloors(x.node) >> 2)))
       // the way of those who live nearest, as many as it has room for
       const trips = (x: typeof spots[0]) => { if (!x.ways) return 0; const most = Math.min(usual * tall(x), x.want); let was = 0, sum = 0; for (const [d, n] of x.ways) { sum += d * (Math.min(n, most) - was); was = n; if (n >= most) break } return sum / (e.by === 'metres' ? PACE : 1) * TRIP * sim.level }
-      const value = (x: typeof spots[0], places = usual * tall(x)) => (x.worth * Math.min(1, places / Math.max(1, x.gain)) + x.stir * effect / e.weight) * e.cost / e.capacity * 3 * (k === PARK ? this.lavish : 1) - trips(x) - lonely(x.node) * e.cost * c.cost * tall(x)
+      const fits = new Map<number, ReturnType<typeof suits>>(), fit = (node: number) => { let x = fits.get(node); if (!x) fits.set(node, x = suits(node, level)); return x }
+      const value = (x: typeof spots[0], places = usual * tall(x)) => (x.worth * Math.min(1, places / Math.max(1, x.gain)) + x.stir * effect / e.weight) * e.cost / e.capacity * 3 * (k === PARK ? this.lavish : 1) - trips(x) - (lonely(x.node) + fit(x.node).bad) * e.cost * c.cost * tall(x) - fit(x.node).price
       let best = null as Site | null, top = -1e18
       const look = (x: typeof spots[0], plots: number[] | null, roomy = 0) => {
         if (!plots) return
-        const high = tall(x), size = k === PARK ? this.lawn(plots.reduce((s, q) => s + m.area[q], 0), level) : c.size * high, scale = size / c.size, cap = this.room(k, size), land = founding ? 0 : plots.reduce((s, q) => s + sim.worth(q) * 1.1, 0), price = land + e.cost * c.cost * scale * (founding ? 1 : sim.publicPrice) + (founding ? 0 : this.dig(plots)) + way(x.node, high).price
+        const high = tall(x), size = k === PARK ? this.lawn(plots.reduce((s, q) => s + m.area[q], 0), level) : c.size * high, scale = size / c.size, cap = this.room(k, size), land = founding ? 0 : plots.reduce((s, q) => s + sim.worth(q) * 1.1, 0), price = land + e.cost * c.cost * scale * (founding ? 1 : sim.publicPrice) + (founding ? 0 : this.dig(plots)) + way(x.node, high).price + fit(x.node).price
         // those who live or work there have to move
-        const moved = plots.reduce((s, q) => s + sim.count(q), 0), score = value(x, cap) - price - moved * 40000 + roomy * e.cost * c.cost * scale
-        if (score > top) { top = score; best = { what: 'new', name: e.names[level] + (high > 1 ? `, ${high === 2 ? 'twice' : 'three times'} as high` : ''), want: teaches(k) ? x.want : undefined, mark: -1, links: way(x.node, high).links, level, plots, node: x.node, size, land, price, gain: Math.round(Math.min(x.gain, cap)), harm: Math.max(0, -x.stir * effect / e.weight / Math.max(1, x.gain)), near: x.near, effect, monthly: e.cost * c.cost * scale * sim.publicPrice * UPKEEP + (e.staff * c.staff * sim.meanWageNow + e.running * c.running * sim.level) * this.expect * cap / 1000 } }
+        const moved = plots.reduce((s, q) => s + sim.count(q), 0), score = value(x, cap) - (price - fit(x.node).price) - moved * 40000 + roomy * e.cost * c.cost * scale
+        if (score > top) { top = score; best = { what: 'new', name: e.names[level] + (high > 1 ? `, ${high === 2 ? 'twice' : 'three times'} as high` : ''), want: teaches(k) ? x.want : undefined, mark: -1, links: way(x.node, high).links, pipe: Math.round(fit(x.node).pipe), level, plots, node: x.node, size, land, price, gain: Math.round(Math.min(x.gain, cap)), harm: Math.max(0, -x.stir * effect / e.weight / Math.max(1, x.gain)), near: x.near, effect, monthly: e.cost * c.cost * scale * sim.publicPrice * UPKEEP + (e.staff * c.staff * sim.meanWageNow + e.running * c.running * sim.level) * this.expect * cap / 1000 } }
       }
       const good = spots.filter(x => this.permitted(x.node, k, level)).sort((a, b) => value(b) - value(a))
       // rather a little cramped in the right place than spacious in the wrong one
@@ -1648,7 +1695,7 @@ export class Services {
       // the line may be gone by now, or take another way
       const route = s.route && sim.buses.lines.some(l => l.id === s.route!.line && l.stops.join() === s.route!.was.join()) && !sim.buses.changes.some(c => c.line === s.route!.line) ? s.route : undefined
       const plain = s.route && !route ? { name: s.route.plain, monthly: s.monthly - s.route.buses * this.busCost() } : {}
-      return { ...s, ...plain, route, land, links: way.links, price: (route ? this.routePrice(route) : 0) + way.price + (s.mark < 0 ? spec(k).cost * CLASSES[s.level].cost * s.size / CLASSES[s.level].size * sim.publicPrice : this.landmarkPrice(s.mark)) + land + this.dig(s.plots) }
+      return { ...s, ...plain, route, land, links: way.links, price: (route ? this.routePrice(route) : 0) + way.price + (s.mark < 0 ? this.suits(k)(s.node, s.level).price : 0) + (s.mark < 0 ? spec(k).cost * CLASSES[s.level].cost * s.size / CLASSES[s.level].size * sim.publicPrice : this.landmarkPrice(s.mark)) + land + this.dig(s.plots) }
     }
     if (s.what === 'cleaner' && s.level !== s.of!.level + 1) return
     if (s.what === 'extend' && k === PARK) { const x = this.list.includes(s.of!) && s.of!.works <= sim.month ? this.annex(s.of!, s.plots.filter(p => !s.of!.plots.includes(p))) : undefined; return x && { ...x, gain: s.gain } }

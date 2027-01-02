@@ -5,10 +5,12 @@ import { unit } from './rng.ts'
 import { bare, slab, turning, within, type Yard } from './yard.ts'
 import { court, fire, hospital, police, prison, school, townHall, university, type Civic, type CivicId } from './civic.ts'
 import { park } from './park.ts'
+import { depot, works, type Work } from './works.ts'
+import { landmark, type Mark } from './landmarks.ts'
 import { ASPHALT, BRICK, CONCRETE, GLASS, GRASS, GRAVEL, Kit, METAL, PAVING, PLAIN, PLASTER, SEAM, TILES, WATER, WOOD, rgb, type Opening, type Rgb, type V3 } from './kit.ts'
 
 /** a plot as the simulation knows it: corners x, z (two at the street, then the two at the back), share under the building, floors */
-export interface Site { poly: ArrayLike<number>; share: number; floors: number; seed: number; height: (x: number, z: number) => number; /** whether a street with its pavements lies there, which needs no ground from the plot */ paved?: (x: number, z: number) => boolean; /** where the sun stands at noon, as a unit vector on the map */ sun: readonly [number, number]; /** where on the plot one may build, if not everywhere */ room?: Room; /** a shop at the street; flats have one unless it says no */ shop?: boolean; /** what offices are used for, if not for offices */ trade?: 'lab' | 'works' | 'primary' | 'secondary' | 'vocational' | 'branch'; /** which part of a public building this is */ civic?: Civic; /** the plot lies in a hole cut out of the land */ rim?: boolean; /** the ground that belongs to it, if that reaches beyond the four corners */ yard?: Yard; /** the same with fewer bends */ rough?: Yard
+export interface Site { poly: ArrayLike<number>; share: number; floors: number; seed: number; height: (x: number, z: number) => number; /** whether a street with its pavements lies there, which needs no ground from the plot */ paved?: (x: number, z: number) => boolean; /** where the sun stands at noon, as a unit vector on the map */ sun: readonly [number, number]; /** where on the plot one may build, if not everywhere */ room?: Room; /** a shop at the street; flats have one unless it says no */ shop?: boolean; /** what offices are used for, if not for offices */ trade?: 'lab' | 'works' | 'primary' | 'secondary' | 'vocational' | 'branch' | Work | Mark; /** which part of a public building this is */ civic?: Civic; /** the plot lies in a hole cut out of the land */ rim?: boolean; /** the ground that belongs to it, if that reaches beyond the four corners */ yard?: Yard; /** the same with fewer bends */ rough?: Yard
   /** where the building stands, if not where its plot would have it, as after the plot was made smaller, or for one of the sections of a long building, the height of its ground floor, and the sections next to it */ body?: Footprint; floor?: number; joints?: Joint[] }
 /** where a section meets the next one: the edge of its plot, left (-1) or right as seen from the street, and how many floors higher the other one stands */
 interface Joint { edge: number; side: number; rise: number }
@@ -1129,7 +1131,7 @@ const factory: Pattern = {
   },
 }
 
-export const PATTERNS = { house, flats, office, store, hotel, factory, school, university, hospital, police, fire, court, prison, hall: townHall, park } satisfies Record<string, Pattern> as Record<'house' | 'flats' | 'office' | 'store' | 'hotel' | 'factory' | CivicId, Pattern>
+export const PATTERNS = { house, flats, office, store, hotel, factory, school, university, hospital, police, fire, court, prison, hall: townHall, park, works, depot, landmark } satisfies Record<string, Pattern> as Record<'house' | 'flats' | 'office' | 'store' | 'hotel' | 'factory' | CivicId, Pattern>
 export type PatternId = keyof typeof PATTERNS
 export const defaults = (id: PatternId): Record<string, number> => Object.fromEntries(PATTERNS[id].params.map(p => [p.key, p.value]))
 

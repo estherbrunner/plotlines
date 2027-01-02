@@ -419,7 +419,7 @@ When and how to add or change an entry: see Decisions in `WORKFLOW.md`.
 
 ### No land is left between plots
 
-- **Date:** 2027-01-01, being tested
+- **Date:** 2027-01-01, confirmed by Esther on 2027-01-02
 - **Decision:** Where land between two rows of plots is too narrow for another one, the owners have to buy it, up to the edge of the plots opposite. The last buyer in a block takes only the land behind their own front, at most 55 m deep.
 - **Reason:** The gaps were too small to be sold (Esther). Taking the whole rest gave plots with up to 35 corners, and buildings that faced the wrong way.
 - **Rejected:** One buyer for all that is left of a block, **replaced**. Filling every scrap: plots would get steps and thin strips.
@@ -427,7 +427,7 @@ When and how to add or change an entry: see Decisions in `WORKFLOW.md`.
 
 ### Plots are tidied up when their owners plan to build or renew
 
-- **Date:** 2027-01-01, being tested
+- **Date:** 2027-01-01, confirmed by Esther on 2027-01-02
 - **Decision:** Owners then buy land of nobody next door, and give away what makes their plot odd. Two neighbours may draw a new, straight border between their buildings, and share the gap between them. Nobody's plot may get a worse shape in such a deal without at least as much gained next door, buildings stay where they are, and each pays for what they get at the price of open land. The city does the same every four years around public buildings, which keep their place and size (Esther, 2027-01-01). Plots of one public building count as one piece of land there (Esther, 2027-01-02).
 - **Reason:** Plots get simpler over time (Esther). Most gaps lay between two plots of which neither could take them alone.
 - **Rejected:** Putting the part that is cut off up for sale until a neighbour plans to build, as Esther first suggested: it would be a new gap for years. It changes hands at once (Claude's choice). Leaving public buildings out, as at first: half of the gaps beside them stayed. Joining the plots of a public building for good: it is drawn one part per plot and would change its look; that waits for T127.
@@ -540,6 +540,14 @@ When and how to add or change an entry: see Decisions in `WORKFLOW.md`.
 - **Reason:** They stood in a row along the street, on half a hectare instead of three to five.
 - **Rejected:** None recorded.
 - **Source:** `8a0074e`, T120
+
+### Plants stand where they get what they need
+
+- **Date:** 2027-01-02, being tested
+- **Decision:** Waterworks look for fresh water and clean air, sewage works for a river below every intake, coal and gas plants for cooling water, coal and waste for a main street. People within 1 km count against a dirty plant. A place without it costs more, for a pipe, or counts as worse. Only the distance to the water costs money, at most 60% of the plant.
+- **Reason:** Plants stood anywhere, in two of four test lands with the sewage above the water intake.
+- **Rejected:** Forbidding places that do not fit: a city in a dry land would have no water and die.
+- **Source:** T63, T84
 
 ## Looks and controls
 
