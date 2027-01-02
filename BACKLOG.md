@@ -8,37 +8,12 @@ None open. Those made are in `DECISIONS.md`.
 
 ## Ready to test
 
-- [ ] T124: no gaps between plots, and nobody has to take the whole rest of a block. Seven reports of 2027-01-01, city 29, `inbox/2027-01-01-…`; T123 works in principle, its streets now look credible (Esther).
-  - Gaps (month 649): every four years each owner buys the land up to the next plots, where it is too narrow for a plot of its own. Between two rows of plots each takes half of up to 60 m. Nobody takes land that would give their plot a strip narrower than 6 m, a deep step or more than six corners, so small scraps can remain.
-  - The last buyer (months 1290, 1464): took everything nobody else wanted, in one case 7,360 m² with 35 corners. Now only the land behind their front, at most 55 m deep. Neighbours take the rest in time. Plots already sold in saved cities keep their shape, and so do their buildings.
-  - Joined plots may no longer wrap around a neighbour.
-  - Lane across a side street (month 981): the lane was there first. Now a new side street cuts it, and what nobody needs is given up. Saved cities are put right within two years. The narrow house had no street because a neighbour owned a strip half a metre wide in front of it; such strips are no longer made.
-  - A lane up to 32 m long that serves one plot only becomes part of that plot, if its shape allows. Did not happen in the test runs so far.
-  - Hotel (month 888): it stood at a side street that is a dead end, which looks like a lane. Hotels now need a street that leads on. Shops and restaurants may still be at a dead end.
-  - Courtyard building (month 1290): could not be replayed exactly. A side street there instead of a lane was not built as a rule of its own; less deep plots leave more room for one.
-  - Town hall (month 290): wings are attached, and the building keeps behind the building line.
-  - Lane through the park (month 319): paving of bent lanes covered land beside them.
-  - Measured in three new cities after 18 years: private plots with more than eight corners 34 before and 13 now on average, hollow plots 22 and 13, places narrower than 6 m 46 and 37. No overlaps.
-  - Twelve cities after 60 years: population, wellbeing, commute and debt as before, within chance (61,000 people instead of 59,000). All long checks passed; the twelve cities there are 3% larger in sum.
-  - Second step (Esther, 2027-01-01: much improved, but some gaps and too complex plots remain). Whoever plans to renew or to build looks at the shape of their plot, on average every three years:
-    - Two neighbours draw a new, straight border between their buildings, and share the land of nobody that lies between them. Each pays for what they get.
-    - What makes a plot odd is cut off and goes to the neighbour it suits. Esther suggested that the neighbour picks it up with their next plan; here it changes hands at once, so that no new gaps appear. If it makes a good plot of its own, it becomes one.
-    - Whoever builds can also buy land next door that belongs to nobody, for a larger building.
-    - Parks take part. Other public buildings follow in the third step.
-    - Measured in city 29 from year 74 on, six years with and without: plots with more than six corners 186 instead of 271, hollow plots 35 instead of 49. In three new cities after 18 years: plots with more than eight corners 7 instead of 13, hollow 10 instead of 13. No overlaps.
-  - Third step (Esther, 2027-01-01: public buildings should also take spare parts, and their plots should get simpler). Every four years the city looks at the plot of each public building, as private owners do. The building keeps its place and size; only the land around it changes. Neighbours who renew can also deal with the city, which pays and is paid like anybody.
-    - Widened streets left steps of a few centimetres along the plots. They counted as corners and blocked such deals. They are smoothed now, in saved cities too.
-    - Measured in city 29 from year 74 on, six years with and without: gaps beside public buildings 0.50 ha instead of 1.05; each of their plots a sixth less odd. No overlaps, and every public building stands on its own land, where it was.
-    - Plots next to each other that belong to the same public building count as one piece of land in such deals (Esther, 2027-01-02): only the outline around all of them matters. The borders between them are straightened too, which costs nothing. No plot of a park may get a clearly worse shape.
-    - What remains odd around public buildings is mostly the building itself, which fills its plots up to their corners: T127.
-    - All long checks passed (12 of 12 cities). On average at the end, before and now: population 129,600 and 132,700, commute 8.5 and 8.3 minutes, worst unemployment 4.5% both, all within chance. Wellbeing 0.63 and 0.60, which may be chance; about half of it comes from the city with old debt, which always varies a lot. Land price 12% lower, more than chance; the cause is not known yet.
-  - Look at: gaps and odd plots in the middle of a city, also beside public buildings, now and about ten years later; the last plots in a block.
+Nothing at the moment.
 
 ## Next
 
-1. T124: plots without gaps and with simple shapes. Three steps are done and wait for a test.
-2. T122: fewer, larger parks that serve more people.
-3. T113: realistic streets and a basic traffic simulation that works for cities up to 200,000 people. First the plot fixes (T124), then this (Esther, 2027-01-01). In the separate branch `streets`.
+1. T122: fewer, larger parks that serve more people.
+2. T113, together with T43: realistic streets and a basic traffic simulation that works for cities up to 200,000 people. Trips to school and shops and visits to friends and landmarks count towards traffic and bus use. Goes on in a Claude thread of its own, in the branch `streets` (Esther, 2027-01-02).
 
 T92 (trees) fits in whenever a small graphics task does.
 
@@ -62,6 +37,7 @@ T92 (trees) fits in whenever a small graphics task does.
 
 ## Safe running cities
 
+- [ ] T128 Find out why land is about 12% cheaper since plots are tidied up (T124): 1,374 instead of 1,555 on average over the twelve cities of the long check, more than chance. Nothing else changed clearly. Low priority.
 - [ ] T3 Replay a report: bring a city to the reported month and camera. It has to run in the browser: replays there are exact, but Node rounds exp, sin and the like differently and ends up with another city. A browser update can do the same to old reports, so compare the fingerprint and say so. As cities are saved now (T52), a report could carry the saved city instead, about 10 to 40 MB. A start: `inbox/tools/rec.mjs` replays a report in the browser's worker and keeps what it sent, `play.mjs` shows it again within seconds; all nine reports of 2026-12-28 came out exactly.
 
 ## Budget and ministers
