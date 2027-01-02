@@ -21,11 +21,20 @@ None open. Those made are in `DECISIONS.md`.
   - Merged with T124 (2027-01-02): all six cities pass 25 years, and six of twelve pass 100 years. The other six (gentle, hilly, mountains, coast, budgets, amounts) were stopped unfinished. Wellbeing is lower than before in 9 of these 12 runs; Esther expects that from larger plants, which disturb more people and take land from other buildings, and accepts it. Not measured.
   - `verify.json` still holds the figures from before this merge, so `npm run verify` reports changed cities. New baseline, with the full check, once the streets (T113) and the parks are on `main` too (Esther, 2027-01-02).
   - Look at: `npm run buildings`, the last three rows; a new city with a river, where its plants stand. Pictures: `inbox/T84-3c-…`.
+- [ ] T122 Fewer, larger parks that serve more people, and long parks along the water (Esther, 2026-12-30 and 2027-01-02, `inbox/2026-12-30-151355-…`).
+  - Every park has room for twice as many people on the same land. A neighbourhood park reaches 720 m and a city park 1,200 m, before all of them 450 m. With more land a park becomes one of the next class.
+  - Only pocket parks close when others can stand in for them, at most one every three months.
+  - Long parks on the strip between plots and water, with a path, trees, benches and playgrounds, and a boardwalk at the beach. They are near for everybody at the junctions they pass. Every four years the minister looks for a bank where one would please people.
+  - New plots keep 8 m from the water instead of 4 m, so that a path fits in.
+  - Quick check: all six cities pass 25 years. Against `main` they have one park instead of two, 2% more people in sum and a wellbeing of 0.42 instead of 0.40 on average, which may be chance; on average parks serve people a little less well (0.72 instead of 0.79). No long check: the effects on the economy are too limited for that (Esther, 2027-01-02).
+  - Long parks: none of these small, young cities built one within 25 years. City 29 with 62,000 people, left to itself, built a riverside walk within four years. A beach promenade was seen only in the pattern book.
+  - Saved cities open again.
+  - Look at: a city with a river or coast, proposals for a "Riverside walk" or "Beach promenade"; whether larger cities end up with fewer parks; `npm run buildings`, the rows with walks.
+  - Left out: streets with trees and benches that count as parks, with T113. Walks that go on under bridges, and past places where old plots reach the water.
 
 ## Next
 
-1. T122: fewer, larger parks that serve more people.
-2. T113, together with T43: realistic streets and a basic traffic simulation that works for cities up to 200,000 people. Trips to school and shops and visits to friends and landmarks count towards traffic and bus use. Goes on in a Claude thread of its own, in the branch `streets` (Esther, 2027-01-02).
+1. T113, together with T43: realistic streets and a basic traffic simulation that works for cities up to 200,000 people. Trips to school and shops and visits to friends and landmarks count towards traffic and bus use. Goes on in a Claude thread of its own, in the branch `streets` (Esther, 2027-01-02).
 
 T92 (trees) fits in whenever a small graphics task does.
 
@@ -64,12 +73,6 @@ Decided on 2026-12-24:
 
 - [ ] T6 Forecasts: demand per department, cost and return of each proposal, and the city's finances.
 - [ ] T75 The bill for neglect. After years of too little staff, Esther set a city of 500,000 back to 100%. The worst service came only then: it borrowed 6 billion for worn-out facilities, and the interest almost broke it. That this is dear is right, but the budget should show it coming: what the backlog of renewals would cost by now, next to what a cut saves. Check whether everything is renewed at once, so that works close many facilities in the same years. Repairs work better since T85, so measure again first. With T6.
-- [ ] T122 Too many larger parks by now (Esther, 2026-12-30, city 29, year 192, `inbox/2026-12-30-151355-…`, after T115). A park should serve more people and reach further, and long parks should lie along rivers, creeks, lakes and the beach (Esther, 2027-01-02). Built in the branch `parks`, checks still to come:
-  - Every park has room for twice as many people on the same land. A neighbourhood park reaches 720 m and a city park 1,200 m, before all of them 450 m. With more land a park becomes one of the next class.
-  - Only pocket parks close when others can stand in for them, at most one every three months.
-  - Long parks on the strip between plots and water, with a path, trees, benches and playgrounds, and a boardwalk at the beach. They are near for everybody at the junctions they pass. Every four years the minister looks for a bank where one would please people.
-  - New plots keep 8 m from the water instead of 4 m, so that a path fits in.
-  - Still open: streets with trees and benches that count as parks, with T113. Walks that go on under bridges, and past places where old plots reach the water.
 - [ ] T110 Panels per department, better organised and easier to take in (Esther, 2026-12-29, after T106). Waits for Esther: more experience with the game first, then directions.
 - [ ] T12 Who is for and against a proposal, and why, from the model's figures; where the interests of departments conflict. Needs T6.
 - [ ] T10 Move the automatic decisions out of the player's options, but keep them for tests. Needs T7, T9 and T12. Ends the milestone with a playtest.
