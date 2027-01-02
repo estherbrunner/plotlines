@@ -82,8 +82,8 @@ const reach = (q: Street) => {
   return { s0, s1, from: ja.arms.length > 2 ? Math.min(halt(ja, a), L / 2) : s0, to: jb.arms.length > 2 ? Math.max(L - halt(jb, b), L / 2) : s1 }
 }
 
-/** `stops`: whether buses stop at its two ends; `clear`: whether a place has to stay free, because a lane comes out there */
-export const paveStreet = (q: Street, kit: Kit, stops: readonly [boolean, boolean], clear: (x: number, z: number) => boolean) => {
+/** `stops`: whether buses stop at its two ends; `crossings`: where vehicles come in over the pavement, as shapes on the map */
+export const paveStreet = (q: Street, kit: Kit, stops: readonly [boolean, boolean], crossings: readonly (readonly number[])[]) => {
   const pen = new Pen(kit), way = new Strip(q, pen), { plan: p } = q, { s0, s1, from, to } = reach(q), L = q.line.long, near = !kit.far
   if (q.over === 2) {
     for (const [s, e] of [[s0, MOUTH], [L - MOUTH, s1]]) { way.lay(-p.kerb, p.kerb, s, e, ROAD, ASPHALT, TAR); for (const side of [-1, 1]) { way.lay(side * p.kerb, side * p.edge, s, e, WALK, PAVING, SLABS); way.kerb(side * p.kerb, s, e, side) } }
@@ -97,30 +97,45 @@ export const paveStreet = (q: Street, kit: Kit, stops: readonly [boolean, boolea
     if (p.cycle) { way.lay(side * inner, side * p.kerb, s0, from, ROAD, ASPHALT, TAR); way.lay(side * inner, side * p.kerb, from, to, ROAD, ASPHALT, RED); way.lay(side * inner, side * p.kerb, to, s1, ROAD, ASPHALT, TAR) }
   }
   // pavements, with parking between trees where there is room for it
+  const shut = [-1, 1].map(side => spans(q, side, crossings, s0, s1))
   for (const side of [-1, 1]) {
-    const bays = !q.over && p.bays > (side > 0 ? 0 : 1), out = (x: number) => side * x, free = (s: number, x: number) => { const c = way.at(s, out(x), 0); return !clear(c[0], c[2]) }
-    way.lay(out(bays ? p.kerb + BAY : p.kerb), out(p.edge + .06), s0, s1, WALK, PAVING, SLABS)
+    const bays = !q.over && p.bays > (side > 0 ? 0 : 1), out = (x: number) => side * x, ways = shut[side > 0 ? 1 : 0], tall = q.major ? 8 : 6.8
+    way.lay(out(bays ? p.kerb + BAY : p.kerb + RAMP), out(p.edge + .06), s0, s1, WALK, PAVING, SLABS)
     if (near) way.pen.wall(way.edge(out(p.edge), s0, s1, WALK), .8, CONCRETE, KERB, side < 0)
-    if (bays) {
-      let last = s0
-      for (let t = from + 6; t + 13 < to - 4; t += 19) {
-        if ([0, 4, 8, 13].some(d => !free(t + d, p.kerb + BAY / 2))) continue
-        way.lay(out(p.kerb), out(p.kerb + BAY), last, t, WALK, PAVING, SLABS); way.lay(out(p.kerb), out(p.kerb + BAY), t, t + 13, ROAD, ASPHALT, STONE)
-        if (near) {
-          way.kerb(out(p.kerb), last, t, side); way.kerb(out(p.kerb + BAY), t, t + 13, side)
-          for (const [s, turn] of [[t, side > 0], [t + 13, side < 0]] as const) way.pen.wall([way.at(s, out(p.kerb), WALK), way.at(s, out(p.kerb + BAY), WALK)], WALK - ROAD, CONCRETE, KERB, turn)
-          // cars leave their places now and then
-          for (const d of [3.2, 9.6]) if (unit(q.e, Math.round(t + d), side + 2, 7) < .7) { const c = way.at(t + d, out(p.kerb + BAY / 2), ROAD), [, , ux, uz] = q.line.spot(t + d), tint = CARS[Math.floor(unit(q.e, Math.round(t + d), side + 2, 8) * CARS.length)]; kit.put('car', c[0], c[1], c[2], Math.atan2(-uz * side, ux * side), tint) }
+    // what lies along the kerb: pavement, which sinks to the roadway where vehicles cross it, and bays
+    const strip = (s: number, e: number) => {
+      if (bays) way.lay(out(p.kerb + RAMP), out(p.kerb + BAY), s, e, WALK, PAVING, SLABS)
+      let last = s
+      for (const [a, b] of [...ways.filter(([a, b]) => b > s && a < e), [e, e]] as const) {
+        const u = Math.max(s, a), v = Math.min(e, b)
+        way.lay(out(p.kerb), out(p.kerb + RAMP), last, u, WALK, PAVING, SLABS); if (near) way.kerb(out(p.kerb), last, u, side)
+        if (v - u > .05) {
+          pen.between(way.edge(out(p.kerb), u, v, ROAD + .03), way.edge(out(p.kerb + RAMP), u, v, WALK), PAVING, SLABS)
+          if (near) for (const t of [u, v]) kit.flat([way.at(t, out(p.kerb), ROAD), way.at(t, out(p.kerb + RAMP), WALK), way.at(t, out(p.kerb), WALK)], CONCRETE, KERB)
         }
-        last = t + 13
+        last = Math.max(last, v)
       }
-      way.lay(out(p.kerb), out(p.kerb + BAY), last, s1, WALK, PAVING, SLABS)
-      if (near) way.kerb(out(p.kerb), last, s1, side)
-      for (let t = from + 3; t < to - 3; t += 19) if (free(t, p.kerb + BAY / 2)) root(way, t, out(p.kerb + BAY / 2), q.major ? 8 : 6.8)
-    } else {
-      if (near) way.kerb(out(p.kerb), s0, s1, side)
-      if (p.walk > 2.8 && !q.over) for (let t = from + 6; t < to - 4; t += 16) if (free(t, p.kerb + .9)) root(way, t, out(p.kerb + .9), 6.8)
     }
+    const bay = (s: number, e: number) => {
+      way.lay(out(p.kerb), out(p.kerb + BAY), s, e, ROAD, ASPHALT, STONE)
+      if (!near) return
+      way.kerb(out(p.kerb + BAY), s, e, side)
+      for (const [t, turn] of [[s, side > 0], [e, side < 0]] as const) way.pen.wall([way.at(t, out(p.kerb), WALK), way.at(t, out(p.kerb + BAY), WALK)], WALK - ROAD, CONCRETE, KERB, turn)
+      // cars leave their places now and then
+      for (let d = s + 3.2; d < e - 2.5; d += 6.4) if (unit(q.e, Math.round(d), side + 2, 7) < .7) { const c = way.at(d, out(p.kerb + BAY / 2), ROAD), [, , ux, uz] = q.line.spot(d), tint = CARS[Math.floor(unit(q.e, Math.round(d), side + 2, 8) * CARS.length)]; kit.put('car', c[0], c[1], c[2], Math.atan2(-uz * side, ux * side), tint) }
+    }
+    // trees and bays take turns in each stretch between two entrances
+    let last = s0, grown = -1e9
+    const plantAt = (t: number, x: number, apart: number) => { if (t - grown >= apart) { root(way, t, out(x), tall); grown = t } }
+    for (const [u, v] of gaps(ways, Math.max(s0, from + 1), Math.min(s1, to - 1.5))) {
+      let t = u + 2
+      if (bays) for (; t < v - 1.5; t += 3) {
+        plantAt(t, p.kerb + BAY / 2, 9)
+        const long = [13, 6.6].find(l => t + 3 + l < Math.min(v - .3, to - 4)); if (!long) break
+        strip(last, t + 3); bay(t + 3, t + 3 + long); last = t += 3 + long
+      } else if (p.walk > 2.8 && !q.over) for (t += 3; t < v - 1.5; t += 16) plantAt(t, p.kerb + .9, 12)
+    }
+    strip(last, s1)
     if (q.over) way.pen.wall(way.edge(out(p.edge - .1), s0, s1, WALK + 1), 1, CONCRETE, KERB, side > 0)
   }
   // a planted strip between the lanes for turning left
@@ -144,6 +159,32 @@ export const paveStreet = (q: Street, kit: Kit, stops: readonly [boolean, boolea
     for (const o of [a, b]) way.lay(o - .07, o + .07, s, s + 15, ROAD + LIFT, PLAIN, YELLOW)
     for (let t = 0; t < 15; t += 3) way.lay(a + (b - a) * .46, a + (b - a) * .54, s + t, s + t + 1.5, ROAD + LIFT, PLAIN, YELLOW)
   }
+}
+/** metres over which the pavement sinks where vehicles cross it */
+const RAMP = .7
+/** stretches of one side of a street that vehicles cross to get to a garage, a yard or a lane, in order and with some room beside them */
+const spans = (q: Street, side: number, shapes: readonly (readonly number[])[], s0: number, s1: number) => {
+  const { line, plan: p } = q, all: [number, number][] = []
+  for (const c of shapes) {
+    let a = 1e9, b = -1e9
+    for (let i = 0; i < c.length; i += 2) {
+      const x0 = c[i], z0 = c[i + 1], x1 = c[(i + 2) % c.length], z1 = c[(i + 3) % c.length], n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / .5) || 1
+      for (let k = 0; k < n; k++) { const [s, o] = beside(line, x0 + (x1 - x0) * k / n, z0 + (z1 - z0) * k / n); if (o * side > p.kerb - .3 && o * side < p.edge + .6) { a = Math.min(a, s); b = Math.max(b, s) } }
+    }
+    if (b - a > .8 && b > s0 && a < s1) all.push([Math.max(s0, a - ASIDE), Math.min(s1, b + ASIDE)])
+  }
+  all.sort((a, b) => a[0] - b[0])
+  const out: [number, number][] = []; for (const [a, b] of all) { const l = out[out.length - 1]; if (l && a < l[1] + .5) l[1] = Math.max(l[1], b); else out.push([a, b]) }
+  return out
+}
+const ASIDE = .5
+/** what is left between them */
+const gaps = (taken: [number, number][], s: number, e: number) => { const out: [number, number][] = []; let last = s; for (const [a, b] of [...taken, [e, e]]) { if (Math.min(a, e) - last > 2) out.push([last, Math.min(a, e)]); last = Math.max(last, b) } return out }
+/** how far along a line a place is, and how far to the right of it */
+const beside = (l: Course, x: number, z: number): [number, number] => {
+  let best = 1e9, s = 0, o = 0
+  for (let i = 1; i < l.at.length; i++) { const [x0, z0] = l.at[i - 1], dx = l.at[i][0] - x0, dz = l.at[i][1] - z0, q = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / q)), d = Math.hypot(x - x0 - dx * t, z - z0 - dz * t); if (d < best) { best = d; s = l.far[i - 1] + Math.sqrt(q) * t; o = d * ((x - x0) * -dz + (z - z0) * dx < 0 ? -1 : 1) } }
+  return [s, o]
 }
 /** a tree in the pavement, in a bed of its own */
 const root = (way: Strip, s: number, out: number, tall: number) => { if (!way.pen.kit.far) way.lay(out - .7, out + .7, s - .7, s + .7, WALK + LIFT, PLAIN, BED); way.tree(s, out, tall, out > 0 ? 1 : 2) }

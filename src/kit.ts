@@ -262,6 +262,8 @@ export class Kit {
   ox = 0; oy = 0; oz = 0; rx = 1; rz = 0; bx = 0; bz = 1; seed = 0; count = 0
   /** a plain version to be seen from afar: no pieces but trees, no small parts, one row of like windows per storey */
   far: boolean
+  /** where vehicles cross the pavement to get in: corners x, z on the map, from just inside the plot to over the pavement */
+  gates: number[][] = []
   constructor(far = false) { this.far = far }
   frame(ox: number, oy: number, oz: number, bx: number, bz: number, seed: number) { Object.assign(this, { ox, oy, oz, bx, bz, rx: bz, rz: -bx, seed }) }
   out([x, y, z]: V3): V3 { return [this.ox + this.rx * x + this.bx * z, this.oy + y, this.oz + this.rz * x + this.bz * z] }

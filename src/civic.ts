@@ -385,8 +385,8 @@ export const fire: Pattern = {
     const p = new Plot(lot), { kit } = lot, f = lot.site.floors, red = rgb(0xb3231c), brick = p.style() < .5, engine = (x: number, z: number, turn: number) => lot.car(x, z, turn)
     if (openPlot(p, at0('fire', undefined, p.id.part), engine)) return
     const kind = brick ? BRICK : PLASTER, tint = brick ? p.of(OLD_BRICK) : p.of(STONES), W = Math.min(p.W, 14 + 9 * p.id.size + 10), d = Math.min(p.D, set('depth')), S = 5.2, H = 3.3, x0 = p.side > 0 ? p.x0 : p.x1 - W, x1 = x0 + W, top = S + (f - 1) * H, b: Box = { x0, x1, z0: -d, z1: 0, f }
-    p.ground(ASPHALT); p.body(b)
-    // engines leave straight onto the street
+    // engines leave straight onto the street, which stays free in front of the hall, not along the whole plot
+    p.ground(ASPHALT); lot.lay(ASPHALT, TAR, x0, 0, x1, .6, .03); lot.ways.length = kit.gates.length = 0; lot.gate(x0, x1); p.body(b)
     const n = Math.max(1, Math.floor((W - .7) / 4.8 + .25)), door = p.side > 0 ? n - 1 : 0, crew = n > 2 ? 1 : 0, skin: Skin = { style: 'rooms', kind, tint, frame: rgb(0xf2efe8) }
     lot.wall([x0, 0], [x1, 0], 0, S, 4.8, kind, tint, k => crew && k === door ? { w: 2.2, h: 2.6, up: 0, fit: 'shopdoor:2.2:2.6' } : { w: 3.8, h: 4.2, up: 0, fit: 'gate:3.8:4.2', tint: red })
     facade(lot, [x0, x1, -d, 0], 0, 1, 0, S, [false, false, false, false], skin, 0); facade(lot, [x0, x1, -d, 0], 1, f, S, H, [false, false, false, false], skin)

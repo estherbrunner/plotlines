@@ -251,7 +251,9 @@ export class LandScene {
       put(skirt(2, k), ci * CHUNK, cj * CHUNK + k, 60); put(skirt(3, k), ci * CHUNK + CHUNK, cj * CHUNK + k, 60)
     }
     const attrs = { position: new THREE.BufferAttribute(pos, 3), normal: new THREE.BufferAttribute(nor, 3), uv: new THREE.BufferAttribute(uv, 2) }
-    const lod = new THREE.LOD()
+    // distances are measured to the middle of the block, while its points count from the middle of the land
+    const lod = new THREE.LOD(), mid = CHUNK / 2, x = -WORLD / 2 + (ci * CHUNK + mid) * cell, y = h[(cj * CHUNK + mid) * n + ci * CHUNK + mid], z = -WORLD / 2 + (cj * CHUNK + mid) * cell
+    lod.position.set(x, y, z)
     for (const [s, far] of LEVELS) {
       const idx: number[] = []
       for (let vj = 0; vj < CHUNK; vj += s) for (let vi = 0; vi < CHUNK; vi += s) {
@@ -265,7 +267,7 @@ export class LandScene {
       const g = new THREE.BufferGeometry()
       for (const [name, a] of Object.entries(attrs)) g.setAttribute(name, a)
       g.setIndex(idx); g.computeBoundingSphere()
-      const mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; lod.addLevel(mesh, far)
+      const mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; mesh.position.set(-x, -y, -z); lod.addLevel(mesh, far)
     }
     return lod
   }

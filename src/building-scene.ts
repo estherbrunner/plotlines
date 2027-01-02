@@ -127,12 +127,15 @@ const pack = (kits: Kit[]) => {
 export class Block {
   group = new THREE.Group(); near = new THREE.Group(); far = new THREE.Group(); middle = new THREE.Vector3(); radius = 0
   weight = { near: { triangles: 0, bytes: 0, calls: 0 } as Load, far: { triangles: 0, bytes: 0, calls: 0 } as Load }
+  /** where vehicles cross the pavement */
+  gates: number[][]
   private make: (far: boolean) => Kit[]; private hull?: Solid; private mats: Mats
 
   /** `make` runs again when the details are needed, so that they take no memory until then */
   constructor(make: (far: boolean) => Kit[], mats = materials()) {
     this.make = make; this.mats = mats
     const kits = make(true), g = pack(kits)
+    this.gates = kits.flatMap(k => k.gates)
     this.middle.copy(g.boundingSphere!.center); this.radius = g.boundingSphere!.radius
     this.far.add(new THREE.Mesh(g, mats.far))
     const trees = kits.flatMap(k => [...k.pieces.values()]), n = trees.reduce((s, t) => s + t.hue.length / 4, 0)

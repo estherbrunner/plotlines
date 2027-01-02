@@ -27,7 +27,7 @@ const FINE = 2, REACH = 4
 const SETTINGS = Object.fromEntries(Object.keys(PATTERNS).map(id => [id, defaults(id as PatternId)])) as Record<PatternId, Record<string, number>>
 
 /** some plots next to each other, drawn together */
-interface Cell { plain: THREE.Group; key: string; plots: Built[]; block?: Block; /** what the block shows */ made: Built[]; /** its successor, still without details */ next?: { block: Block; key: string } }
+interface Cell { at: number; plain: THREE.Group; key: string; plots: Built[]; block?: Block; /** what the block shows */ made: Built[]; /** its successor, still without details */ next?: { block: Block; key: string } }
 
 /** a rectangle of points from column i0 and row j0 on, w points wide */
 interface Print { i0: number; j0: number; w: number; v: Uint8Array }
@@ -106,6 +106,8 @@ export class CityBuildings {
   /** off while a map layer colours the buildings: then plain blocks stand in for them */
   real = true
   sun: [number, number] = [0, 1]
+  /** told which entrances for vehicles a cell has, whenever it was built anew */
+  ongates?: (cell: number, gates: number[][]) => void
   /** where streets lie */
   paved?: (x: number, z: number) => boolean
   constructor(land: LandScene) { this.land = land; this.cuts = new Cuts(land); land.scene.add(this.group) }
@@ -113,7 +115,7 @@ export class CityBuildings {
   /** What stands in a cell now. `plain` stands in while a map layer is on, and until the buildings are made. */
   put(at: number, plots: Built[], plain: THREE.Group) {
     let c = this.cells.get(at)
-    if (!c) this.cells.set(at, c = { plain, key: '', plots: [], made: [] })
+    if (!c) this.cells.set(at, c = { at, plain, key: '', plots: [], made: [] })
     c.plain = plain; c.plots = plots
     // the ground may have been levelled for a street
     const key = plots.map(b => [b.id, b.shop, b.trade, b.seed, b.floors, b.share.toFixed(2), b.civic?.part, b.civic?.of, b.civic?.size, b.civic?.gates?.flat().map(Math.round).join('/'), b.civic?.open?.join(''), b.room && [...Array.from(b.room.q), b.room.yard].map(x => x.toFixed(1)).join('/'), b.yard && b.yard.edges.reduce((s, e, k) => s + e[0] * Math.cos(k) + e[1] * Math.sin(k), 0).toFixed(1), ...[0, 1, 2, 3].flatMap(k => [b.poly[k * 2].toFixed(1), b.poly[k * 2 + 1].toFixed(1), this.land.heightAt(b.poly[k * 2], b.poly[k * 2 + 1]).toFixed(1)])].join()).join('|')
@@ -121,6 +123,11 @@ export class CityBuildings {
     this.dress(c)
   }
   private make(c: Cell) {
+    const told = c.block
+    this.build(c)
+    if (c.block !== told) this.ongates?.(c.at, c.block?.gates ?? [])
+  }
+  private build(c: Cell) {
     const plots = c.plots, old = c.block
     if (c.next && c.next.key !== c.key) { c.next.block.dispose(); c.next = undefined }
     const ready = c.next?.block, block = ready ?? (plots.length ? new Block(far => plots.flatMap(({ id, ...site }) => raise(id, { ...site, sun: this.sun, height: (x, z) => this.land.heightAt(x, z), paved: this.paved, rim: true }, SETTINGS[id], far))) : undefined)

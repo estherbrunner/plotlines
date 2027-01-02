@@ -94,7 +94,7 @@ export class CityScene {
   onprogress?: (text: string) => void
 
   constructor(canvas: HTMLCanvasElement) {
-    this.land = new LandScene(canvas); this.buildings = new CityBuildings(this.land); this.streets = new CityStreets(this.buildings.cuts); this.buildings.paved = (x, z) => this.streets.covers(x, z)
+    this.land = new LandScene(canvas); this.buildings = new CityBuildings(this.land); this.streets = new CityStreets(this.buildings.cuts); this.buildings.paved = (x, z) => this.streets.covers(x, z); this.buildings.ongates = (cell, gates) => this.streets.open(cell, gates)
     this.land.sky.intensity = 1; this.land.shaded = 900; this.land.controls.minDistance = 35; this.land.low = 6
     // the ground is coarser far away; lifting what lies on it with distance keeps it from sinking in
     const flat = (color?: number) => {
