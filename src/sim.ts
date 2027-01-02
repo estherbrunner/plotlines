@@ -1,16 +1,18 @@
 import { Accounts, BUILDING, CULTURE, DEPARTMENTS, EDUCATION, FINANCE, INCOME, PLANNING, REPAID, REPAIRS, RUNNING, SOCIAL, STAFF, SUPPORT, TRANSPORT } from './accounts.ts'
 import { Rng, hash, unit as h01 } from './rng.ts'
 import { CityMap, extent, BLOCK, ENOUGH, TILE, type Holding, type Lot } from './map.ts'
-import { HALF, LANE, WIDENINGS, type Branch } from './streets.ts'
+import { broad, HALF, LATER, lineOf, WIDENINGS, type Branch } from './streets.ts'
 import { hidden, lot, odd, stretch, messy } from './parcels.ts'
 import { area as extentOf, hollow, STEPPED, type Piece } from './blocks.ts'
 import { Bank, BRIDGE } from './bank.ts'
 import type { Ground } from './ground.ts'
 import { Crime } from './crime.ts'
 import { Air } from './air.ts'
+import { BEAR, TUNE } from './junctions.ts'
 import { Traffic } from './traffic.ts'
 import { Buses } from './buses.ts'
-import { PARK as COMMON, GROUNDWORK, STREET_COST, Services, KINDS, ESSENTIAL, SCHOOL, HOSPITAL, SECONDARY, VOCATIONAL, UNIVERSITY } from './services.ts'
+import { Bikes } from './bikes.ts'
+import { PARK as COMMON, GROUNDWORK, STREET_COST, Services, KINDS, ESSENTIAL, LANDMARKS, SCHOOL, HOSPITAL, SECONDARY, VOCATIONAL, UNIVERSITY } from './services.ts'
 
 /** share of a new street its neighbours pay, if their land is worth it; share of the land kept ready to build on */
 const CHARGE = .75, SPARE = .12
@@ -207,19 +209,27 @@ const MARGIN = .08
 /** months without migration, so the first homes and jobs get filled */
 const WARMUP = 12
 const BASKETS = 4
+/** What households do besides work and school: shopping, seeing friends, eating out, and a museum, a tower or a stadium. Round trips a week; the share of them on a weekday, a Saturday and a Sunday; when they set out on a weekday and at the weekend, within how long, and how long they stay, in seconds. A month stands for one week of trips. */
+const OUT = 4, WEEK = [2.7, 1, 1, 1], ON = [[.111, .315, .13], [.08, .35, .25], [.1, .35, .15], [.02, .45, .45]], FROM = [[61000, 34000], [65000, 46000], [65000, 62000], [50000, 36000]], SPAN = [16383, 8191, 8191, 16383], STAY_OUT = [2400, 8400, 6300, 8400]
+/** what a person spends in restaurants a month for each time a week they go there; how often a household goes to see one of the city's landmarks, for each there is, and at most */
+const MEAL = 250, SIGHT = .12, SIGHTS = .5
+/** single bus tickets that cost as much as a monthly pass: as many as it takes to work and back in a month of one week. Pupils pay this part of a pass. */
+export const TICKETS = 10, PUPIL = .5
+/** how the last household asked about gets there: 0 on foot or by bike, 1 by bus, 2 by car */
+let means = 0
 const TRY_FLOORS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20], TRY_COVER = [.2, .3, .4, .55, .7]
 
 const f32 = (n: number) => new Float32Array(n), f64 = (n: number) => new Float64Array(n), i32 = (n: number) => new Int32Array(n)
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x
 
-interface Project { plot: number; cls: number; units: number; /** premises on the ground floor, below the rest */ shops?: number; shopCls?: number; /** 1: a hotel */ inn?: number; floors: number; cover: number; cost: number; left: number; escrow: number }
+interface Project { /** 1: begun before the building line of its street moved */ early?: number; plot: number; cls: number; units: number; /** premises on the ground floor, below the rest */ shops?: number; shopCls?: number; /** 1: a hotel */ inn?: number; floors: number; cover: number; cost: number; left: number; escrow: number }
 
 export interface Stats {
   month: number; pop: number; households: number; homeless: number; workers: number; unemployment: number
   wage: number; rent: number; rentCentre: number; rentEdge: number; vacancy: number; comVacancy: number; rentShare: number
   land: number; landCentre: number; landEdge: number; price: number; buildPrice: number; homes: number; floorsAvg: number; density: number
   exportFirms: number; shops: number; builders: number; exportJobs: number; opened: number; closed: number
-  commute: number; carShare: number; /** share of those at work who take the bus */ busShare: number; /** share of households with a car */ carOwners: number; /** plots merged into a neighbour so far; factories */ merged: number; factories: number; moves: number; jobMoves: number; births: number; deaths: number; /** car commuters in an accident, and those of them who died */ accidents: number; /** thefts last month, those solved, and those sentenced but let go for want of a cell; prisoners and cells */ thefts: number; solved: number; released: number; inmates: number; cells: number; /** 1: as many thefts as people are used to */ crime: number; killed: number; arrived: number; left: number; started: number
+  commute: number; carShare: number; /** share of those at work who take the bus, and who cycle */ busShare: number; bikeShare: number; /** share of households with a car */ carOwners: number; /** plots merged into a neighbour so far; factories */ merged: number; factories: number; moves: number; jobMoves: number; births: number; deaths: number; /** car commuters in an accident, and those of them who died */ accidents: number; /** thefts last month, those solved, and those sentenced but let go for want of a cell; prisoners and cells */ thefts: number; solved: number; released: number; inmates: number; cells: number; /** 1: as many thefts as people are used to */ crime: number; killed: number; arrived: number; left: number; started: number
   cityCash: number; /** set aside for large projects */ fund: number; cityIncome: number; exports: number; imports: number; netOutside: number; wellbeing: number; consumption: number
   decisions: number; options: number; trips: number; ledger: number; fired: number; service: number; unserved: number; restaurants: number; carePlaces: number; stayHome: number; learning: number; trained: number; freeHours: number; careFee: number
   wageTech: number; wageNurse: number; wageTeacher: number; wageBuilder: number; wageOther: number; wageResearch: number; tech: number; invested: number; selfmade: number; labs: number; /** offices, and people working there */ offices: number; officeJobs: number; /** the same for law firms, which count as offices too */ lawFirms: number; lawJobs: number; /** new court cases last month, those heard, those dropped because they took too long, and months from one to the other */ cases: number; heard: number; lapsed: number; courtWait: number; exportShare: number; publicShare: number; localShare: number; openTrade: number; openOther: number; facilities: number; proposals: number; police: number; fire: number; school: number; secondary: number; vocational: number; university: number; hospital: number; water: number; power: number; waste: number; sewage: number; park: number; running: number;
@@ -250,13 +260,13 @@ const RAW = .25
 const HEART = 600
 export class Sim {
   o: Options; policy = defaultPolicy(); world: World = { exportPrice: 1, interest: .03 }
-  map: CityMap; traffic: Traffic; buses: Buses; month = 0
+  map: CityMap; traffic: Traffic; buses: Buses; bikes: Bikes; month = 0
   // people
   pCap: number; pUid: Int32Array; pAge: Int16Array; pHh: Int32Array; pFirm: Int32Array; pSkill: Float32Array; pNext: Int32Array
-  pTaste: Float32Array; pCar: Uint8Array; /** 1: takes the bus to work */ pBus: Uint8Array; pMin: Float32Array; pTop = 0; pFree: number[] = []
+  pTaste: Float32Array; pCar: Uint8Array; /** 1: takes the bus to work, cycles there */ pBus: Uint8Array; pBike: Uint8Array; pMin: Float32Array; pTop = 0; pFree: number[] = []
   // households
   hCap: number; hUid: Int32Array; hHead: Int32Array; hSize: Int16Array; hUnit: Int32Array; hCash: Float64Array; hInc: Float32Array
-  /** average of the adults */ hTaste: Float32Array; hShop: Int32Array; hLook: Uint8Array; hOut: Int16Array; hDiv: Float64Array; hU: Float32Array
+  /** average of the adults */ hTaste: Float32Array; hShop: Int32Array; /** the restaurant it goes to, how often a week, and what it pays for single bus tickets this month */ hDine: Int32Array; hOften: Float32Array; hFare: Float32Array; hLook: Uint8Array; hOut: Int16Array; hDiv: Float64Array; hU: Float32Array
   hMoved: Int32Array; /** 1: owns a car */ hCar: Uint8Array; hWasRent: Float32Array; hWasMin: Float32Array; hWasArea: Float32Array
   hTop = 0; hFree: number[] = []
   heirs = new Map<number, number>()
@@ -297,7 +307,7 @@ export class Sim {
   /** drivers killed on the streets this month */ fatal = new Set<number>()
   c = { births: 0, deaths: 0, accidents: 0, killed: 0, arrived: 0, left: 0, moves: 0, jobMoves: 0, opened: 0, closed: 0, started: 0, decisions: 0, options: 0, exports: 0, imports: 0, trips: 0, demolished: 0, fired: 0, invested: 0, selfmade: 0, trained: 0, unserved: 0, slowLost: 0, midLost: 0, fastLost: 0 }
   // scratch
-  memNode = i32(16); memTaste = f32(16); memN = 0; memJoy = 0; memDrive = 0; vacantRes: number[] = []; vacantCom: number[] = []
+  memNode = i32(16); memWho = i32(16); memTaste = f32(16); memN = 0; memJoy = 0; memDrive = 0; vacantRes: number[] = []; vacantCom: number[] = []
 
   /** plots merged into another: which one, or -1; what belongs to a merged plot; mergers the views do not know of yet, and how many there were */
   into!: Int32Array; parts = new Map<number, number[]>(); mergers: Merger[] = []; merged = 0
@@ -320,17 +330,17 @@ export class Sim {
     for (let e = 0; e < m.links; e++) if (m.trunk[e]) { reached[m.from[e]] = 1; if (this.open[m.ltile[e]]) this.nodeOpen[m.from[e]] = 1 }
     reached[m.centre] = this.nodeOpen[m.centre] = 1
     this.traffic = new Traffic(m, reached)
-    m.half = e => HALF[m.major[e]] + LANE * this.traffic.lanes[e]
+    m.half = e => broad(m.major[e], this.traffic.lanes[e]); m.line = e => lineOf(m.major[e], this.traffic.lanes[e])
     this.bLand = f32(B)
     this.into = m.into
     // enough for most cities; `room` makes more
     const P = this.pCap = Math.max(o.people * 3 + 60000, o.tiles ? T * T * 8000 : 0), H = this.hCap = P, U = this.uCap = P + 4000, F = this.fCap = Math.max(o.people * .4 + 12000, P * .15) | 0
     this.pUid = i32(P); this.pAge = new Int16Array(P); this.pHh = i32(P).fill(-1); this.pFirm = i32(P).fill(-1); this.pSkill = f32(P); this.pNext = i32(P).fill(-1)
-    this.pTaste = f32(P * WANTS); this.pCar = new Uint8Array(P); this.pBus = new Uint8Array(P); this.pMin = f32(P); this.pSchool = f32(P)
+    this.pTaste = f32(P * WANTS); this.pCar = new Uint8Array(P); this.pBus = new Uint8Array(P); this.pBike = new Uint8Array(P); this.pMin = f32(P); this.pSchool = f32(P)
     this.pTrade = new Uint8Array(P); this.pTrain = new Uint8Array(P); this.pGoal = new Uint8Array(P); this.pIdle = new Uint8Array(P); this.pStay = new Uint8Array(P); this.pJail = new Uint8Array(P); this.pCare = i32(P).fill(-1)
     this.fHeavy = new Uint8Array(F); this.fTrade = new Uint8Array(F); this.fKids = f32(F); this.dine = f32(N); this.reachFood = f32(N).fill(.8); this.foodAt = f64(N); this.careGap = f32(N); this.pull = f32(N).fill(1)
     this.hUid = i32(H); this.hHead = i32(H).fill(-1); this.hSize = new Int16Array(H); this.hUnit = i32(H).fill(-1); this.hCash = f64(H); this.hInc = f32(H)
-    this.hTaste = f32(H * WANTS); this.hShop = i32(H * BASKETS).fill(-1); this.hLook = new Uint8Array(H); this.hOut = new Int16Array(H)
+    this.hTaste = f32(H * WANTS); this.hShop = i32(H * BASKETS).fill(-1); this.hDine = i32(H).fill(-1); this.hOften = f32(H); this.hFare = f32(H); this.hLook = new Uint8Array(H); this.hOut = new Int16Array(H)
     this.hCar = new Uint8Array(H); this.hDiv = f64(H); this.hU = f32(H); this.hMoved = i32(H).fill(-1); this.hWasRent = f32(H); this.hWasMin = f32(H); this.hWasArea = f32(H)
     this.uPlot = i32(U).fill(-1); this.uCls = new Uint8Array(U); this.uRent = f32(U); this.uHh = i32(U).fill(-1); this.uFirm = i32(U).fill(-1); this.uEmpty = new Int16Array(U); this.uNext = i32(U).fill(-1)
     this.bBuilt = new Int16Array(B); this.bFloors = new Uint8Array(B); this.bCover = f32(B); this.bCls = new Int8Array(B).fill(-1); this.bUnits = new Int16Array(B); this.bShops = new Int16Array(B); this.bShopCls = new Int8Array(B); this.bInn = new Uint8Array(B); this.bFirst = i32(B).fill(-1)
@@ -343,8 +353,8 @@ export class Sim {
     this.loud = f32(B); this.buzz = f32(N); this.rentRes = f32(N).fill(18); this.rentCom = f32(N).fill(17); this.green = f32(N); this.reach = f32(N).fill(.8); this.access = f32(N); this.spendAt = f64(N)
     this.centreDist = f32(N); this.gate = f32(N); this.shut = f64(N); this.fExit = new Int32Array(this.fCap).fill(-1)
     this.settle(); this.distances(); this.nearby()
-    this.buses = new Buses(this); this.services = new Services(this); this.air = new Air(this); this.air.nearby(); this.crime = new Crime(this)
-    this.populate()
+    this.buses = new Buses(this); this.bikes = new Bikes(this.map, this.traffic); this.services = new Services(this); this.air = new Air(this); this.air.nearby(); this.crime = new Crime(this)
+    this.bikes.step(0, true); this.populate()
     this.ledger0 = this.money()
   }
 
@@ -573,6 +583,7 @@ export class Sim {
     for (let i = 0; i + 3 < b.path.length; i += 2) for (const n of m.reserved(stretch(b.path, i, 4)).at) m.planned.delete(n)
     m.changes.lanes = true
     t.grow()
+    if (cut && this.moved.has(cut.e & ~1)) this.moved.add(cut.tail & ~1)
     if (cut) { t.split(cut.e, cut.tail, cut.node); if (this.traffic.open[cut.node]) this.join(cut.node, m.from[cut.e]) }
     this.grown = true
     m.lanes = m.lanes.flatMap(o => m.cropLane(o, k => t.built[k] > 0 || k >> 1 === e >> 1) ?? [o])
@@ -875,7 +886,7 @@ export class Sim {
   newPerson(h: number, ageMonths: number, r: Rng, a = -1, b = a) {
     const i = this.pFree.pop() ?? this.pTop++
     if (i >= this.pCap) throw Error('City outgrew its people table')
-    this.pUid[i] = this.uid++; this.pAge[i] = ageMonths; this.pHh[i] = h; this.pFirm[i] = -1; this.pCar[i] = 0; this.pBus[i] = 0; this.pMin[i] = 0; this.pSchool[i] = Math.max(0, Math.min(228, ageMonths) - 72)
+    this.pUid[i] = this.uid++; this.pAge[i] = ageMonths; this.pHh[i] = h; this.pFirm[i] = -1; this.pCar[i] = 0; this.pBus[i] = 0; this.pBike[i] = 0; this.pMin[i] = 0; this.pSchool[i] = Math.max(0, Math.min(228, ageMonths) - 72)
     this.pTrade[i] = 0; this.pTrain[i] = 0; this.pIdle[i] = 0; this.pStay[i] = 0; this.pJail[i] = 0; this.pCare[i] = -1
     this.pSkill[i] = clamp(Math.exp(r.normal() * .3), .5, 2.5)
     if (ageMonths >= 228) this.pTrade[i] = this.firstTrade(i)
@@ -937,6 +948,7 @@ export class Sim {
     this.hUid[h] = this.uid++; this.hHead[h] = -1; this.hSize[h] = 0; this.hUnit[h] = -1; this.hCash[h] = 0; this.hInc[h] = 0; this.hDiv[h] = 0
     this.hLook[h] = 1; this.hOut[h] = 0; this.hMoved[h] = -1; this.hU[h] = 0; this.hCar[h] = 0
     for (let k = 0; k < BASKETS; k++) this.hShop[h * BASKETS + k] = -1
+    this.hDine[h] = -1; this.hOften[h] = this.hFare[h] = 0
     return h
   }
 
@@ -1093,14 +1105,44 @@ export class Sim {
   carMin(a: number, b: number) { return this.traffic.time[b * this.map.nodes + a] / 60 + PARK }
   /** monthly cost of driving to work, for someone who has a car */
   drive(min: number) { return FUEL * (min - PARK) + this.policy.carTax }
+  /** how much longer cycling feels to person i than it takes; 0: never does */
+  cycles(i: number) { const a = this.pAge[i], u = h01(this.pUid[i], 0, 97, 0); return a < 120 || a > 864 || u < .35 ? 0 : 1.1 + 2.3 * (u - .35) }
+  /** minutes on foot or by bike as they feel to person i, whichever is less */
+  own(i: number, a: number, b: number) { const w = this.walkMin(a, b), k = i < 0 || w < 6 ? 0 : this.cycles(i); return k ? Math.min(w, this.bikes.min(a, b) * k) : w }
   /** whoever would walk takes the bus instead if the time it saves is worth the fare */
   rides(foot: number, bus: number) { return foot - bus > this.policy.fare / MINUTE }
-  /** a trip other than to work: whoever has a car takes it when that is quicker, fuel included */
-  tripMin(h: number, a: number, b: number) {
-    const w = this.walkMin(a, b)
-    if (!this.hCar[h]) return w
-    const c = this.carMin(a, b)
-    return Math.min(w, c + FUEL * (c - PARK) / MINUTE)
+  /** A trip other than to work, in minutes, with fuel and tickets counted as minutes too: on foot, by bike, by bus, or by car if there is one. */
+  tripMin(h: number, a: number, b: number, party = 1) {
+    let best = this.own(this.hHead[h], a, b)
+    means = 0
+    if (this.buses.stops.length && best > 4) { const x = this.buses.min(a, b); if (x < best) { const y = x + this.payers(h, party) / party * this.policy.fare / MINUTE; if (y < best) { best = y; means = 1 } } }
+    if (this.hCar[h]) { const c = this.carMin(a, b), x = c + FUEL * (c - PARK) / MINUTE; if (x < best) { best = x; means = 2 } }
+    return best
+  }
+  /** how many of them need a ticket: who takes the bus to work has a pass */
+  payers(h: number, party: number) { let n = party; for (let i = this.hHead[h]; i >= 0 && n; i = this.pNext[i]) n -= this.pBus[i]; return Math.max(0, n) }
+  /** open landmarks, and how much each attracts */
+  private sights: { node: number; pull: number }[] = []
+  /** round trips a week, and how many go along */
+  often(h: number, kind: number) { return kind === 2 ? this.hOften[h] : kind === 3 ? Math.min(SIGHTS, SIGHT * this.sights.length) * (.5 + this.likes(h, LIVELY)) : WEEK[kind] }
+  party(h: number, kind: number) { return kind ? Math.min(4, this.hSize[h]) : 1 }
+  /** where a household goes, or -1; `x`: any number, for there are several shops, friends and sights */
+  outing(h: number, kind: number, x: number): number {
+    if (kind === 0) { const f = this.hShop[h * BASKETS + (x & 3)]; return f < 0 || this.fUnit[f] < 0 ? -1 : this.fNode[f] }
+    if (kind === 2) { const f = this.hDine[h]; return f < 0 || this.fUnit[f] < 0 || this.fSector[f] !== FOOD ? -1 : this.fNode[f] }
+    const a = this.node(this.hUnit[h])
+    let best = 1e9, pick = -1
+    if (kind === 1) { // the friends who live nearer are seen more often
+      for (let j = 0; j < 3; j++) { const q = hash(this.o.seed, this.hUid[h], x & 3, 70 + j) % this.hTop; if (q === h || this.hUnit[q] < 0) continue; const b = this.node(this.hUnit[q]), d = this.walkMin(a, b); if (d < best) { best = d; pick = b } }
+      return pick
+    }
+    for (const s of this.sights) { const d = .05 * this.tripMin(h, a, s.node, this.party(h, 3)) - s.pull - 2 * h01(this.hUid[h], s.node, x & 15, 74); if (d < best) { best = d; pick = s.node } }
+    return pick
+  }
+  /** Trips of a household in a usual week, for the planners: where to, what the way costs it now in minutes, people who go along times round trips for each one of a commuter, and the part of them who would need a ticket. */
+  weekly(h: number, x: number, go: (to: number, now: number, many: number, pay: number, means: number) => void) {
+    const a = this.node(this.hUnit[h])
+    for (let kind = 0; kind < OUT; kind++) { const times = this.often(h, kind), b = times > 0 ? this.outing(h, kind, x) : -1, party = this.party(h, kind); if (b < 0 || b === a) continue; const now = this.tripMin(h, a, b, party); go(b, now, party * times / 5, this.payers(h, party) / party, means) }
   }
   /** who of a household walks to work, and who takes the car if there is one: whoever saves most time with it */
   travel(h: number) {
@@ -1108,15 +1150,15 @@ export class Sim {
     let best = 0, pick = -1, min = 0
     for (let i = this.hHead[h]; i >= 0; i = this.pNext[i]) {
       const f = this.pFirm[i]
-      this.pCar[i] = 0; this.pBus[i] = 0; this.pMin[i] = 0
+      this.pCar[i] = 0; this.pBus[i] = 0; this.pBike[i] = 0; this.pMin[i] = 0
       if (f < 0 || u < 0) continue
-      const a = this.node(u), foot = this.walkMin(a, this.fNode[f]), b = this.buses.min(a, this.fNode[f]), rides = this.rides(foot, b), w = this.pMin[i] = rides ? b : foot
-      this.pBus[i] = +rides
+      const a = this.node(u), foot = this.own(i, a, this.fNode[f]), b = this.buses.min(a, this.fNode[f]), rides = this.rides(foot, b), w = rides ? b : foot, bike = !rides && foot < this.walkMin(a, this.fNode[f])
+      this.pBus[i] = +rides; this.pBike[i] = +bike; this.pMin[i] = bike ? this.bikes.min(a, this.fNode[f]) : w
       if (!this.hCar[h]) continue
       const c = this.carMin(a, this.fNode[f]), gain = w - c - (this.drive(c) - (rides ? this.policy.fare : 0)) / MINUTE
       if (gain > best) { best = gain; pick = i; min = c }
     }
-    if (pick >= 0) { this.pCar[pick] = 1; this.pBus[pick] = 0; this.pMin[pick] = min }
+    if (pick >= 0) { this.pCar[pick] = 1; this.pBus[pick] = 0; this.pBike[pick] = 0; this.pMin[pick] = min }
   }
   /** well-being a car adds beyond the way to work: outings, shopping, children to bring along; little for those who like to do without */
   carJoy(h: number, kids: number) { return JOY * (1.6 - 1.2 * this.likes(h, FEET)) + KIDS_JOY * Math.min(2, kids) }
@@ -1161,7 +1203,7 @@ export class Sim {
     for (let i = this.hHead[h]; i >= 0; i = this.pNext[i]) if (this.pAge[i] >= 228) this.memAdults++; else { kids++; if (this.pAge[i] < 60 && this.pCare[i] < 0) this.memCare = 1 }
     this.memJoy = this.carJoy(h, kids)
     for (let i = this.hHead[h]; i >= 0 && n < 16; i = this.pNext[i]) if (this.pFirm[i] >= 0) {
-      this.memNode[n] = this.fNode[this.pFirm[i]]; this.memTaste[n++] = .5 + this.pTaste[i * WANTS + NEAR]
+      this.memNode[n] = this.fNode[this.pFirm[i]]; this.memWho[n] = i; this.memTaste[n++] = .5 + this.pTaste[i * WANTS + NEAR]
     }
     this.memN = n
   }
@@ -1178,7 +1220,7 @@ export class Sim {
     const n = this.node(u), size = this.hSize[h]
     let pain = 0, minutes = 0, gain = 0, less = 0, saved = 0, cost = 0, fares = 0
     for (let k = 0; k < this.memN; k++) {
-      const foot = this.walkMin(n, this.memNode[k]), b = this.buses.min(n, this.memNode[k]), fare = this.rides(foot, b) ? this.policy.fare : 0, w = this.rides(foot, b) ? b : foot
+      const foot = this.own(this.memWho[k], n, this.memNode[k]), b = this.buses.min(n, this.memNode[k]), fare = this.rides(foot, b) ? this.policy.fare : 0, w = this.rides(foot, b) ? b : foot
       const c = this.carMin(n, this.memNode[k]), x = w - c - (this.drive(c) - fare) / MINUTE
       pain += w * this.memTaste[k]; minutes += w; fares += fare
       if (x > gain) { gain = x; saved = w - c; less = saved * this.memTaste[k]; cost = this.drive(c) - fare }
@@ -1241,7 +1283,7 @@ export class Sim {
   quit(i: number) {
     const f = this.pFirm[i]
     if (f >= 0) { this.fL[f] -= this.worthAt(i, f); this.fHeads[f]--; this.pFirm[i] = -1 }
-    this.pCar[i] = 0; this.pBus[i] = 0; this.pMin[i] = 0
+    this.pCar[i] = 0; this.pBus[i] = 0; this.pBike[i] = 0; this.pMin[i] = 0
   }
   /** heir < 0: the household takes its money out of the city */
   dissolve(h: number, heir: number) {
@@ -1339,26 +1381,32 @@ export class Sim {
   traffics() {
     const { traffic: t, o, month } = this, S = o.seed
     const list = o.days === 7 ? [0, 0, 0, 0, 0, 1, 2] : [0, 1, 2]
-    t.setQuality(this.quality)
+    t.setQuality(this.quality); this.hFare.fill(0, 0, this.hTop)
+    this.sights = this.services.list.filter(f => f.mark >= 0 && f.opens <= month).map(f => ({ node: f.node, pull: Math.log(LANDMARKS[f.mark].draw * f.size * (.2 + this.services.condition(f) * f.quality)) }))
     for (let d = 0; d < list.length; d++) {
-      const kind = list[d], go = [.93, .2, .07][kind], shop = [.3, .85, .35][kind], key = month * 8 + d
-      t.begin(this.pTop * 2.5 + this.hTop * 2 + this.fTop * 2 + this.buses.legs + 10)
+      const kind = list[d], go = [.93, .2, .07][kind], days = o.days === 7 || kind ? 1 : 5, key = month * 8 + d
+      t.begin(this.pTop * 2.5 + this.hTop * 2 * OUT + this.fTop * 2 + this.buses.legs + 10)
       for (let i = 0; i < this.pTop; i++) {
         if (!this.pCar[i] || this.pHh[i] < 0) continue
         const x = hash(S, this.pUid[i], key, 21)
         if ((x & 1023) / 1024 > go) continue
         const a = this.node(this.hUnit[this.pHh[i]]), b = this.fNode[this.pFirm[i]]
-        t.add(a, b, 23400 + (x >>> 10 & 8191)); t.add(b, a, 58000 + (x >>> 18 & 8191))
+        t.add(a, b, 27496 + ((x >>> 10 & 8191) - 4096) * TUNE.rush | 0); t.add(b, a, 62096 + ((x >>> 18 & 8191) - 4096) * TUNE.rush | 0)
       }
       for (let h = 0; h < this.hTop; h++) {
         const u = this.hUnit[h]
         if (u < 0) continue
-        const x = hash(S, this.hUid[h], key, 22), s = this.hShop[h * BASKETS + (x >>> 28 & 3)]
-        if ((x & 1023) / 1024 > shop || s < 0) continue
-        const a = this.node(u), b = this.fNode[s]
-        if (!this.hCar[h] || this.tripMin(h, a, b) >= this.walkMin(a, b)) continue
-        const at = (kind ? 34000 : 61000) + (x >>> 10 & 16383)
-        t.add(a, b, at); t.add(b, a, at + 2400)
+        for (let k = 0; k < OUT; k++) {
+          const x = hash(S, this.hUid[h], key, k ? 75 + k : 22)
+          if ((x & 1023) / 1024 > this.often(h, k) * ON[k][kind]) continue
+          const a = this.node(u), b = this.outing(h, k, x >>> 28), party = this.party(h, k)
+          if (b < 0 || b === a) continue
+          this.tripMin(h, a, b, party)
+          if (means === 1) { this.buses.carry(a, b, party * days / 5); this.hFare[h] += this.payers(h, party) * 2 * days * this.policy.fare / TICKETS }
+          if (means < 2) continue
+          const at = FROM[k][+(kind > 0)] + (x >>> 10 & SPAN[k])
+          t.add(a, b, at); t.add(b, a, at + STAY_OUT[k])
+        }
       }
       // what the export firms make leaves by the nearest road out, one lorry for every eight at work
       if (!kind) for (let f = 0; f < this.fTop; f++) if (this.fSector[f] === EXPORT && this.fUnit[f] >= 0) for (let k = h01(S, this.fUid[f], key, 23) + this.fL[f] / 8 | 0; k > 0; k--) {
@@ -1370,7 +1418,7 @@ export class Sim {
       this.c.trips += t.trips
       t.run()
     }
-    t.learn(month, list.length)
+    t.learn(month, list.length); this.bikes.step(month)
     for (let h = 0; h < this.hTop; h++) if (this.hSize[h] && (this.hUid[h] + month) % 3 === 0) this.travel(h)
   }
 
@@ -1403,11 +1451,14 @@ export class Sim {
       }
       for (let n = 0; n < N; n++) this.buzz[n] = clamp(BUZZ * (Math.log(near[n] + 50) - sum / Math.max(1, all)), -.15, .1)
     }
+    // shops and restaurants a bus goes to count as well, and so do the customers it brings them
+    const links = this.buses.nearer(), byBus = links && this.buses.spread(links, cap), eatByBus = links && this.buses.spread(links, meals)
     let mean = 0, nodes = 0
     for (let n = 0; n < N; n++) {
       if (!this.nodeOpen[n]) continue
       let s = 0, d = 0
       for (let k = this.nearStart[n]; k < this.nearStart[n + 1]; k++) { const b = this.nearNode[k], w = this.nearW[k]; s += cap[b] * w; d += meals[b] * w }
+      if (byBus) { s += byBus[n]; d += eatByBus![n] }
       dineAcc[n] = d + 1
       acc[n] = s + 1; mean += s; nodes++
       const far = floor[n] / Math.max(1, ground[n])
@@ -1421,9 +1472,10 @@ export class Sim {
       let best = 1e9
       for (const x of m.exits) { const d = this.carMin(this.fNode[f], x) + DETOUR * h01(this.o.seed, this.fUid[f], x, 93); if (d < best) { best = d; this.fExit[f] = x } }
     }
+    const buyers = links && this.buses.spread(links, this.spendAt.map((x, b) => x / Math.max(1, acc[b]))), eaters = links && this.buses.spread(links, this.foodAt.map((x, b) => x / Math.max(20000, dineAcc[b])))
     for (let n = 0; n < N; n++) {
       if (!this.nodeOpen[n]) continue
-      let s = 0, d = 0
+      let s = buyers?.[n] ?? 0, d = eaters?.[n] ?? 0
       for (let k = this.nearStart[n]; k < this.nearStart[n + 1]; k++) {
         const b = this.nearNode[k], w = this.nearW[k]
         s += this.spendAt[b] * w / Math.max(1, acc[b]); d += this.foodAt[b] * w / Math.max(20000, dineAcc[b])
@@ -1935,7 +1987,7 @@ export class Sim {
     for (let k = this.hHead[this.pHh[i]]; k >= 0; k = this.pNext[k]) if (k !== i && this.pCar[k]) taken = true
     const own = this.hCar[this.pHh[i]] ? 0 : CAR * o.carCost, near = .008 * (.5 + this.pTaste[i * WANTS + NEAR])
     const value = (f: number) => {
-      const pay = this.net(this.fWage[f] * this.worthAt(i, f)), w = this.walkMin(home, this.fNode[f]), b = this.buses.min(home, this.fNode[f]), c = taken ? w : this.carMin(home, this.fNode[f]), cost = own + this.drive(c), fare = this.policy.fare
+      const pay = this.net(this.fWage[f] * this.worthAt(i, f)), w = this.own(i, home, this.fNode[f]), b = this.buses.min(home, this.fNode[f]), c = taken ? w : this.carMin(home, this.fNode[f]), cost = own + this.drive(c), fare = this.policy.fare
       const foot = Math.log(pay) - near * w, x = b < w && fare < pay ? Math.max(foot, Math.log(pay - fare) - near * b) : foot
       return (c < w && cost < pay ? Math.max(x, Math.log(pay - cost) - near * c) : x) + .2 * h01(this.pUid[i], this.fUid[f], 44, 0)
     }
@@ -2062,7 +2114,8 @@ export class Sim {
         }
         if (this.pCar[i]) { const fuel = FUEL * (this.pMin[i] - PARK); fly[h] += fuel + P.carTax; this.fromOutside(-fuel); this.c.imports += fuel; tax += P.carTax; rides += P.carTax }
         else if (this.pBus[i]) { fly[h] += P.fare; tax += P.fare; rides += P.fare }
-      } else if (this.retired(i)) { gross[h] += PENSION + P.pension; support += P.pension; this.fromOutside(PENSION) }
+      } else if (this.pAge[i] > 144 && this.pAge[i] <= 228) { if (this.hUnit[h] >= 0 && this.buses.pupils[this.node(this.hUnit[h])]) { const x = P.fare * PUPIL; fly[h] += x; tax += x; rides += x } }
+      else if (this.retired(i)) { gross[h] += PENSION + P.pension; support += P.pension; this.fromOutside(PENSION) }
       else if (this.seeksWork(i)) { gross[h] += P.support; support += P.support }
       else if (this.pTrain[i]) {
         // the city runs the university, everything else is paid for
@@ -2074,6 +2127,7 @@ export class Sim {
         gross[h] -= fee * (1 - P.childcare); support += fee * P.childcare; learn += fee * P.childcare; this.fCash[this.pCare[i]] += fee; fees[this.pCare[i]] += fee
       }
     }
+    for (let h = 0; h < this.hTop; h++) if (this.hSize[h] && this.hFare[h]) { const x = this.hFare[h]; fly[h] += x; tax += x; rides += x }
     for (let h = 0; h < this.hTop; h++) if (this.hSize[h] && this.hCar[h]) { fly[h] += CAR; this.fromOutside(-CAR); this.c.imports += CAR }
     // rents, upkeep, interest and land tax
     const rentOf = f64(this.hTop), i12 = world.interest / 12
@@ -2133,8 +2187,9 @@ export class Sim {
         if (pick >= 0 && best > -4) {
           const units = Math.min(left[pick], out / this.fPrice[pick]), x = units * this.fPrice[pick]
           left[pick] -= units; sold[pick] += units; this.hCash[h] -= x; this.fCash[pick] += x; this.spent += x; c -= x
-        }
-      }
+          this.hDine[h] = pick; this.hOften[h] = Math.min(2, x / (MEAL * this.level * this.party(h, 2)))
+        } else this.hOften[h] = 0
+      } else this.hOften[h] = 0
       this.spendAt[n] += c; this.c.decisions += BASKETS; this.c.options += BASKETS * 12
       for (let b = 0; b < BASKETS; b++) {
         const k = h * BASKETS + b
@@ -2359,7 +2414,7 @@ export class Sim {
     this.projects = this.projects.filter(p => {
       if (p.escrow > 1) return true
       this.pool += p.escrow
-      this.bBusy[p.plot] = 0; this.erect(p.plot, p.cls, p.units, p.floors, p.cover, this.month, p.shops, p.shopCls); this.classPipe[p.cls] -= p.units; if (p.shops) this.classPipe[p.shopCls!] -= p.shops
+      this.bBusy[p.plot] = 0; this.erect(p.plot, p.cls, p.units, p.floors, p.cover, this.month, p.shops, p.shopCls); if (p.early) this.hold(p.plot, this.map.half); this.classPipe[p.cls] -= p.units; if (p.shops) this.classPipe[p.shopCls!] -= p.shops
       if (p.inn) { this.bInn[p.plot] = 1; this.openInn(p.plot) }
       return false
     })
@@ -2435,12 +2490,13 @@ export class Sim {
   wayFor(p: number) {
     const { map: m, traffic: t } = this, own = m.plink[p] & ~1
     if (own < 0) return Infinity
+    const bears = (e: number) => RUSH / (m.major[e] ? 20 : 36) * Math.min(1.25, .4 + .6 * this.quality) * BEAR[m.major[e]][t.lanes[e]]
     const out = (n: number, came: number, hops: number): number => {
       let best = 0
-      for (let j = m.inStart[n]; j < m.inStart[n + 1]; j++) { const e = m.inLink[j] & ~1; if (e === came || !t.built[e]) continue; const r = RUSH / t.headway[e]; if (r > best) best = Math.max(best, m.major[e] || !hops ? r : Math.min(r, out(m.from[e] === n ? m.to[e] : m.from[e], e, hops - 1))) }
+      for (let j = m.inStart[n]; j < m.inStart[n + 1]; j++) { const e = m.inLink[j] & ~1; if (e === came || !t.built[e]) continue; const r = bears(e); if (r > best) best = Math.max(best, m.major[e] || !hops ? r : Math.min(r, out(m.from[e] === n ? m.to[e] : m.from[e], e, hops - 1))) }
       return best
     }
-    const here = RUSH / t.headway[own]
+    const here = bears(own)
     return Math.min(here, out(m.from[own], own, 2)) + Math.min(here, out(m.to[own], own, 2))
   }
   /** cars that go to work from homes, or to work at firms, on so many m² */
@@ -2513,15 +2569,34 @@ export class Sim {
   broaden(e: number) {
     const { map: m, traffic: t } = this
     if (t.lanes[e] >= WIDENINGS) return
+    if (m.major[e] && t.lanes[e] === WIDENINGS - 1) this.stay(e)
     t.lanes[e]++; t.lanes[e ^ 1]++
+    t.rebuilt(m.from[e]); t.rebuilt(m.to[e])
     const margins = m.margin(e, m.half(e))
     for (const { p, lost } of margins) {
-      const x = this.stripPrice(p, lost), own = this.plotOwner(p), left = 1 - lost / m.area[p]
+      const x = this.stripPrice(p, lost), own = this.plotOwner(p)
       this.pool -= x; if (own >= 0) this.hCash[own] += x; else this.fromOutside(-x)
-      this.bLand[p] *= left; this.bCover[p] /= left; for (const j of this.projects) if (j.plot === p) j.cover /= left
+      this.shrink(p, lost)
     }
     m.cede(e, margins)
   }
+  /** main streets, by link, whose building line has moved to `LATER`; and plots of public buildings that stood there before */
+  moved = new Set<number>(); early = new Set<number>()
+  /** The building line of a main street moves. What stands along it or is being built keeps its place; whatever replaces it has to keep behind the new line. */
+  private stay(e: number) {
+    const { map: m } = this, was = (k: number) => k === (e & ~1) || k === (e | 1) ? broad(m.major[k], Math.min(2, this.traffic.lanes[k])) : m.line(k)
+    const near = m.along4(e, LATER)
+    for (const p of near) if (this.bPub[p]) this.early.add(p); else this.hold(p, was)
+    for (const j of this.projects) if (near.has(j.plot)) j.early = 1
+    this.moved.add(e & ~1)
+  }
+  /** Saved cities: the third widening of a main street took less land once. The plots give up what is missing. */
+  caughtUp() {
+    const { map: m, traffic: t } = this, H = this.hCap
+    if (this.hDine.length !== H) { this.hDine = i32(H).fill(-1); this.hOften = f32(H); this.hFare = f32(H) }
+    for (let e = 0; e < m.links; e += 2) if (m.major[e] && t.lanes[e] === WIDENINGS) { if (!this.moved.has(e)) this.stay(e); const more = m.margin(e, m.half(e)); if (!more.length) continue; for (const { p, lost } of more) this.shrink(p, lost); m.cede(e, more) }
+  }
+  private shrink(p: number, lost: number) { const left = 1 - lost / this.map.area[p]; this.bLand[p] *= left; this.bCover[p] /= left; for (const j of this.projects) if (j.plot === p) j.cover /= left }
   /** what the owner of a plot wants for it */
   asks(q: number) { return this.worth(q) * ASK }
   /** Would a larger building on this plot and those next door earn more, after paying the neighbours what they ask? Looks along the street, the cheaper side first. */
@@ -2604,7 +2679,7 @@ export class Sim {
   }
   /** where a building stands since its plot was made smaller: x, y, and half its width and depth as vectors */
   bodies = new Map<number, number[]>()
-  private hold(p: number) { if (this.bCls[p] < 0 || this.bodies.has(p)) return; const { x, y, u, w } = this.map.body(p, this.bCover[p]); this.bodies.set(p, [x, y, ...u, ...w]) }
+  private hold(p: number, line?: (e: number) => number) { if (this.bCls[p] < 0 || this.bodies.has(p)) return; const { x, y, u, w } = this.map.body(p, this.bCover[p], line); this.bodies.set(p, [x, y, ...u, ...w]) }
   /** the owner of plot p gets money for land; most of it repays the mortgage */
   private credit(p: number, x: number) { const own = this.plotOwner(p); if (own < 0) return; const d = Math.min(this.bDebt[p], x * .7); this.bDebt[p] -= d; this.hCash[own] += x - d; this.fromOutside(x - d) }
   /** where the building on plot p stands */
@@ -2795,8 +2870,8 @@ export class Sim {
     for (let f = 0; f < this.fTop; f++) if (this.fSector[f] >= 0 && this.fSector[f] !== CITY) moods[this.mood(f)]++
     let small = 0, placed = 0, home = 0, learning = 0
     for (let i = 0; i < this.pTop; i++) if (this.pHh[i] >= 0) { if (this.pAge[i] < 60) { small++; if (this.pCare[i] >= 0) placed++ } home += this.pStay[i]; if (this.pTrain[i]) learning++ }
-    let work = 0, car = 0, bus = 0, min = 0, seek = 0
-    for (let i = 0; i < this.pTop; i++) if (this.pHh[i] >= 0) { if (this.pFirm[i] >= 0 || this.seeksWork(i)) seek++; if (this.pFirm[i] >= 0) { work++; car += this.pCar[i]; bus += this.pBus[i]; min += this.pMin[i] } }
+    let work = 0, car = 0, bus = 0, bike = 0, min = 0, seek = 0
+    for (let i = 0; i < this.pTop; i++) if (this.pHh[i] >= 0) { if (this.pFirm[i] >= 0 || this.seeksWork(i)) seek++; if (this.pFirm[i] >= 0) { work++; car += this.pCar[i]; bus += this.pBus[i]; bike += this.pBike[i]; min += this.pMin[i] } }
     const n = Array<number>(SECTORS).fill(0), L = n.slice(); let ps = 0, pd = 0, lawFirms = 0, lawJobs = 0
     for (let f = 0; f < this.fTop; f++) { const s = this.fSector[f]; if (s < 0) continue; n[s]++; L[s] += this.fHeads[f]; if (this.law(f)) { lawFirms++; lawJobs += this.fHeads[f] } if (s === SHOP) { ps += this.fPrice[f] * this.fDemand[f]; pd += this.fDemand[f] } }
     let rs = 0, rn = 0, rc = 0, rcn = 0, re = 0, ren = 0, homes = 0, vac = 0, com = 0, cv = 0
@@ -2833,7 +2908,7 @@ export class Sim {
       month: this.month, pop, households: hh, homeless: out, workers: work, unemployment: seek ? 1 - work / seek : 0, wage: this.meanWage(),
       rent: rs / Math.max(1, rn), rentCentre: rc / Math.max(1, rcn), rentEdge: re / Math.max(1, ren), vacancy: vac / Math.max(1, homes), comVacancy: cv / Math.max(1, com), rentShare: rents / Math.max(1, incs),
       land: land / area, landCentre: lc / Math.max(1, lca), landEdge: le / Math.max(1, lea), price: ps / Math.max(1, pd), buildPrice: this.buildPrice, homes, floorsAvg: fl / Math.max(1, bn), density: floor / area,
-      exportFirms: n[0], shops: n[1], builders: n[2], exportJobs: L[0], opened: c.opened, closed: c.closed, commute: min / Math.max(1, work), carShare: car / Math.max(1, work), busShare: bus / Math.max(1, work), carOwners: cars / Math.max(1, hh), merged: this.merged, factories: this.fHeavy.reduce((s, x, f) => s + (x && this.fSector[f] === EXPORT ? 1 : 0), 0),
+      exportFirms: n[0], shops: n[1], builders: n[2], exportJobs: L[0], opened: c.opened, closed: c.closed, commute: min / Math.max(1, work), carShare: car / Math.max(1, work), busShare: bus / Math.max(1, work), bikeShare: bike / Math.max(1, work), carOwners: cars / Math.max(1, hh), merged: this.merged, factories: this.fHeavy.reduce((s, x, f) => s + (x && this.fSector[f] === EXPORT ? 1 : 0), 0),
       moves: c.moves, jobMoves: c.jobMoves, births: c.births, deaths: c.deaths, accidents: c.accidents, killed: c.killed, thefts: this.crime.thefts, solved: this.crime.solved, released: this.crime.released, inmates: this.crime.inmates, cells: this.crime.cells, crime: this.crime.mean(), cases: this.crime.court.cases, heard: this.crime.court.heard, lapsed: this.crime.court.lapsed, courtWait: this.crime.court.wait, arrived: c.arrived, left: c.left, started: c.started,
       cityCash: this.cityCash, fund: this.fund, debt: this.bank.debt, cityIncome: this.cityIncome, exports: c.exports, imports: c.imports, netOutside: this.outsideNet - net, wellbeing: wb / Math.max(1, wbn), consumption: this.spent / Math.max(1, pop),
       decisions: c.decisions, options: c.options, trips: c.trips, fired: c.fired, service: this.service, unserved: c.unserved, restaurants: n[FOOD], carePlaces: small ? placed / small : 0, stayHome: home, learning, trained: c.trained, freeHours: hoursN ? hours / hoursN : 0, careFee: careN ? fee / careN : 0,

@@ -1,11 +1,12 @@
 import * as THREE from 'three/webgpu'
 import { mix, uniform, positionLocal, smoothstep as step } from 'three/tsl'
 import { MapControls } from 'three/addons/controls/MapControls.js'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { LandData, Mesh } from './land-worker.ts'
 import { CHUNK, CANOPY, leaves } from './land-view.ts'
 import { WORLD, CITY, START } from './terrain.ts'
 import { sunAt } from './climate.ts'
+import { attributes, fitting, forget, plainTree } from './building-scene.ts'
+import { BIRCH, FIR, KINDS, LEAVES, OAK } from './trees.ts'
 
 /** stride of each level of detail of the ground, and from how far away it is used */
 const LEVELS = [[1, 0], [2, 1600], [4, 3400], [8, 7000]]
@@ -15,19 +16,11 @@ const TREES_NEAR = 3200
 const APRON = [0, 150, 500, 1200, 3000, 7000, 15000, 40000, 90000]
 const srgb = (c: readonly number[]) => new THREE.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace)
 
-/** a tree: parts with their colour (trunks dark, crowns white so the species colour shows) */
-const tree = (parts: [THREE.BufferGeometry, number][]) => mergeGeometries(parts.map(([g, shade]) => {
-  const geo = g.index ? g.toNonIndexed() : g, n = geo.getAttribute('position').count, col = new Float32Array(n * 3)
-  for (let k = 0; k < n; k++) col.set(shade < 1 ? [.32, .24, .18] : [1, 1, 1], k * 3)
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.deleteAttribute('uv')
-  return geo
-}))
-const SHAPES = [
-  tree([[new THREE.ConeGeometry(.24, .92, 7).translate(0, .54, 0), 1], [new THREE.CylinderGeometry(.03, .04, .12, 5).translate(0, .06, 0), 0]]),
-  tree([[new THREE.IcosahedronGeometry(.5, 1).scale(.7, .62, .7).translate(0, .66, 0), 1], [new THREE.CylinderGeometry(.03, .045, .4, 5).translate(0, .2, 0), 0]]),
-  tree([[new THREE.IcosahedronGeometry(.5, 1).scale(1.1, .22, 1.1).translate(0, .88, 0), 1], [new THREE.CylinderGeometry(.03, .04, .82, 5).translate(0, .41, 0), 0]]),
-  tree([[new THREE.IcosahedronGeometry(.5, 0).scale(1.3, .9, 1.3).translate(0, .4, 0), 1]]),
-]
+/** Close to the camera wild trees have leaves, in squares of so many metres: all of them up to the first distance, a few around a solid core up to the second. */
+const PATCH = 100, LEAFY = 45, FULLER = 300
+const SHAPES = Array.from({ length: KINDS }, (_, k) => k < FIR ? undefined : plainTree(k))
+/** a block of trees: one mesh per kind, and the trees in the order they have there */
+interface Wood { group: THREE.Group; far: (THREE.InstancedMesh | null)[]; slot: Int32Array; patches: Map<number, { trees: number[]; top: number; low: number; look: number; near?: THREE.Group }> }
 
 export class LandScene {
   renderer: THREE.WebGPURenderer; scene = new THREE.Scene(); camera: THREE.PerspectiveCamera; controls: MapControls
@@ -35,8 +28,10 @@ export class LandScene {
   zenith = uniform(new THREE.Color(0x3a72bd)); horizon = uniform(new THREE.Color(0xd2e0ec))
   ground = new THREE.Group(); waters = new THREE.Group(); forest = new THREE.Group(); lines = new THREE.Group()
   land?: LandData; texture?: THREE.DataTexture
-  treeMats = CANOPY.map(c => new THREE.MeshStandardMaterial({ color: srgb(c), vertexColors: true, flatShading: true, roughness: .9 }))
-  near = new Map<number, THREE.Group>(); ring: number[] = []; apronMesh?: THREE.Mesh
+  treeMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1 }); leafMat = fitting()
+  /** colour of each kind this month */
+  tones = LEAVES.map(srgb)
+  near = new Map<number, Wood>(); ring: number[] = []; apronMesh?: THREE.Mesh
   ray = new THREE.Raycaster(); dome: THREE.Mesh
   ice = new THREE.Color(0xdfe8ee); lakeBlue = new THREE.Color(0x2f5f6e); riverBlue = new THREE.Color(0x3d6d72)
   ready: Promise<void>
@@ -179,7 +174,7 @@ export class LandScene {
     const near = Math.min(clamp((c.y - floor + this.low) / 8, this.low / 8, 400), Math.max(.7, clear / 1.5))
     if (Math.abs(near - this.camera.near) > this.camera.near * .1) { this.camera.near = near; this.camera.updateProjectionMatrix() }
     t.y += (Math.max(0, this.heightAt(t.x, t.z)) - t.y) * .15
-    this.trees(); this.before?.(); this.shade()
+    this.trees(); this.leafy(); this.before?.(); this.shade()
     this.renderer.render(this.scene, this.camera)
   }
 
@@ -208,11 +203,12 @@ export class LandScene {
     for (const g of [this.ground, this.waters, this.forest, this.lines]) {
       g.traverse(o => {
         const m = o as THREE.Mesh
-        if (m.geometry && !SHAPES.includes(m.geometry)) m.geometry.dispose()
-        if (m.material && !this.treeMats.includes(m.material as THREE.MeshStandardMaterial)) (m.material as THREE.Material).dispose()
+        if (m.geometry && g !== this.forest) m.geometry.dispose()
+        if (m.material && g !== this.forest) (m.material as THREE.Material).dispose()
       })
       g.clear()
     }
+    for (const w of this.near.values()) this.clearWood(w)
     this.near.clear(); this.texture?.dispose()
   }
 
@@ -251,7 +247,9 @@ export class LandScene {
       put(skirt(2, k), ci * CHUNK, cj * CHUNK + k, 60); put(skirt(3, k), ci * CHUNK + CHUNK, cj * CHUNK + k, 60)
     }
     const attrs = { position: new THREE.BufferAttribute(pos, 3), normal: new THREE.BufferAttribute(nor, 3), uv: new THREE.BufferAttribute(uv, 2) }
-    const lod = new THREE.LOD()
+    // distances are measured to the middle of the block, while its points count from the middle of the land
+    const lod = new THREE.LOD(), mid = CHUNK / 2, x = -WORLD / 2 + (ci * CHUNK + mid) * cell, y = h[(cj * CHUNK + mid) * n + ci * CHUNK + mid], z = -WORLD / 2 + (cj * CHUNK + mid) * cell
+    lod.position.set(x, y, z)
     for (const [s, far] of LEVELS) {
       const idx: number[] = []
       for (let vj = 0; vj < CHUNK; vj += s) for (let vi = 0; vi < CHUNK; vi += s) {
@@ -265,7 +263,7 @@ export class LandScene {
       const g = new THREE.BufferGeometry()
       for (const [name, a] of Object.entries(attrs)) g.setAttribute(name, a)
       g.setIndex(idx); g.computeBoundingSphere()
-      const mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; lod.addLevel(mesh, far)
+      const mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; mesh.position.set(-x, -y, -z); lod.addLevel(mesh, far)
     }
     return lod
   }
@@ -361,12 +359,14 @@ export class LandScene {
     if (!l || !this.texture) return
     this.texture.image.data = colour; this.texture.needsUpdate = true; this.apronColours(colour)
     const floor = bandAt(l, l.stats.floor)
-    this.treeMats[1].color.copy(srgb(leaves(floor.t, m)))
+    const before = this.tones.map(c => c.getHex()).join(), now = leaves(floor.t, m)
+    for (const k of [OAK, BIRCH]) this.tones[k].copy(srgb(now === CANOPY[1] ? LEAVES[k] : now))
     const snowy = Math.min(1, floor.snow[m] / 40), frozen = floor.t[m] < -3
     const [lakes, rivers] = this.waters.children.slice(-2) as THREE.Mesh[]
     ;(lakes.material as THREE.MeshStandardMaterial).color.copy(frozen ? this.ice : this.lakeBlue)
     ;(rivers.material as THREE.MeshStandardMaterial).color.copy(floor.t[m] < -8 ? this.ice : this.riverBlue)
-    this.treeMats[0].color.copy(srgb(CANOPY[0])).lerp(new THREE.Color(0xf2f5fa), snowy * .35)
+    this.tones[FIR].copy(srgb(LEAVES[FIR])).lerp(new THREE.Color(0xf2f5fa), snowy * .35)
+    if (this.tones.map(c => c.getHex()).join() !== before) for (const k of [...this.near.keys()]) this.replant(k)
     const s = sunAt(l.lat, m), d = new THREE.Vector3(Math.sin(s.bearing) * Math.cos(s.height), Math.sin(s.height), -Math.cos(s.bearing) * Math.cos(s.height))
     this.light.copy(d); this.sun.position.copy(d).multiplyScalar(20000); this.sun.target.position.set(0, 0, 0)
     const low = 1 - Math.min(1, s.height / .7)
@@ -386,8 +386,8 @@ export class LandScene {
       const x = -WORLD / 2 + (k % K + .5) * size, z = -WORLD / 2 + ((k / K | 0) + .5) * size
       const d = Math.hypot(x - c.x, this.heightAt(x, z) - c.y, z - c.z) - size * .7
       const have = this.near.get(k)
-      if (d < TREES_NEAR && !have && built < 3) { const g = this.block(l, k); this.near.set(k, g); this.forest.add(g); built++ }
-      else if (d > TREES_NEAR * 1.25 && have) { have.traverse(o => (o as THREE.InstancedMesh).dispose?.()); this.forest.remove(have); this.near.delete(k) }
+      if (d < TREES_NEAR && !have && built < 3) { this.near.set(k, this.block(l, k)); built++ }
+      else if (d > TREES_NEAR * 1.25 && have) { this.clearWood(have); this.near.delete(k) }
     }
   }
 
@@ -395,29 +395,79 @@ export class LandScene {
   replant(k: number) {
     const have = this.near.get(k)
     if (!have || !this.land) return
-    have.traverse(o => (o as THREE.InstancedMesh).dispose?.()); this.forest.remove(have)
-    const g = this.block(this.land, k); this.near.set(k, g); this.forest.add(g)
+    this.clearWood(have); this.near.set(k, this.block(this.land, k)); this.leafy(99)
   }
 
-  block(l: LandData, k: number) {
+  private clearWood(w: Wood) {
+    for (const p of w.patches.values()) this.bare(p)
+    for (const m of w.far) m?.dispose()
+    this.forest.remove(w.group)
+  }
+  private bare(p: { near?: THREE.Group }) { if (p.near) { for (const m of p.near.children) forget(m as THREE.Mesh); p.near.removeFromParent(); p.near = undefined } }
+
+  /** where a tree stands, how large it is and which way it faces */
+  private stand(l: LandData, t: number, to: THREE.Matrix4) {
+    const o = t * 4, { data } = l.trees, ht = data[o + 3], turn = (t * 2654435761 >>> 0) / 4294967296, c = Math.cos(turn * 6.283) * ht, s = Math.sin(turn * 6.283) * ht
+    // no two are quite as wide
+    const w = .88 + .3 * ((t * 7919 >>> 0) % 1000) / 1000
+    return to.set(c * w, 0, s * w, data[o], 0, ht, 0, this.heightAt(data[o], data[o + 2]) - .2, -s * w, 0, c * w, data[o + 2], 0, 0, 0, 1)
+  }
+  private tone(l: LandData, t: number, withered: boolean, to: THREE.Color) {
+    const v = .8 + .36 * ((t * 40503 >>> 0) % 1000) / 1000, warm = ((t * 7331 >>> 0) % 1000) / 1000, c = this.tones[l.trees.kind[t]]
+    return withered ? to.setRGB(c.r * v * 3, c.g * v * 1.5, c.b * v * 1.1) : to.setRGB(c.r * v * (.88 + .3 * warm), c.g * v, c.b * v * .95)
+  }
+
+  block(l: LandData, k: number): Wood {
     this.moved = true
-    const g = new THREE.Group(), state = this.standing ?? (() => 1), { data, kind, start } = l.trees, m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0)
-    const counts = [0, 0, 0, 0]
+    const group = new THREE.Group(), state = this.standing ?? (() => 1), { data, kind, start } = l.trees, m = new THREE.Matrix4(), col = new THREE.Color(), patches: Wood['patches'] = new Map()
+    const counts = new Array<number>(KINDS).fill(0), fill = new Array<number>(KINDS).fill(0), slot = new Int32Array(start[k + 1] - start[k]).fill(-1)
     for (let t = start[k]; t < start[k + 1]; t++) if (state(t)) counts[kind[t]]++
-    const meshes = SHAPES.map((s, sp) => counts[sp] ? new THREE.InstancedMesh(s, this.treeMats[sp], counts[sp]) : null)
-    const fill = [0, 0, 0, 0], col = new THREE.Color()
+    const far = SHAPES.map((s, sp) => s && counts[sp] ? new THREE.InstancedMesh(s, this.treeMat, counts[sp]) : null)
     for (let t = start[k]; t < start[k + 1]; t++) {
       const now = state(t)
       if (!now) continue
-      const sp = kind[t], o = t * 4, ht = data[o + 3], w = sp === 0 ? ht * .9 : sp === 2 ? ht * 1.1 : ht
-      const turn = (t * 2654435761 >>> 0) / 4294967296
-      q.setFromAxisAngle(up, turn * 6.283)
-      m.compose(new THREE.Vector3(data[o], this.heightAt(data[o], data[o + 2]) - .4, data[o + 2]), q, new THREE.Vector3(w, ht, w))
-      const v = .82 + .3 * ((t * 40503 >>> 0) % 1000) / 1000
-      meshes[sp]!.setMatrixAt(fill[sp], m); meshes[sp]!.setColorAt(fill[sp]++, now === 2 ? col.setRGB(v * 3, v * 1.5, v * 1.1) : col.setRGB(v, v * (.96 + .08 * turn), v * .95))
+      const sp = kind[t], i = slot[t - start[k]] = fill[sp]++, x = data[t * 4], z = data[t * 4 + 2], at = Math.floor(z / PATCH) * 4096 + Math.floor(x / PATCH)
+      far[sp]!.setMatrixAt(i, this.stand(l, t, m)); far[sp]!.setColorAt(i, this.tone(l, t, now === 2, col).multiplyScalar(.8))
+      const y = m.elements[13], p = patches.get(at)
+      if (p) { p.trees.push(t); p.low = Math.min(p.low, y); p.top = Math.max(p.top, y + m.elements[5]) } else patches.set(at, { trees: [t], low: y, top: y + m.elements[5], look: 2 })
     }
-    for (const mesh of meshes) if (mesh) { mesh.computeBoundingSphere(); mesh.castShadow = mesh.receiveShadow = true; g.add(mesh) }
-    return g
+    for (const mesh of far) if (mesh) { mesh.computeBoundingSphere(); mesh.castShadow = mesh.receiveShadow = true; group.add(mesh) }
+    this.forest.add(group)
+    return { group, far, slot, patches }
+  }
+
+  /** Gives the trees around the camera their leaves, a few squares per picture, and hides the plain ones there. */
+  private leafy(most = 2) {
+    const l = this.land
+    if (!l) return
+    const c = this.camera.position, K = (l.n - 1) / CHUNK, size = CHUNK * l.cell, off = (v: number, a: number, b: number) => Math.max(a - v, 0, v - b), due: [number, number, number, number][] = []
+    for (const [k, w] of this.near) {
+      const x = -WORLD / 2 + k % K * size, z = -WORLD / 2 + (k / K | 0) * size, out = Math.hypot(off(c.x, x, x + size), off(c.z, z, z + size))
+      if (out > FULLER * 1.5) { if (out < FULLER * 1.5 + size) for (const [at, p] of w.patches) if (p.look < 2) due.push([0, k, at, 2]); continue }
+      for (const [at, p] of w.patches) {
+        const px = ((at + 2048 & 4095) - 2048) * PATCH, pz = Math.round((at - ((at + 2048 & 4095) - 2048)) / 4096) * PATCH, d = Math.hypot(off(c.x, px, px + PATCH), off(c.y, p.low, p.top), off(c.z, pz, pz + PATCH))
+        // it stays as it is a little beyond the distance where it changed
+        const look = d < LEAFY * (p.look ? 1 : 1.3) ? 0 : d < FULLER * (p.look < 2 ? 1.15 : 1) ? 1 : 2
+        if (look !== p.look) due.push([d, k, at, look])
+      }
+    }
+    due.sort((a, b) => a[0] - b[0])
+    const m = new THREE.Matrix4(), none = new THREE.Matrix4().makeScale(0, 0, 0), col = new THREE.Color(), state = this.standing ?? (() => 1)
+    for (const [, k, at, look] of due.slice(0, most)) {
+      const w = this.near.get(k)!, p = w.patches.get(at)!, first = l.trees.start[k], was = p.look
+      this.bare(p); p.look = look; this.moved = true
+      if ((was === 2) !== (look === 2)) for (const t of p.trees) { const mesh = w.far[l.trees.kind[t]]!; mesh.setMatrixAt(w.slot[t - first], look === 2 ? this.stand(l, t, m) : none); mesh.instanceMatrix.needsUpdate = true }
+      if (look === 2) continue
+      const near = p.near = new THREE.Group(), kinds = new Map<number, number[]>()
+      for (const t of p.trees) { const s = l.trees.kind[t], list = kinds.get(s); if (list) list.push(t); else kinds.set(s, [t]) }
+      for (const [s, list] of kinds) {
+        const g = new THREE.BufferGeometry(), hue = new Float32Array(list.length * 4), mesh = new THREE.InstancedMesh(g, this.leafMat, list.length)
+        for (const [name, a] of Object.entries(attributes(`tree:${s}:${look}`))) g.setAttribute(name, a)
+        list.forEach((t, i) => { mesh.setMatrixAt(i, this.stand(l, t, m)); this.tone(l, t, state(t) === 2, col); hue.set([col.r, col.g, col.b, (t * 57 & 1023) / 1024], i * 4) })
+        g.setAttribute('hue', new THREE.InstancedBufferAttribute(hue, 4)); mesh.computeBoundingSphere(); mesh.castShadow = mesh.receiveShadow = true; near.add(mesh)
+      }
+      w.group.add(near)
+    }
   }
 
   /** the point of land under the pointer, if any */

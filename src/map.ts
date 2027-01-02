@@ -1,7 +1,7 @@
 import { Rng } from './rng.ts'
 import { plan, DRIVE, HALF, INCLINE, VERGE, type Branch, type Network, type Street } from './streets.ts'
 import type { Ground } from './ground.ts'
-import { apart, APART, buildable, passing, standing } from './line.ts'
+import { apart, APART, buildable, passing, standing, tooNear } from './line.ts'
 import type { Footprint } from './footprint.ts'
 import { area as extentOf, corners, hollow, join, outline, useful, STEPPED, facing, inside, LAND, LANE, settle, SIDE, MAIN, plain, simple, split, pt, tidy, touch, type Opening, type Piece, type Point } from './blocks.ts'
 import { beside, border, box, clash, convex, covers, cuts, even, face, forget, hidden, leftovers, lot, messy, minus, near, needed, odd, over, proper, reach, road, shaven, stretch, united } from './parcels.ts'
@@ -190,11 +190,13 @@ export class CityMap {
 
   /** half the width of a street today, pavements included; the city says how often it was widened */
   half = (e: number) => HALF[this.major[e]]
+  /** how far from its middle new buildings have to keep today, where that is more than `LINE` */
+  line = (e: number) => this.half(e)
   /** side streets that were given up, by link */
   closed = new Set<number>()
   private passing = passing(this, e => this.crossing[e] >= 0 && this.crossings[this.crossing[e]].tunnel, this.closed)
   /** share of a plot at street e behind the building lines of all streets that pass */
-  room(q: ArrayLike<number>, e: number) { return extent(buildable(this, this.passing(q), e, q, this.half)) / (extent(q) || 1) }
+  room(q: ArrayLike<number>, e: number) { return extent(buildable(this, this.passing(q), e, q, this.line)) / (extent(q) || 1) }
   /** the borders of the plots, for the views: x, y, side for each corner */
   yards = new Map<number, Float32Array>()
   /** plots whose border is new or changed since the views were told */
@@ -202,7 +204,17 @@ export class CityMap {
   /** m² on which one may build at plot p, or on one like it, behind the building lines of all streets that pass and away from the neighbours; `land`: what belongs to it */
   /** metres a building keeps from the neighbours' land: 3, and up to 6 behind others, where its front looks onto their gardens, if the plot is large enough */
   clear(s?: Piece) { return s && hidden(s) ? Math.min(COURT, Math.max(APART, Math.sqrt(extentOf(s)) / 7)) : APART }
-  space4(p: number, q: ArrayLike<number> = this.corner(p), land = this.shapes[p]!) { const to = apart(buildable(this, this.passing(q), this.plink[p], q, this.half), neighbours(land), this.clear(land)); return to ? extent(to) : 0 }
+  space4(p: number, q: ArrayLike<number> = this.corner(p), land = this.shapes[p]!) {
+    const near = this.passing(q), free = buildable(this, near, this.plink[p], q, this.line)
+    // where the building line has moved, a plot may be too shallow: nobody builds there until a neighbour buys it
+    for (const e of near) if (this.line(e) > this.half(e) && tooNear(this, e, free, this.line(e))) return 0
+    const to = apart(free, neighbours(land), this.clear(land))
+    return to ? extent(to) : 0
+  }
+  /** has plot p room for a building behind a line that has moved? */
+  deep(p: number) { return this.line(this.plink[p]) <= this.half(this.plink[p]) || this.space4(p) > 60 }
+  /** the plots that reach nearer to the middle of street e than `far` metres */
+  along4(e: number, far: number) { const out = new Set<number>(), b = this.pathTo[e >> 1] * 2; for (let i = this.pathAt[e >> 1] * 2; i + 2 < b; i += 2) for (const p of this.plotsAt(stretch(this.path, i, far, 2, 2).at.flat())) out.add(p); return out }
   /** metres from the middle of a street to the land that is sold beside it */
   edge = (e: number) => Math.max(HALF[this.major[e]] + VERGE, this.half(e))
   /** the plots that reach nearer to the middle of street e than `half` metres, and what would be left of them */
@@ -773,9 +785,9 @@ export class CityMap {
     return this.deeper(s, mine, Math.max(...s.at.map(c => ((c[1] - a[1]) * (b[0] - a[0]) - (c[0] - a[0]) * (b[1] - a[1])) / l)) + 8.5, own)
   }
   /** where the building on plot p stands, which covers `share` of its land */
-  body(p: number, share: number): Footprint {
+  body(p: number, share: number, line = this.line): Footprint {
     const q = this.corner(p), b = this.yards.get(p)!, n = b.length / 3
-    return standing(this, this.passing(q), this.plink[p], q, Math.min(.8, share * this.area[p] / (extent(q) || 1)), this.half, Array.from({ length: n }, (_, k) => k).filter(k => b[k * 3 + 2]).map(k => { const j = (k + 1) % n; return [b[k * 3], b[k * 3 + 1], b[j * 3], b[j * 3 + 1]] }), this.site[p] ? APART : this.clear(this.shapes[p]))
+    return standing(this, this.passing(q), this.plink[p], q, Math.min(.8, share * this.area[p] / (extent(q) || 1)), line, Array.from({ length: n }, (_, k) => k).filter(k => b[k * 3 + 2]).map(k => { const j = (k + 1) % n; return [b[k * 3], b[k * 3 + 1], b[j * 3], b[j * 3 + 1]] }), this.site[p] ? APART : this.clear(this.shapes[p]))
   }
   /** Land that plot p could do without beside its building or behind it, with what is left of it then. `most`: share the building may cover; `hall`: lorries have to get past it. */
   spare(p: number, at: Footprint, most: number, hall: boolean): { rest: Piece; part: Piece; back: boolean }[] {

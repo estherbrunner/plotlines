@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { broad } from './streets.ts'
 import { inCharge, BUILDING, DEPARTMENTS, FINANCE, INCOME, ITEMS, REPAID, REPAIRS, RENEWALS, RUNNING, STAFF, SUPPORT, CULTURE, EDUCATION, HEALTH, LEAST, PLANNING, SECURITY, SOCIAL, TRANSPORT, UTILITIES } from './accounts.ts'
 import { AWAY } from './court.ts'
 import { GOALS, KINDS, ESSENTIAL, PARK, LANDMARK, STREET, CROSSING, BUS, PRISON, COURT, HALL, VOCATIONAL, UNIVERSITY } from './services.ts'
@@ -63,7 +64,7 @@ const rules: { id: keyof Policy; group: 'rules' | 'zones' | 'spending' | 'public
   { id: 'incomeTax', group: 'rules', label: 'Income tax', min: 5, max: 40, step: 1, start: 19, show: v => `${v}%` },
   { id: 'streets', group: 'spending', label: 'Street budget', min: 0, max: 30, step: 1, start: 15, show: v => `${v}% of taxes` },
   { id: 'carTax', group: 'rules', label: 'Commuting by car', min: 0, max: 200, step: 10, start: 0, show: v => v ? `+${v} a month` : 'no charge' },
-  { id: 'fare', group: 'rules', label: 'Bus pass', min: 0, max: 120, step: 10, start: 30, show: v => v ? `${v} a month` : 'free' },
+  { id: 'fare', group: 'rules', label: 'Bus pass', min: 0, max: 120, step: 10, start: 30, show: v => v ? `${v} a month, ${Number((v / 10).toFixed(1))} a ticket, ${v / 2} for pupils` : 'free' },
   { id: 'touristTax', group: 'rules', label: 'Tourist tax', min: 0, max: 60, step: 5, start: 0, show: v => v ? `${v} per hotel night` : 'none' },
   { id: 'save', group: 'spending', label: 'Set aside for large projects', min: 0, max: 30, step: 1, start: 8, show: v => v ? `${v}% of income` : 'nothing' },
   { id: 'urgent', group: 'spending', label: 'For urgent matters between two budgets', min: 0, max: 15, step: 1, start: 5, show: v => v ? `up to ${v}% of income` : 'nothing' },
@@ -356,7 +357,7 @@ const LINE = '#7a3ff2', JAMS = ['#2f8fd0', '#e0a100', '#e8590c', '#b3001b']
 const jam = (e: number) => { const x = Math.max(view!.slow[e], view!.slow[e + 1]); return JAMS[x < 1.2 ? 0 : x < 1.6 ? 1 : x < 2.5 ? 2 : 3] }
 const about = () => {
   const x = mine?.rows.at(-1), swatch = (k: number, text: string) => `<i style="background:${JAMS[k]}"></i> ${text}`
-  return layer !== 'traffic' ? legend[layer || 'use'] : `The wider the line, the more cars. ${swatch(0, 'flowing')} ${swatch(1, 'slow')} ${swatch(2, 'jams: over 1.6 times as long as on an empty street')} ${swatch(3, 'over 2.5 times')}.${x ? ` ${Math.round(x.carShare * 100)}% of workers drive, ${x.busShare ? `${Math.round(x.busShare * 100)}% take the bus, ` : ''}${Math.round(x.carOwners * 100)}% of households have a car, and the way to work takes ${x.commute.toFixed(1)} minutes on average.` : ''}${city?.lines.length ? ` <i style="background:${LINE}"></i> bus lines, dots are stops: ${city.lines.map(l => l.ready ? `every ${Math.round(l.every)} min, ${num(l.riders)} commuters` : 'opens soon').join('; ')}.` : ''}`
+  return layer !== 'traffic' ? legend[layer || 'use'] : `The wider the line, the more cars. ${swatch(0, 'flowing')} ${swatch(1, 'slow')} ${swatch(2, 'jams: over 1.6 times as long as on an empty street')} ${swatch(3, 'over 2.5 times')}.${x ? ` ${Math.round(x.carShare * 100)}% of workers drive, ${x.busShare ? `${Math.round(x.busShare * 100)}% take the bus, ` : ''}${x.bikeShare ? `${Math.round(x.bikeShare * 100)}% cycle, ` : ''}${Math.round(x.carOwners * 100)}% of households have a car, and the way to work takes ${x.commute.toFixed(1)} minutes on average.` : ''}${city?.lines.length ? ` <i style="background:${LINE}"></i> bus lines, dots are stops: ${city.lines.map(l => l.ready ? `every ${Math.round(l.every)} min, ${num(l.riders)} commuters` : 'opens soon').join('; ')}.` : ''}`
 }
 const legend: Record<string, string> = {
   zones: 'Strong is the centre, medium the inner ring, pale the outskirts. The rings grow with the city. Set the rules for each under Taxes and rules; whoever is there already may stay.',
@@ -434,7 +435,7 @@ const draw = () => {
   if (land) { ctx.drawImage(land, 0, 0, map.size, map.size); ctx.fillStyle = dark ? '#1b1d2466' : '#ffffff26'; ctx.fillRect(0, 0, map.size, map.size); if (view) { dying(view.alive); ctx.drawImage(water!, 0, 0, map.size, map.size) } }
   else { ctx.fillStyle = field; ctx.fillRect(0, 0, map.size, map.size) }
   if (view) {
-    const wide = (e: number) => (major[e] ? 14 : 9) + 3 * view!.lanes[e]
+    const wide = (e: number) => broad(major[e], view!.lanes[e]) * 2 - (major[e] ? 2 : 1)
     ctx.strokeStyle = dark ? '#444a58' : '#ffffff'
     for (let e = 0; e < major.length; e += 2) if (view.built[e] === 1 && !over[e]) { ctx.lineWidth = Math.max(wide(e), .8 / scale); ctx.stroke(streets[e >> 1]) }
     // traffic
@@ -668,7 +669,7 @@ const saving = () => {
 }
 const hectares = (m2: number) => m2 < 1000 ? `${num(m2)} m²` : `${(m2 / 1e4).toFixed(1)} ha`
 const per = (k: number) => KINDS[k]?.users ?? 'people'
-const brings = (s: SiteInfo, k: number, est = (x: number, of: string) => span(x, `${of} ${s.name} ${s.plots[0] ?? s.links[0] ?? ''}`, num)) => s.bus ? `A bus every ${s.bus.every} minutes for about ${est(s.bus.riders, 'riders')} commuters, ${s.bus.drivers ? `${est(s.bus.drivers, 'riders')} of whom drive today` : 'none of whom drive today'}. Costs ${est(s.monthly, 'upkeep')} a month, and passes bring in ${est(s.bus.riders * val('fare'), 'riders')}.` : s.what === 'extend' && s.name.includes('depot') ? 'Room for more buses, so that another line can follow.' : s.what === 'bridge' || s.what === 'tunnel' ? `${s.opens > 5000 ? `Opens up ${num(s.opens / 10000)} hectares to build on` : `Saves about ${est(s.gain, 'gain')} hours of travel a month`} and opens in ${s.what === 'tunnel' ? 'three' : 'two'} years. Upkeep ${est(s.monthly, 'upkeep')} a month.` : s.what === 'widen' ? `Saves drivers about ${est(s.gain * .5, 'gain')} hours a month.${s.strips > .02 * s.price ? ` ${million(s.strips)} of the price buys strips of the plots beside it.` : ''} Upkeep ${est(s.monthly, 'upkeep')} a month.`
+const brings = (s: SiteInfo, k: number, est = (x: number, of: string) => span(x, `${of} ${s.name} ${s.plots[0] ?? s.links[0] ?? ''}`, num)) => s.bus ? `A bus every ${s.bus.every} minutes for about ${est(s.bus.riders, 'riders')} passengers, ${s.bus.drivers ? `${est(s.bus.drivers, 'riders')} of whom drive today` : 'none of whom drive today'}. Costs ${est(s.monthly, 'upkeep')} a month, and fares bring in ${est(s.bus.paid ?? s.bus.riders * val('fare'), 'riders')}.` : s.what === 'extend' && s.name.includes('depot') ? 'Room for more buses, so that another line can follow.' : s.what === 'bridge' || s.what === 'tunnel' ? `${s.opens > 5000 ? `Opens up ${num(s.opens / 10000)} hectares to build on` : `Saves about ${est(s.gain, 'gain')} hours of travel a month`} and opens in ${s.what === 'tunnel' ? 'three' : 'two'} years. Upkeep ${est(s.monthly, 'upkeep')} a month.` : s.what === 'widen' ? `${s.lane ? `Saves bus riders about ${est(s.lane.hours, 'hours')} hours a month${s.lane.drivers ? `, and about ${est(s.lane.drivers, 'riders')} drivers would change to the bus` : ''}.` : `Saves drivers about ${est(s.gain * .5, 'gain')} hours a month.`}${s.strips > .02 * s.price ? ` ${million(s.strips)} of the price buys strips of the plots beside it.` : ''} Upkeep ${est(s.monthly, 'upkeep')} a month.`
   : s.what === 'patch' ? 'Buys a few more years.' : s.what === 'renew' ? 'As good as new.' : s.what === 'cleaner' ? 'As good as new, cleaner and cheaper to run.'
   : s.what === 'rebuild' && k === HALL ? `Desks for ${num(s.room)} people in all, as good as new. The old one stays open while it is built. About ${est(s.monthly, 'upkeep')} a month to run.`
   : s.what === 'rebuild' ? `Room for ${num(s.room)} ${per(k)} in all, as good as new. The old one stays open while it is built.${s.closes ? ` ${s.closes === 1 ? 'Another small one closes' : `${s.closes} other small ones close`} when it opens, and the land is sold.` : ''} About ${est(s.monthly / s.room * 1000, 'upkeep')} a month to run per 1,000 ${per(k)}.`
@@ -678,12 +679,13 @@ const brings = (s: SiteInfo, k: number, est = (x: number, of: string) => span(x,
   : k === PRISON ? `Room for ${num(s.room)} prisoners, about ${est(s.monthly, 'upkeep')} a month to run when full.${s.what === 'extend' ? ' Every extension costs more than the last.' : ''}`
   : s.what === 'extend' && k === PARK ? `Room for ${num(s.room)} more people next to the park they use already.`
   : s.what === 'extend' && !s.draw ? `Room for ${num(s.room)} more on the same site. Every extension costs more than the last.`
-  : s.draw ? `Draws up to ${est(s.draw, 'gain')} hotel nights a month and costs ${est(s.monthly, 'upkeep')} a month to run.` : `Room for ${num(s.room)}${KINDS[k]?.users ? ` ${per(k)}` : ''}${s.parts ? ' in all' : ''}, about ${est(s.monthly / s.room * 1000, 'upkeep')} a month to run per 1,000 ${per(k)}.${k === PARK && s.closes ? ` It takes the place of ${s.closes === 1 ? 'a pocket park' : `${s.closes} pocket parks`} nearby, whose land is sold when it opens.` : ''}${k === 0 ? ` ${['No cells.', '15 prison cells.', '45 prison cells.'][KINDS[0].names.indexOf(s.name)] ?? ''}` : ''}`
+  : s.draw ? `Draws up to ${est(s.draw, 'gain')} hotel nights a month and costs ${est(s.monthly, 'upkeep')} a month to run.` : `Room for ${num(s.room)}${KINDS[k]?.users ? ` ${per(k)}` : ''}${s.parts ? ' in all' : ''}, about ${est(s.monthly / s.room * 1000, 'upkeep')} a month to run per 1,000 ${per(k)}.${s.route ? ` When it opens, a bus line ${s.route.longer ? 'is made longer to stop there' : 'goes by way of it'}, which makes the way shorter for about ${est(s.route.pupils, 'riders')} pupils and takes ${s.route.buses === 1 ? 'one more bus' : `${s.route.buses} more buses`}.` : ''}${k === PARK && s.closes ? ` It takes the place of ${s.closes === 1 ? 'a pocket park' : `${s.closes} pocket parks`} nearby, whose land is sold when it opens.` : ''}${k === 0 ? ` ${['No cells.', '15 prison cells.', '45 prison cells.'][KINDS[0].names.indexOf(s.name)] ?? ''}` : ''}`
 const why = (p: Proposal) => p.topic === 'renew' ? `${p.name}: condition ${Math.round(p.state * 100)}% and getting worse, and the reserve is too low to renew everything as a matter of course.${p.pop ? ` ${num(p.pop)} people ${p.kind === HALL ? 'work there' : 'depend on it'}.` : ''}`
   : p.topic === 'better' ? `${p.name}: works well, but costs a lot to run and fills the air with fumes. A cleaner one would pay for itself within fifteen years.`
   : p.topic === 'replace' ? `Several small ones serve ${num(p.pop)} ${per(p.kind)}. A larger one would cost less over fifteen years, counting repairs, land and trouble for the neighbours.`
   : p.kind === LANDMARK ? `${p.sites[0].what === 'extend' ? 'All landmarks stand, and the city can afford to extend one.' : 'The city can afford something to be proud of.'} Visitors spend their money in hotels, restaurants and shops, so little of it reaches the city itself.`
-  : p.kind === STREET ? `Drivers lose about ${num(p.far)} hours a month ${p.cap > 1 ? `in these ${num(p.cap)} jams` : 'on this stretch'}.`
+  : p.kind === STREET && p.sites[0].lane ? `Buses stand in the jams here. ${num(p.sites[0].lane.riders)} people ride along the busiest stretch.`
+  : p.kind === STREET ? `Drivers would save about ${num(p.far)} hours a month ${p.cap > 1 ? `at these ${num(p.cap)} jams` : 'at this jam'}.`
   : p.kind === BUS ? `The minister of transport sees where a bus would be quicker than walking or driving.${p.doubt ? ' It costs more than it brings: ways are short, and driving is cheap. Cheaper passes or a charge on commuting by car would fill it, see Taxes and rules.' : ''}`
   : p.kind === CROSSING ? (p.sites[0].what === 'tunnel' ? 'A hill stands in the way of many commuters.' : p.sites[0].opens > 5000 ? 'Little land is left on this side of the water.' : 'Many people take a long way round to the next bridge, or work on their own side of the water because of it.')
   : p.kind === PRISON ? `The city needs about ${num(p.pop)} cells and has ${num(p.cap)}, counting those in police stations. Whoever is sentenced and finds no cell is let go, and others take it as an invitation.`
@@ -1047,6 +1049,7 @@ const series: { key: keyof Stats; label: string; show: (v: number) => string }[]
   { key: 'crime', label: 'Thefts, 100% is usual', show: v => `${Math.round(v * 100)}%` },
   { key: 'wellbeing', label: 'Well-being', show: v => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)}` },
   { key: 'busShare', label: 'Take the bus to work', show: v => `${(v * 100).toFixed(1)}%` },
+  { key: 'bikeShare', label: 'Cycle to work', show: v => `${(v * 100).toFixed(1)}%` },
   { key: 'cityCash', label: 'City reserve', show: million },
   { key: 'debt', label: 'City owes to banks', show: million },
   { key: 'service', label: 'Public services', show: v => `${Math.round(Math.min(1, v) * 100)}%` },

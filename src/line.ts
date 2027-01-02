@@ -1,8 +1,8 @@
-import { HALF, VERGE } from './streets.ts'
+import { HALF, LATER, VERGE } from './streets.ts'
 import { FRONT, footprint, GAP, type Footprint } from './footprint.ts'
 
 /** nobody builds nearer to the middle of a side street or a main street, so that both can be widened later */
-export const LINE = [8, 13]
+export const LINE = [8, 14]
 
 /** what is asked of a map here: its streets, each stored twice, and their middle lines */
 export interface Ways { links: number; major: ArrayLike<number>; path: ArrayLike<number>; pathAt: ArrayLike<number>; pathTo: ArrayLike<number> }
@@ -36,9 +36,12 @@ export const behind = (m: Ways, e: number, q: number[], need: number): number[] 
   return out
 }
 
+/** does a corner lie nearer than `need` metres to the middle of street e? */
+export const tooNear = (m: Ways, e: number, q: ArrayLike<number>, need: number) => [0, 2, 4, 6].some(k => beside(m, e, q[k], q[k + 1]) < need - .1)
+
 /** which streets pass near a plot; tunnels do not count */
 export const passing = (m: Ways, tunnel: (e: number) => boolean, closed: Set<number> = new Set()) => {
-  const C = 40, R = 14
+  const C = 40, R = LATER
   let cells = new Map<number, number[]>(), known = -1, less = 0
   return (q: ArrayLike<number>) => {
     if (known !== m.links || less !== closed.size) {
@@ -54,7 +57,7 @@ export const passing = (m: Ways, tunnel: (e: number) => boolean, closed: Set<num
   }
 }
 
-/** Where one may build on a plot at street `own`: behind the line of every street that passes, and behind the street itself where it is wider. `half`: half the width of a street today. */
+/** Where one may build on a plot at street `own`: behind the line of every street that passes, and behind the street itself where it is wider. `half`: metres to keep from the middle of a street that was widened, if that is more. */
 export const buildable = (m: Ways, near: Iterable<number>, own: number, plot: ArrayLike<number>, half: (e: number) => number) => {
   let q = Array.from(plot)
   for (const e of new Set([own & ~1, ...near])) q = behind(m, e, q, Math.max(LINE[m.major[e]], half(e)))

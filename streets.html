@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Plotlines: streets</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b1d24);--ink:light-dark(#16181d,#f1f2f5);--soft:light-dark(#565b66,#aeb4c0);--rule:light-dark(#d9d6cc,#3a3e49);--panel:light-dark(#ffd84d,#3a3212);--accent:light-dark(#b3124f,#ff5c93)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,system-ui,sans-serif}
+header{background:var(--panel);padding:14px 20px;display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center}
+h1{font-size:32px;line-height:1.05;font-weight:800;margin:0 auto 0 0}
+h2{font-size:19px;line-height:1.2;margin:0 0 8px}
+#status{font-weight:600}
+button,select{font:inherit;font-weight:600;color:var(--ink);background:var(--bg);border:1.5px solid var(--ink);border-radius:6px;min-height:44px;padding:4px 14px;width:100%}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 360px}
+#stage{height:calc(100vh - 72px);min-height:420px;background:#c3c4c6}
+#view{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+aside{padding:16px 20px;border-left:1px solid var(--rule);display:grid;gap:22px;align-content:start;overflow-y:auto;max-height:calc(100vh - 72px)}
+form{display:grid;gap:12px}label{display:grid;grid-template-columns:auto 1fr;gap:0 10px}label select{grid-column:1/-1}output{text-align:right;font-weight:600}
+input[type=range]{grid-column:1/-1;width:100%;height:28px;accent-color:var(--accent);margin:0}
+fieldset{border:0;padding:0;margin:0}fieldset label{display:flex;gap:8px;align-items:center;min-height:36px}input[type=radio]{width:20px;height:20px;accent-color:var(--accent);margin:0}
+.note{color:var(--soft);font-size:14px;margin:0}
+ul{list-style:none;margin:0;padding:0;font-size:15px}li{display:flex;gap:10px;align-items:center}li i{width:22px;height:16px;border:1.5px solid #5c1a1a;flex:none}
+dl{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;margin:0;font-size:15px}dt{color:var(--soft)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+#section{display:flex;gap:1px;height:44px;margin:10px 0 0;font-size:12px;font-weight:600}#section div{flex:1 1 0;display:grid;place-items:center;color:#16181d}#section .walk{background:#d8d5cc}#section .bay{background:#a9b98f}#section .cycle{background:#d59a90}#section .lane{background:#63666d;color:#fff}#section .green{background:#8fb26b}
+#change{margin-top:12px}[hidden]{display:none!important}input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent);margin:0}label.tick{display:flex;gap:8px;align-items:center;min-height:36px}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}aside{border-left:0;max-height:none}#stage{height:70vh}}
+</style>
+</head>
+<body>
+<header><h1>Plotlines: streets</h1><button id="run" style="width:auto">Pause</button></header>
+<main>
+  <div id="stage"><canvas id="view" tabindex="0" role="img" aria-label="Streets seen from above. Drag or arrow keys to move, scroll or plus and minus to zoom, click a street or junction for details, or press Enter for the one in the middle."></canvas></div>
+  <aside>
+    <form id="form">
+      <label for="city"><span>City</span><select id="city"></select></label>
+      <fieldset><legend><h2>Junctions</h2></legend>
+        <label><input type="radio" name="rule" value="suits" checked>By their streets</label>
+        <label><input type="radio" name="rule" value="tuned">By their streets and traffic</label>
+        <label><input type="radio" name="rule" value="yield">Right of way everywhere</label>
+        <label><input type="radio" name="rule" value="signals">Signals everywhere</label>
+        <label><input type="radio" name="rule" value="round">Roundabouts everywhere</label>
+      </fieldset>
+      <label for="cars"><span>Cars</span><output id="o-cars"></output><input id="cars" type="range" min="0.5" max="5" step="0.5" value="1"></label>
+      <label for="speed"><span>Speed</span><select id="speed"><option value="1">As in reality</option><option value="3">3 times</option><option value="8">8 times</option></select></label>
+      <label class="tick"><input type="checkbox" id="jams">Show where the count sees jams</label>
+    </form>
+    <section aria-live="polite"><h2>Street or junction</h2><p id="hint" class="note">Click one.</p><dl id="details"></dl><p id="why" class="note"></p><div id="section" role="img"></div>
+      <label id="change" for="rule" hidden><span>This junction</span><select id="rule"><option value="">As above</option><option value="yield">Bigger street first</option><option value="right">Right before left</option><option value="signals">Signals</option><option value="round">Roundabout</option></select></label></section>
+    <section><h2>City</h2><dl id="facts"></dl></section>
+    <p class="note">Drag or arrow keys to move, scroll or + and − to zoom. Streets, plots and the count of cars are those of real cities. For every car a day in the count, one an hour drives here. Buses are made up. Nothing here affects a running city.</p>
+  </aside>
+</main>
+<script type="module" src="/src/streets-main.ts"></script>
+</body>
+</html>

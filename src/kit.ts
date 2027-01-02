@@ -1,5 +1,7 @@
 /** What buildings are put together from: surfaces measured in metres, and pieces of fixed size that repeat. No Three.js here, so rules can be checked in Node. */
 
+import { CYPRESS, FIR, PALM, afar, grown } from './trees.ts'
+
 export type V3 = [number, number, number]
 export type Rgb = readonly [number, number, number]
 /** sRGB hex to the linear colour the renderer works with */
@@ -58,14 +60,15 @@ export class Shape {
     return this
   }
   /** leaves as small loose faces around an egg, lit as if they were one round crown */
-  leaves(x: number, y: number, z: number, rx: number, ry: number, n: number, size: number, seed: number, rz = rx) {
+  leaves(x: number, y: number, z: number, rx: number, ry: number, n: number, size: number, seed: number, rz = rx, /** only the side that faces outwards */ outer = false) {
     const r = (k: number) => { const s = Math.sin(k * 127.1 + seed * 311.7) * 43758.5453; return s - Math.floor(s) }
     for (let i = 0; i < n; i++) {
       const h = 1 - 2 * (i + .5) / n, a = i * 2.39996 + r(i) * .5, q = Math.sqrt(1 - h * h), lump = 1 + .16 * Math.sin(a * 3 + seed) * Math.sin(h * 5 + seed * 2), deep = (.74 + .3 * r(i + 500)) * lump, d: V3 = [q * Math.cos(a), h, q * Math.sin(a)]
       const c: V3 = [x + d[0] * rx * deep, y + d[1] * ry * deep, z + d[2] * rz * deep], u = unitOf([r(i + 1) - .5, r(i + 2) - .5, r(i + 3) - .5]), w = unitOf([u[1] * d[2] - u[2] * d[1] + .01, u[2] * d[0] - u[0] * d[2], u[0] * d[1] - u[1] * d[0]]), g = size * (.75 + .6 * r(i + 40))
       const p = (s: number, t: number): V3 => [0, 1, 2].map(k => c[k] + u[k] * s * g + w[k] * t * g) as V3, soft = unitOf([d[0], d[1] + .25, d[2]]), dark = (.55 + .45 * (h * .5 + .5)) * (.62 + .38 * (deep / 1.1)) * (.85 + .3 * r(i + 90))
       const five = [p(-1, -.3), p(-.2, -.9), p(.9, -.4), p(.8, .6), p(-.4, .9)]
-      for (const f of [[0, 1, 2], [0, 2, 3], [0, 3, 4], [2, 1, 0], [3, 2, 0], [4, 3, 0]]) for (const k of f) { this.pos.push(...five[k]); this.nor.push(...soft); this.col.push(dark, dark, dark); this.part.push(LEAF) }
+      const n3 = normal(five[0], five[1], five[2]), turned = n3[0] * d[0] + n3[1] * d[1] + n3[2] * d[2] < 0, sides = [[0, 1, 2], [0, 2, 3], [0, 3, 4], [2, 1, 0], [3, 2, 0], [4, 3, 0]]
+      for (const f of outer ? sides.slice(turned ? 3 : 0, turned ? 6 : 3) : sides) for (const k of f) { this.pos.push(...five[k]); this.nor.push(...soft); this.col.push(dark, dark, dark); this.part.push(LEAF) }
     }
     return this
   }
@@ -162,11 +165,8 @@ const PIECES: Record<string, (...n: number[]) => Shape> = {
     return s
   },
   lorry: () => { const s = new Shape().box(-5.2, 1.05, -1.25, 3.2, 3.8, 1.25, rgb(0xe8e9ea), PAINT).box(-5.2, .75, -1, 5.4, 1.05, 1, DARK).box(3.5, .7, -1.2, 5.6, 3.1, 1.2, WHITE, PAINT).box(5.6, 1.7, -1.05, 5.63, 2.8, 1.05, DARK, PANE).box(4.4, 1.75, -1.23, 5.3, 2.7, 1.23, DARK, PANE).box(-5.1, 2, -1.27, 3.1, 2.7, 1.27, WHITE, TINTED); for (const x of [-4.2, -3, 1.9, 4.6]) for (const z of [-1, 1]) s.wheel(x, .5, z, .5, .32, RUBBER); return s },
-  tree: k => {
-    const s = new Shape().round(0, -.3, 0, .62, .032, .014, 6, TRUNK), low = [.27, .25, .18][k], wide = [.33, .29, .22][k]
-    for (const [i, a] of [.4, 2.4, 4.5].entries()) for (const m of [0, 1]) { const x = Math.cos(a + m * .02), z = Math.sin(a + m * .02), h = .28 + i * .07; s.quad([0, h, 0], [.008 * z, h, -.008 * x], [x * wide * .7, h + .2, z * wide * .7], [0, h + .035, 0], TRUNK) }
-    return s.leaves(0, (1 + low) / 2, 0, wide, (1 - low) / 2, 260, .062, k + 1)
-  },
+  /** kinds and looks: see trees.ts */
+  tree: (k, plain = 0) => grown(new Shape(), k, plain),
   bush: k => new Shape().leaves(0, .38, 0, .55, .42, 70, .15, k + 9),
   hedge: () => { const s = new Shape(), c: Rgb = [.72, .72, .72], y = (x: number) => 1.08 + .05 * Math.sin(x * 12.6), z = (x: number) => .29 + .03 * Math.cos(x * 12.6); for (let k = 0; k < 4; k++) { const a = -.5 + k / 4, b = a + .25; for (const m of [1, -1]) { const q: V3[] = [[m > 0 ? a : b, 0, m * .26], [m > 0 ? b : a, 0, m * .26], [m > 0 ? b : a, .92, m * z(b)], [m > 0 ? a : b, .92, m * z(a)]]; s.quad(q[0], q[1], q[2], q[3], c, LEAF).quad(q[3], q[2], [m > 0 ? b : a, y(b), m * .17], [m > 0 ? a : b, y(a), m * .17], [.9, .9, .9], LEAF) } s.quad([a, y(a), .17], [b, y(b), .17], [b, y(b), -.17], [a, y(a), -.17], WHITE, LEAF) } for (const m of [1, -1]) s.quad([m * .5, 0, m * .26], [m * .5, 0, -m * .26], [m * .5, 1.05, -m * .24], [m * .5, 1.05, m * .24], c, LEAF); return s.leaves(0, .66, 0, .5, .46, 9, .11, 4, .3) },
   flowers: k => { const s = new Shape(), c = [0xd8433b, 0xf0c33c, 0xc75fa8, 0xf4f0e6].map(rgb); for (let i = 0; i < 12; i++) { const x = Math.sin(i * 5.1 + k) * .5, z = Math.cos(i * 3.7 + k) * .28, h = .2 + .12 * Math.abs(Math.sin(i * 2.3)); s.blob(x, h * .5, z, .1, h * .5, rgb(0x55803a), i, 1); s.box(x - .045, h, z - .045, x + .045, h + .07, z + .045, c[(i + k) % 4]) } return s },
@@ -175,6 +175,7 @@ const PIECES: Record<string, (...n: number[]) => Shape> = {
   bench: () => new Shape().box(-.9, .42, -.22, .9, .47, .22, rgb(0x9a7248)).box(-.9, .6, -.26, .9, .85, -.22, rgb(0x9a7248)).box(-.75, 0, -.2, -.69, .6, .2, DARK).box(.69, 0, -.2, .75, .6, .2, DARK),
   bike: () => { const s = new Shape(); for (const z of [-.5, .5]) for (let k = 0; k < 10; k++) { const p = (i: number, r: number): V3 => [0, .34 + r * Math.sin(i * .62832), z + r * Math.cos(i * .62832)], a = p(k, .34), b = p(k + 1, .34), c = p(k + 1, .29), d = p(k, .29); s.quad(a, b, c, d, RUBBER).quad(d, c, b, a, RUBBER) } return s.box(-.02, .34, -.45, .02, .39, .1, WHITE, PAINT).box(-.02, .39, -.22, .02, .85, -.18, WHITE, PAINT).box(-.02, .68, -.2, .02, .72, .3, WHITE, PAINT).box(-.02, .35, .28, .02, .95, .33, WHITE, PAINT).box(-.25, .94, .26, .25, .97, .3, DARK).box(-.07, .85, -.32, .07, .9, -.1, RUBBER) },
   bin: () => new Shape().box(-.3, .06, -.35, .3, 1, .35, WHITE, TINTED).box(-.32, 1, -.37, .32, 1.07, .37, DARK),
+  signal: () => new Shape().round(0, 0, 0, 3.4, .06, .06, 8, GREY, STEEL).box(-.15, 2.5, .04, .15, 3.4, .24, DARK).box(-.09, 3.13, .24, .09, 3.31, .26, rgb(0xd03a2c)).box(-.09, 2.86, .24, .09, 3.04, .26, rgb(0x6b5a22)).box(-.09, 2.59, .24, .09, 2.77, .26, rgb(0x24543a)),
   lamp: () => new Shape().round(0, 0, 0, 6, .08, .05, 8, DARK, STEEL).box(-.05, 5.95, -.05, .05, 6.03, 1.3, DARK, STEEL).box(-.13, 5.9, .8, .13, 5.96, 1.35, rgb(0xfff3d0)),
   fence: () => { const s = new Shape().box(-1.25, 0, -.03, -1.19, 1.9, .03, WHITE, TINTED).box(-1.25, .08, -.015, 1.25, .12, .015, WHITE, TINTED).box(-1.25, 1.75, -.015, 1.25, 1.79, .015, WHITE, TINTED); for (let x = -1.05; x < 1.2; x += .2) s.box(x - .009, .1, -.009, x + .009, 1.85, .009, WHITE, TINTED); return s },
   picket: () => { const s = new Shape().box(-.75, .3, -.03, .75, .37, 0, WHITE, TINTED).box(-.75, .7, -.03, .75, .77, 0, WHITE, TINTED); for (let k = 0; k < 9; k++) s.box(-.72 + k * .1667, .06, 0, -.62 + k * .1667, .95, .025, WHITE, TINTED); return s },
@@ -261,6 +262,8 @@ export class Kit {
   ox = 0; oy = 0; oz = 0; rx = 1; rz = 0; bx = 0; bz = 1; seed = 0; count = 0
   /** a plain version to be seen from afar: no pieces but trees, no small parts, one row of like windows per storey */
   far: boolean
+  /** where vehicles cross the pavement to get in: corners x, z on the map, from just inside the plot to over the pavement */
+  gates: number[][] = []
   constructor(far = false) { this.far = far }
   frame(ox: number, oy: number, oz: number, bx: number, bz: number, seed: number) { Object.assign(this, { ox, oy, oz, bx, bz, rx: bz, rz: -bx, seed }) }
   out([x, y, z]: V3): V3 { return [this.ox + this.rx * x + this.bx * z, this.oy + y, this.oz + this.rz * x + this.bz * z] }
@@ -283,6 +286,14 @@ export class Kit {
     this.flat([[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], top, topTint)
   }
 
+  /** which kinds of trees are planted here */
+  grove: readonly number[] = [0, 1, 2]
+  /** a tree of a kind that is planted here; `pick` from 0 to 1 */
+  tree(pick: number, x: number, y: number, z: number, turn: number, tint: Rgb, tall: number) {
+    const k = this.grove[Math.min(this.grove.length - 1, pick * this.grove.length | 0)]
+    // needles are darker than leaves
+    this.put(`tree:${this.far ? afar(k) : k}`, x, y, z, turn, k === FIR || k === CYPRESS ? [tint[0] * .55, tint[1] * .72, tint[2] * .85] : tint, tall * (k === PALM || k === CYPRESS ? 1.15 : 1))
+  }
   /** turn: about the upright axis; tilt and pitch: before that, about the piece's own x and z axis */
   put(name: string, x: number, y: number, z: number, turn = 0, tint: Rgb = WHITE, size = 1, tilt = 0, pitch = 0) {
     if (this.far && !name.startsWith('tree')) return

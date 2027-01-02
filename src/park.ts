@@ -83,7 +83,7 @@ class Garden {
       const x = x0 + lot.chance() * w, z = z0 + lot.chance() * d, h = 7 + 8 * lot.chance() ** 1.3, r = h * .28
       if (lot.chance() > open(x, z) || !this.clear(x, z, Math.min(2.2, r * .6)) || stood.some(t => Math.hypot(t[0] - x, t[1] - z) < (t[2] + r) * .72)) continue
       stood.push([x, z, r]); n++
-      lot.kit.put(`tree:${lot.chance() * 3 | 0}`, x, lot.ground(x, z) - .1, z, lot.chance() * 6, kinds[lot.chance() * 3 | 0], h)
+      lot.kit.tree(lot.chance(), x, lot.ground(x, z) - .1, z, lot.chance() * 6, kinds[lot.chance() * 3 | 0], h)
     }
     if (!lot.kit.far) for (let k = 0; k < Math.min(60, area / 90); k++) { const x = x0 + lot.chance() * w, z = z0 + lot.chance() * d; if (lot.chance() < open(x, z) && this.clear(x, z, .7) && !stood.some(t => Math.hypot(t[0] - x, t[1] - z) < 1)) lot.kit.put(`bush:${k % 3}`, x, lot.ground(x, z), z, k, kinds[k % 3], 1 + .7 * lot.chance()) }
   }

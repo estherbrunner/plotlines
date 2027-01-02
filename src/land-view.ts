@@ -1,6 +1,8 @@
 import { BIOME, WORLD, near, slopeAt, type Land } from './terrain.ts'
 import { noise, key, clamp, lerp, smoothstep } from './noise.ts'
 import { unit } from './rng.ts'
+import type { Band } from './climate.ts'
+import { ACACIA, BIRCH, CYPRESS, FIR, GIANT, OAK, PALM, PINE, SHRUB } from './trees.ts'
 
 type RGB = readonly [number, number, number]
 /** ground of each land cover, where the soil is moist and where it has dried out */
@@ -8,7 +10,7 @@ const WET: RGB[] = [[112, 104, 82], [92, 88, 70], [232, 228, 215], [236, 241, 24
 const DRY: RGB[] = [[112, 104, 82], [92, 88, 70], [232, 228, 215], [236, 241, 247], [126, 121, 113], [214, 198, 160], [152, 142, 100], [212, 178, 128], [198, 180, 122], [180, 162, 112], [206, 182, 112], [156, 154, 98], [96, 104, 60], [90, 98, 60], [80, 90, 58], [70, 96, 50], [130, 130, 90], [120, 116, 84]]
 const ROCK: RGB = [126, 121, 113], SNOW: RGB = [243, 246, 251]
 /** treetops seen from above: conifer, broadleaf in summer, savanna tree, shrub */
-export const CANOPY: RGB[] = [[36, 62, 42], [64, 102, 44], [104, 118, 62], [98, 106, 66]]
+export const CANOPY: RGB[] = [[38, 62, 42], [72, 102, 48], [104, 118, 62], [98, 106, 66]]
 const BARE: RGB = [112, 100, 88], AUTUMN: RGB = [158, 112, 52], SPRING: RGB = [118, 156, 70], JUNGLE: RGB = [40, 88, 38]
 
 /** what broadleaf trees look like this month where the temperatures are `t`; evergreen where it never gets cold */
@@ -103,6 +105,19 @@ export const riverMesh = (l: Land) => {
 /** size of a block of trees that appear and disappear together, in cells */
 export const CHUNK = 64
 
+/** which tree stands for a species in a place, and how tall it grows there */
+const kindOf = (sp: number, bio: number, b: Band, u: number): [number, number] => {
+  if (sp === 0) return [FIR, b.warm < 15 ? 11 : 16]
+  if (sp === 3) return [SHRUB, 2.4]
+  if (bio === BIOME.DESERT || sp === 2 && bio === BIOME.STEPPE) return u < .8 ? [PALM, 10] : [ACACIA, 7]
+  if (sp === 2) return [ACACIA, 8]
+  if (bio === BIOME.RAINFOREST) return u < .8 ? [GIANT, 24] : [PALM, 12]
+  if (bio === BIOME.SCRUB) return u < .5 ? [PINE, 11] : [CYPRESS, 12]
+  if (b.cold >= 17) return u < .3 ? [PALM, 11] : [OAK, 13]
+  if (b.cold > 5) return u < .12 ? [PALM, 9] : u < .35 ? [PINE, 12] : [OAK, 13]
+  return u < (b.cold < -4 ? .5 : .15) || bio === BIOME.STEPPE ? [BIRCH, 12] : [OAK, 13]
+}
+
 /** One tree per cell at most, as likely as the cell is wooded, sorted into blocks: x, ground height, z, tree height; and its kind. */
 export const plant = (l: Land) => {
   const { n, cell, height: h, trees, species, biome, climate, setup } = l, K = (n - 1) / CHUNK
@@ -124,13 +139,12 @@ export const plant = (l: Land) => {
       const c = j * n + i
       if (unit(c, setup.seed, 9, 0) >= trees[c]) continue
       const sp = species[c], u = unit(c, setup.seed, 10, 0), fx = unit(c, setup.seed, 11, 0), fz = unit(c, setup.seed, 12, 0)
-      const warm = climate.band(h[c]).warm
-      const tall = sp === 0 ? (warm < 15 ? 14 : 24) : sp === 1 ? (biome[c] === BIOME.RAINFOREST ? 34 : 21) : sp === 2 ? 9 : 3
+      const b0 = climate.band(h[c]), warm = b0.warm, [what, tall] = kindOf(sp, biome[c], b0, unit(c, setup.seed, 13, 0))
       const x = clamp(i + fx - .5, 0, n - 1), z = clamp(j + fz - .5, 0, n - 1), i0 = Math.min(n - 2, x | 0), j0 = Math.min(n - 2, z | 0), a = x - i0, b = z - j0
       if (wet(-WORLD / 2 + x * cell, -WORLD / 2 + z * cell)) continue
       const y = h[j0 * n + i0] * (1 - a) * (1 - b) + h[j0 * n + i0 + 1] * a * (1 - b) + h[(j0 + 1) * n + i0] * (1 - a) * b + h[(j0 + 1) * n + i0 + 1] * a * b
       data.push(-WORLD / 2 + x * cell, y, -WORLD / 2 + z * cell, Math.max(1.5, tall * (.7 + .6 * u) * (.25 + .75 * smoothstep(9, 12.5, warm))))
-      kind.push(sp)
+      kind.push(what)
     }
   }
   start[K * K] = kind.length

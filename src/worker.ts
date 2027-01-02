@@ -1,4 +1,5 @@
 import { Sim, type Merger, defaultOptions, CLASS_AREA, type Options, type Policy, type World, type Stats, TRADES, TASTES, KEEN, COOL } from './sim.ts'
+import { LATER } from './streets.ts'
 import { BUS, COURT, HALL, PRISON, KINDS, LANDMARKS, type Deed, type Site, type Move } from './services.ts'
 import { DEPOT_ROOM, type Plan } from './buses.ts'
 import { hash } from './rng.ts'
@@ -24,7 +25,7 @@ export interface View { use: Int8Array; /** shops, restaurants or offices on the
   /** plots merged since the last view, in order */ mergers: Merger[]; /** then the streets, plots and junctions that are new or changed */ news: News
   /** why a tile next to the city is not for sale: 1 no street can get there, 2 nothing can be built there, 3 Planning is still preparing the purchase */ barred: Uint8Array
   /** service quality per kind at [kind * plots + plot], and the effect of streets and neighbours on well-being */
-  cover: Float32Array; around: Float32Array; /** how often each street was widened */ lanes: Uint8Array; /** where buildings stand whose plots were made smaller: x, y, and half their width and depth as vectors */ bodies: Map<number, number[]>; /** metres from each building to the neighbours' land */ clear: Float32Array
+  cover: Float32Array; around: Float32Array; /** how often each street was widened */ lanes: Uint8Array; /** where buildings stand whose plots were made smaller: x, y, and half their width and depth as vectors */ bodies: Map<number, number[]>; /** plots of public buildings that are older than the building line of their street */ early: Set<number>; /** metres from each building to the neighbours' land */ clear: Float32Array
   /** per street: 0 not there, 1 open, 2 being built */ built: Uint8Array; /** plots with a street in front of them */ ready: Uint8Array
   /** how much residents care, on average, at [taste * plots + plot]; -1: nobody lives there */ taste: Float32Array
   /** fumes, and share of the natural trees on free land still standing, per crossing; trees per plot */ smog: Float32Array; /** thefts around each crossing, 1: as many as people are used to */ crime: Float32Array; alive: Float32Array; woods: Float32Array }
@@ -133,7 +134,7 @@ const load = async (slot: Slot, month: number) => {
     const seen = found(kept.options, kept.land, slot === 'city')
     // until 2026-12-31 the number also counted the plots at the founding
     if (kept.ground.startsWith('land') && ground !== kept.ground) throw new Unreadable('the land has another shape')
-    thaw(sim!, kept.sim, [sim!.map.ground]); sim!.map.rim(); deeds = kept.deeds
+    thaw(sim!, kept.sim, [sim!.map.ground]); sim!.map.rim(); sim!.traffic.caughtUp(); sim!.caughtUp(); if (!sim!.bikes.known) sim!.bikes.step(sim!.month, true); deeds = kept.deeds
     chart(sim!, seen, true)
     if (slot === 'city') show(sim!, [], 0)
   } catch (e) { sim = undefined; send({ type: 'unreadable', text: String(e) }) }
@@ -152,7 +153,7 @@ const money = (x: number) => Math.round(x).toLocaleString('en-GB')
 const use = ['small flats', 'two-room flats', 'family flats', 'large homes', 'small business units', 'medium business units', 'large business units', 'halls', 'large halls'], one = ['small flat', 'two-room flat', 'family flat', 'large home', 'small business unit', 'medium business unit', 'large business unit', 'hall', 'large hall']
 
 const view = (s: Sim): View => {
-  const n = s.map.plots, L = s.map.links, edge = s.frontier(), v: View = { use: s.bCls.slice(0, n), mixed: Uint8Array.from(s.bShops.subarray(0, n), x => +(x > 0)), cls: s.bCls.slice(0, n), floors: s.bFloors.slice(0, n), foot: s.bCover.slice(0, n).map((x, p) => s.bCls[p] < 0 ? x : Math.min(.8, x * s.map.area[p] / (extent(s.map.poly.subarray(p * 8, p * 8 + 8)) || 1))), rent: new Float32Array(n), land: new Float32Array(n), empty: new Float32Array(n), busy: s.bBusy.slice(0, n), held: Uint8Array.from(s.bHeld.subarray(0, n), (x, p) => !s.ready[p] ? 0 : x ? x + 1 : +s.kept(p)), flow: s.traffic.flow.slice(0, L), open: s.open.slice(), price: new Float64Array(0), years: new Float64Array(0), slow: s.traffic.T.slice(0, L).map((t, e) => t / s.traffic.free[e]), zone: Uint8Array.from(s.map.pnode.subarray(0, n), k => s.zone(k)), mergers: s.mergers.splice(0), bodies: new Map(s.bodies), clear: Float32Array.from({ length: n }, (_, p) => s.map.clear(s.map.shapes[p])), news: fresh(s), barred: Uint8Array.from(edge.near, (x, t) => x < 0 ? 0 : !edge.area[t] ? 2 : !edge.linked[t] ? 1 : s.landIn ? 3 : 0), cover: new Float32Array(n * KINDS.length), around: new Float32Array(n), lanes: s.traffic.lanes.slice(0, L), built: s.traffic.built.slice(0, L), ready: s.ready.slice(0, n), taste: new Float32Array(n * TASTES.length).fill(-1), smog: s.air.smog.slice(), crime: s.crime.rate.slice(), alive: new Float32Array(s.map.nodes), woods: s.woods.slice(0, n) }
+  const n = s.map.plots, L = s.map.links, edge = s.frontier(), v: View = { use: s.bCls.slice(0, n), mixed: Uint8Array.from(s.bShops.subarray(0, n), x => +(x > 0)), cls: s.bCls.slice(0, n), floors: s.bFloors.slice(0, n), foot: s.bCover.slice(0, n).map((x, p) => s.bCls[p] < 0 ? x : Math.min(.8, x * s.map.area[p] / (extent(s.map.poly.subarray(p * 8, p * 8 + 8)) || 1))), rent: new Float32Array(n), land: new Float32Array(n), empty: new Float32Array(n), busy: s.bBusy.slice(0, n), held: Uint8Array.from(s.bHeld.subarray(0, n), (x, p) => !s.ready[p] ? 0 : x ? x + 1 : +s.kept(p)), flow: s.traffic.flow.slice(0, L), open: s.open.slice(), price: new Float64Array(0), years: new Float64Array(0), slow: s.traffic.T.slice(0, L).map((t, e) => (t - s.traffic.away[e]) / s.traffic.free[e]), zone: Uint8Array.from(s.map.pnode.subarray(0, n), k => s.zone(k)), mergers: s.mergers.splice(0), bodies: new Map(s.bodies), early: new Set(s.early), clear: Float32Array.from({ length: n }, (_, p) => s.map.clear(s.map.shapes[p])), news: fresh(s), barred: Uint8Array.from(edge.near, (x, t) => x < 0 ? 0 : !edge.area[t] ? 2 : !edge.linked[t] ? 1 : s.landIn ? 3 : 0), cover: new Float32Array(n * KINDS.length), around: new Float32Array(n), lanes: s.traffic.lanes.slice(0, L), built: s.traffic.built.slice(0, L), ready: s.ready.slice(0, n), taste: new Float32Array(n * TASTES.length).fill(-1), smog: s.air.smog.slice(), crime: s.crime.rate.slice(), alive: new Float32Array(s.map.nodes), woods: s.woods.slice(0, n) }
   for (const w of s.services.spans) for (const e of s.map.crossings[w.crossing].links) v.built[e] = v.built[e ^ 1] = 2
   const once = new Float32Array(s.map.nodes)
   // trees felled for buildings do not count as withered
@@ -203,6 +204,7 @@ const describe = (s: Sim, p: number): PlotInfo => {
   const cars = s.map.plink[p] < 0 ? 0 : s.traffic.flow[s.map.plink[p]] + s.traffic.flow[s.map.plink[p] ^ 1]
   f.push(['Street in front', `${s.loud[p] < .15 ? 'quiet' : s.loud[p] < .45 ? 'lively' : 'busy'}, ${money(cars)} simulated cars a day`])
   f.push(['Land value', `${money(s.bLand[p] / s.map.area[p])} per m²`], ['Plot', `${money(s.map.area[p])} m²${s.parts.has(p) ? `, merged from ${s.parts.get(p)!.length}` : ''}`], ...(s.map.pz[p] ? [['Lies at', `${money(s.map.pz[p])} m above the sea, ${s.map.slope[p] < .03 ? 'level' : `sloping ${Math.round(s.map.slope[p] * 100)}%`}${s.woods[p] > .3 ? ', wooded' : ''}`]] as [string, string][] : []), ['Owner', owner < 0 ? 'outside investor' : `${names[s.hUid[owner] % names.length]}, who lives here`])
+  if (s.map.line(s.map.plink[p]) > s.map.half(s.map.plink[p])) f.push(['Building line', `new buildings stand ${LATER} m from the middle of the street${s.map.deep(p) || s.bPub[p] ? '' : '; the plot is too shallow for that, so nobody builds until a neighbour buys it'}`])
   const meant = s.services.meantFor(p)
   if (meant) f.push(['Bought by the city for', meant])
   if (c < 0) { info.title = s.bBusy[p] ? 'Building site' : s.bHeld[p] > 1 ? 'Land of the city' : s.kept(p) ? 'Site for a public building' : 'Empty plot'; return info }
@@ -225,7 +227,7 @@ const describe = (s: Sim, p: number): PlotInfo => {
       who.push(`${n} (${s.pAge[i] / 12 | 0})`); min += s.pMin[i]
       if (s.pStay[i]) jobs.push(`${n} stays home with a small child`)
       else if (s.pTrain[i]) jobs.push(`${n} is learning to be a ${TRADES[s.pGoal[i]]}`)
-      else if (s.pFirm[i] >= 0) jobs.push(`${n}${s.pTrade[i] ? `, a ${TRADES[s.pTrade[i]]},` : ''} works for ${s.law(s.pFirm[i]) ? 'a law firm' : work[s.fSector[s.pFirm[i]]]}, ${Math.round(s.pMin[i])} min ${s.pCar[i] ? 'by car' : s.pBus[i] ? 'by bus' : 'on foot'}`)
+      else if (s.pFirm[i] >= 0) jobs.push(`${n}${s.pTrade[i] ? `, a ${TRADES[s.pTrade[i]]},` : ''} works for ${s.law(s.pFirm[i]) ? 'a law firm' : work[s.fSector[s.pFirm[i]]]}, ${Math.round(s.pMin[i])} min ${s.pCar[i] ? 'by car' : s.pBus[i] ? 'by bus' : s.pBike[i] ? 'by bike' : 'on foot'}`)
     }
     let why = `Income ${money(s.income(h))}, rent ${money(s.uRent[u])}. ${jobs.join('. ')}${jobs.length ? '.' : ''}${s.hCar[h] ? ' They own a car.' : ''}`
     if (s.hMoved[h] >= 0) {
