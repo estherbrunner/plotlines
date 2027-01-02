@@ -50,7 +50,7 @@ export const freeze = (root: object, without: object[] = []) => {
 }
 
 /** Fields added since, which older cities do without: they keep what a new city has, and tables start empty. Only for what may start at any time, and not for tables of people, households, units or firms: those of a saved city may be longer than a new city's. */
-const SINCE = new Set(['pots', 'gives', 'worn', 'added', 'crews', 'bShops', 'bShopCls', 'bInn', 'split', 'callers', 'marginOf', 'marginsAt', 'clerked', 'seated', 'planned', 'freed', 'bodies', 'splits', 'closed', 'given', 'spared', 'trimmed', 'straightened', 'rule', 'right', 'also', 'away', 'gone', 'usual', 'by', 'pBike', 'bikes', 'memWho', 'rail', 'railFoot', 'served', 'coach'])
+const SINCE = new Set(['pots', 'gives', 'worn', 'added', 'crews', 'bShops', 'bShopCls', 'bInn', 'split', 'callers', 'marginOf', 'marginsAt', 'clerked', 'seated', 'planned', 'freed', 'bodies', 'splits', 'closed', 'given', 'spared', 'trimmed', 'straightened', 'rule', 'right', 'also', 'away', 'gone', 'usual', 'by', 'pBike', 'bikes', 'memWho', 'rail', 'railFoot', 'served', 'coach', 'hDine', 'hOften', 'hFare', 'sights', 'sent', 'calm', 'pupils', 'changes', 'school'])
 
 /** Puts a frozen state into `root`, which was just made the usual way from the same land and options. It keeps its own objects, because its methods hold on to them. */
 export const thaw = (root: object, frozen: unknown, without: object[] = []) => {

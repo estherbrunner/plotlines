@@ -93,7 +93,7 @@ Three things to know:
 
 1. **Neighbourhood** (`fields`): what is near each junction.
 2. **Family** (`demography`): birth, ageing, death, moving out.
-3. **Traffic** (`traffics`): car trips of typical days on the shortest routes. Jams make the next routes slower.
+3. **Traffic** (`traffics`): car trips of typical days on the shortest routes: to work, and where `outing` sends households (shops, friends, restaurants, landmarks). Those who take the bus there are counted for their line (`carry`) and pay in step `pay`. Jams make the next routes slower.
 4. **Services** (`Services.step`): coverage, wear, air; every third month ministers make proposals; then they decide or wait for the mayor.
 5. **Firms** (`firms`): wages, prices, wanted staff, new firms.
 6. **Jobs** (`childcare`, `training`, `startups`, `jobs`).

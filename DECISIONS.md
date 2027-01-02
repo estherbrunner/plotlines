@@ -475,6 +475,14 @@ When and how to add or change an entry: see Decisions in `WORKFLOW.md`.
 - **Rejected:** Rail for now: it helps exports and tourism, but hardly against jams (T76).
 - **Source:** `97ecad7`
 
+### Trips other than to work, by bus too
+
+- **Date:** 2027-01-02, being tested
+- **Decision:** Households also travel to shops, friends (once a week), restaurants and landmarks, and pupils to their secondary school, on foot, by bike, by bus or by car. A month stands for one week of trips. Pupils pay half a bus pass, single tickets cost a tenth of it, and whoever has a pass travels free. Shops, restaurants and secondary schools are drawn to bus stops. With a new secondary school, the city may be offered a line made longer or led past it, as part of the same proposal.
+- **Reason:** Esther: bus lanes cannot be judged realistically without these trips, and lines should be worthwhile earlier. A tenth, because a month of one week has ten ways to work. Claude's choices: how often people go to restaurants and landmarks; only the rush decides how often buses run; a line to a school is judged by everybody along the new stretch, because pupils alone hardly ever pay for it.
+- **Rejected:** Single tickets at a fortieth of the pass (**replaced** before it was built): that counted four weeks a month.
+- **Source:** T43; branch `streets`
+
 ## Public buildings
 
 ### A larger building replaces several small ones
