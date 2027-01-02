@@ -19,7 +19,6 @@ None open. Those made are in `DECISIONS.md`.
   - Fumes: a first version drew dirty plants to the river and the main streets in the city, and the air got 10% worse. Now whoever lives within 1 km counts against a place. A few plants still stand closer in than before: 30% are not in the outskirts after 25 years, 15% before.
   - Measured over twelve starts and 25 years: people −2%, wellbeing −0.01 and fumes +5%, all within chance. All twelve test cities pass 100 years, with 2% fewer people in sum and a wellbeing of 0.60 instead of 0.62 on average; one run each, so this may be chance.
   - Merged with T124 (2027-01-02): all six cities pass 25 years, and six of twelve pass 100 years. The other six (gentle, hilly, mountains, coast, budgets, amounts) were stopped unfinished. Wellbeing is lower than before in 9 of these 12 runs; Esther expects that from larger plants, which disturb more people and take land from other buildings, and accepts it. Not measured.
-  - `verify.json` still holds the figures from before this merge, so `npm run verify` reports changed cities. New baseline, with the full check, once the streets (T113) and the parks are on `main` too (Esther, 2027-01-02).
   - Look at: `npm run buildings`, the last three rows; a new city with a river, where its plants stand. Pictures: `inbox/T84-3c-…`.
 - [ ] T122 Fewer, larger parks that serve more people, and long parks along the water (Esther, 2026-12-30 and 2027-01-02, `inbox/2026-12-30-151355-…`).
   - Every park has room for twice as many people on the same land. A neighbourhood park reaches 720 m and a city park 1,200 m, before all of them 450 m. With more land a park becomes one of the next class.
@@ -32,7 +31,18 @@ None open. Those made are in `DECISIONS.md`.
   - Look at: a city with a river or coast, proposals for a "Riverside walk" or "Beach promenade"; whether larger cities end up with fewer parks; `npm run buildings`, the rows with walks.
   - Left out: streets with trees and benches that count as parks, with T113. Walks that go on under bridges, and past places where old plots reach the water.
 
-- [ ] T92 Trees of one kind (branch `streets`, comes to `main` with T113): wild trees have leaves like those in gardens, and heights that go with the houses. Graphics only, the economy does not know the kinds.
+- [ ] T113 and T43 Realistic streets and traffic, and buses for more than the way to work (Esther, 2026-12-29 to 2027-01-02). Together with T92.
+  - Streets in 3D have lanes, kerbs, pavements, cycle and bus lanes, parked cars, trees, crossings, signals and roundabouts, and reach the gardens at any width. Entrances to garages, yards and lanes stay free of trees and parked cars.
+  - Junctions decide how much traffic gets through: right before left, main street first, roundabouts, signals. Cycling is a third way to get around.
+  - Main streets: building line at 14 m, and a third widening for a bus lane that the minister proposes for the sake of bus riders. With it the line moves to 17 m. The fourth widening is not built.
+  - People also travel to shops, friends, restaurants, landmarks and school, by bus too, with single tickets. A new secondary school can come with a longer bus line, or one led past it.
+  - Saved cities open again: a city saved by `main` after one year opened in the game page and played on into its fourth year, and one of 25 years got wider streets, also in 3D while it ran.
+  - All twelve test cities pass 100 years, with streets, plants and parks together. Against the old baseline they have 2% more people in sum and a wellbeing of 0.55 instead of 0.60 on average; one run each, and the old baseline is older than the plants, the parks and tidied plots too, so this does not show what the streets do.
+  - Small starts (5,000 people) differ a lot from run to run. Three of them after 100 years, with the streets against `main` without them: 40,000 instead of 28,000, 72,000 instead of 86,000 and 25,000 instead of 49,000 people, together 16% fewer. None collapsed, but that is too few runs to tell an effect from chance.
+  - `verify.json` has a new baseline, quick and full, with streets and parks.
+  - Look at: a main street close by, a roundabout and signals in a larger city; proposals to widen streets, for bus lanes, and for a secondary school with a bus line. Pictures: `inbox/T113-…`.
+  - Left: no cars drive in the city yet, only on the test page (`streets.html`). Right at a junction the kerb is not lowered in front of an entrance. Roads to other towns are plain bands (T107).
+- [ ] T92 Trees of one kind: wild trees have leaves like those in gardens, and heights that go with the houses. Graphics only, the economy does not know the kinds.
   - Each climate has its own: firs, oaks and birches in the north, stone pines and cypresses around the Mediterranean, umbrella acacias on the savanna, palms by water where it is warm, tall trees with layered crowns in the rainforest.
   - Heights: oaks 13 m instead of 21, firs 11 to 16 instead of 14 to 24, rainforest 24 instead of 34, each up to a third more or less.
   - Gardens, parks and streets have some of them too: firs and birches, cypresses and pines, or palms.
@@ -41,7 +51,7 @@ None open. Those made are in `DECISIONS.md`.
 
 ## Next
 
-1. T113, together with T43: realistic streets and a basic traffic simulation that works for cities up to 200,000 people. Trips to school and shops and visits to friends and landmarks count towards traffic and bus use. Goes on in a Claude thread of its own, in the branch `streets` (Esther, 2027-01-02).
+1. T113, what is left: cars, lorries and buses that drive in the city view, see the list under T113.
 
 ## Buildings and looks (graphics only)
 
@@ -105,7 +115,7 @@ The street pattern stays as it is (Esther, 2026-12-28). Widening works: of 348 j
 - [ ] T107 Roads to other towns take credible routes (Esther, `inbox/2026-12-29-132403-…`, city 1, year 209). The road leaving in the south-east follows the coast, turns north through a side valley past three lakes and ends in a tunnel, though the land looks flat enough for a direct way along the coast or past the first lake. Find out where it is meant to lead, and what makes the direct way dearer. Saved cities keep the roads they have, or can no longer be opened: check first.
 - [ ] T113 Realistic streets and traffic (Esther, 2026-12-29). A direction for now, to be split into tasks that can be tested one by one. A first order:
   - Streets drawn with lanes, pavements and pedestrian crossings, at widths that match the lanes the simulation counts. The building line keeps the room for them. Before it is widened, a main street leaves a narrow green gap to the front gardens (Esther, 2026-12-30): the street should reach the gardens at any width.
-    - Drawn in the city view since 2027-01-02 (branch `streets`), with kerbs, cycle and bus lanes, parked cars, trees, crossings, signals and roundabouts.
+    - Drawn in the city view since 2027-01-02, with kerbs, cycle and bus lanes, parked cars, trees, crossings, signals and roundabouts.
     - Entrances to garages, yards and lanes stay free of trees and parked cars, and asphalt leads over the green gap (2027-01-02).
     - Left: right at a junction the kerb is not lowered in front of an entrance. Roads to other towns are still plain bands (T107).
   - Public buildings keep their distance from their own street only, not from a second street at a corner (left over from T112).
