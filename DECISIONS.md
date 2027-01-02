@@ -369,6 +369,14 @@ When and how to add or change an entry: see Decisions in `WORKFLOW.md`.
 - **Rejected:** Waiting until the owners have rebuilt every building (**replaced** the same day): one old building blocks a whole stretch, and after 24 years only 24 to 35% of the stretches were free. Moving the line only when the 4th widening is decided: the wait would begin when the street is already jammed. 17 m along all main streets from the start: about two thirds of today's buildings stand nearer.
 - **Source:** T113; branch `streets`
 
+### Streets in 3D show the lanes the simulation counts
+
+- **Date:** 2027-01-02, being tested (T113)
+- **Decision:** The city view draws roadway, lanes, cycle lanes, parking between trees, pavements and junctions from the same widths as the test page. Pavements reach the gardens at any width. Street trees are the leafy garden ones. Roundabouts take no land from corner plots: they are as large as the corner allows, 15 to 34 m across.
+- **Reason:** Esther wants streets that look credible at the widths the city pays for, and prefers the garden trees (T92). Roundabouts of the full size would cover gardens the simulation still counts as private (Claude's choice).
+- **Rejected:** Painting lanes onto a flat ribbon: no kerbs, and lines blur close by. Lifting streets as whole cells with distance, like buildings: steps where two cells meet.
+- **Source:** T113; branch `streets`
+
 ### Plots are cut from the block as they are bought
 
 - **Date:** 2026-12-30, confirmed by Esther on 2027-01-01

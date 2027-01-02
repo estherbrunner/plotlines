@@ -1,6 +1,6 @@
 import { Solid } from './solid.ts'
 import * as THREE from 'three/webgpu'
-import { abs, attribute, cameraPosition, float, floor, fract, fwidth, mix, mx_noise_float, normalWorld, positionWorld, sin, smoothstep, step, uniform, uv, varying, vec3 } from 'three/tsl'
+import { abs, attribute, cameraPosition, float, floor, fract, fwidth, mix, mx_noise_float, normalWorld, positionLocal, positionWorld, sin, smoothstep, step, uniform, uv, varying, vec3 } from 'three/tsl'
 import { ASPHALT, BRICK, CONCRETE, DISPLAY, GLASS, GRASS, GRAVEL, LEAF, METAL, PAINT, PANE, PAVING, PLAIN, SEAM, STEEL, TILES, TINTED, WATER, WOOD, piece, type Kit } from './kit.ts'
 
 /** the sky as glass mirrors it */
@@ -68,8 +68,19 @@ const fitting = () => {
   m.shadowSide = THREE.DoubleSide
   return m
 }
-let mats: { near: THREE.Material; far: THREE.Material; fit: THREE.Material } | undefined
-const materials = () => mats ??= { near: surface(false), far: surface(true), fit: fitting() }
+interface Mats { near: THREE.Material; far: THREE.Material; fit: THREE.Material; leaf: THREE.Material }
+let mats: Mats | undefined
+const materials = () => mats ??= { near: surface(false), far: surface(true), fit: fitting(), leaf: new THREE.MeshStandardNodeMaterial({ roughness: 1, flatShading: true }) }
+/** the same for what runs on from block to block: each point rises with its own distance, by this share of it beyond so many metres */
+export const rising = (share: number, beyond: number): Mats => {
+  const all = { near: surface(false), far: surface(true), fit: fitting(), leaf: new THREE.MeshStandardNodeMaterial({ roughness: 1, flatShading: true }) }
+  for (const m of Object.values(all)) {
+    m.positionNode = positionLocal.add(vec3(0, cameraPosition.distance(positionWorld).sub(beyond).max(0).mul(share), 0))
+    // shadows are drawn as seen from the sun, which is always far away
+    m.castShadowPositionNode = positionLocal
+  }
+  return all
+}
 
 /** geometry of a piece, shared by all who show it */
 const shared = new Map<string, Record<string, THREE.BufferAttribute>>()
@@ -85,7 +96,6 @@ export const forget = (o: THREE.Mesh, shape = true) => { if (shape) o.geometry.d
 
 /** what is always drawn, and what only close by */
 export interface Load { triangles: number; bytes: number; calls: number }
-const FAR_LEAF = new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true })
 const FAR_TREE = new THREE.IcosahedronGeometry(.5, 0).scale(.62, .62, .62).translate(0, .62, 0)
 
 /** Joins the surfaces of several buildings, packed into 32 bytes a corner. Quads share their corners. */
@@ -117,16 +127,16 @@ const pack = (kits: Kit[]) => {
 export class Block {
   group = new THREE.Group(); near = new THREE.Group(); far = new THREE.Group(); middle = new THREE.Vector3(); radius = 0
   weight = { near: { triangles: 0, bytes: 0, calls: 0 } as Load, far: { triangles: 0, bytes: 0, calls: 0 } as Load }
-  private make: (far: boolean) => Kit[]; private hull?: Solid
+  private make: (far: boolean) => Kit[]; private hull?: Solid; private mats: Mats
 
   /** `make` runs again when the details are needed, so that they take no memory until then */
-  constructor(make: (far: boolean) => Kit[]) {
-    this.make = make
+  constructor(make: (far: boolean) => Kit[], mats = materials()) {
+    this.make = make; this.mats = mats
     const kits = make(true), g = pack(kits)
     this.middle.copy(g.boundingSphere!.center); this.radius = g.boundingSphere!.radius
-    this.far.add(new THREE.Mesh(g, materials().far))
+    this.far.add(new THREE.Mesh(g, mats.far))
     const trees = kits.flatMap(k => [...k.pieces.values()]), n = trees.reduce((s, t) => s + t.hue.length / 4, 0)
-    for (const m of this.instances(FAR_TREE.clone(), trees, FAR_LEAF, true)) this.far.add(m)
+    for (const m of this.instances(FAR_TREE.clone(), trees, mats.leaf, true)) this.far.add(m)
     this.weight.far = { triangles: g.index!.count / 3 + n * 20, bytes: bytes(g) + n * 76, calls: this.far.children.length }
     for (const o of this.far.children) o.castShadow = o.receiveShadow = true
     this.group.add(this.far, this.near); this.near.visible = false
@@ -146,7 +156,7 @@ export class Block {
   }
   /** adds the pieces when the camera comes close for the first time */
   private detail() {
-    const all = new Map<string, { at: number[]; hue: number[] }[]>(), { fit, near } = materials()
+    const all = new Map<string, { at: number[]; hue: number[] }[]>(), { fit, near } = this.mats
     const kits = this.make(false), walls = pack(kits)
     for (const k of kits) for (const [name, p] of k.pieces) { const l = all.get(name); if (l) l.push(p); else all.set(name, [p]) }
     const wall = new THREE.Mesh(walls, near); wall.castShadow = wall.receiveShadow = true; this.near.add(wall)

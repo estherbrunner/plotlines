@@ -73,11 +73,17 @@ export const radius = (arms: Arm[]) => arms.some(a => a.plan.lanes > 1) ? 17 : 1
 /** how deep a crossing for pedestrians is, and from there to where cars stop */
 export const ZEBRA = 3.4, STOP = 1.2
 
-/** sorts the arms and finds out where the junction ends on each of them, so that corners are round */
-export const junction = (x: number, y: number, arms: Arm[], rule: Rule): Junction => {
+/** radius of a roundabout that leaves the plots at its corners alone: where only three streets meet, or narrow ones, it is a small one */
+export const snug = (arms: Arm[]) => {
+  const room = arms.map((a, i) => { const b = arms[(i + 1) % arms.length], t = full(b.angle - a.angle), e = a.plan.edge, f = b.plan.edge; return t > 2.9 || t < .05 ? Math.min(e, f) : Math.hypot((f + e * Math.cos(t)) / Math.sin(t), e) })
+  return Math.max(7.5, Math.min(radius(arms), ...room.map(r => r - 1.6)))
+}
+
+/** Sorts the arms and finds out where the junction ends on each of them, so that corners are round. `tight`: a roundabout has to do without land from the corner plots. */
+export const junction = (x: number, y: number, arms: Arm[], rule: Rule, tight = false): Junction => {
   for (const a of arms) { const [px, py] = a.line.spot(Math.min(14, a.line.long / 2)); a.angle = Math.atan2(py - y, px - x); a.s = 1 }
   arms.sort((a, b) => a.angle - b.angle)
-  const R = radius(arms)
+  const R = tight ? snug(arms) : radius(arms)
   if (arms.length > 1) for (const [i, a] of arms.entries()) {
     const b = arms[(i + 1) % arms.length], t = full(b.angle - a.angle)
     if (t > 2.9 || t < .05) continue
@@ -96,6 +102,11 @@ export const bend = (a: readonly number[], b: readonly number[], n = 8): Point[]
   const cx = ax + aux * s, cy = ay + auy * s
   return Array.from({ length: n + 1 }, (_, k) => { const q = k / n, p = 1 - q; return [p * p * ax + 2 * p * q * cx + q * q * bx, p * p * ay + 2 * p * q * cy + q * q * by] as const })
 }
+/** the kerb of an arm as it widens towards a roundabout, from where the junction ends; side 1 is to the right of whoever leaves */
+export const flare = (j: Junction, a: Arm, side: number): Point[] => {
+  const c = a.plan.kerb, p = a.line.spot(a.s, c * side), w = a.angle + side * (Math.asin(Math.min(1, c / j.R)) + 5 / j.R), q = [j.x + j.R * Math.cos(w), j.y + j.R * Math.sin(w)], m = a.line.spot(Math.sqrt(j.R ** 2 - Math.min(c, j.R) ** 2) + .5, c * side)
+  return Array.from({ length: 9 }, (_, k) => { const t = k / 8, u = 1 - t; return [u * u * p[0] + 2 * u * t * m[0] + t * t * q[0], u * u * p[1] + 2 * u * t * m[1] + t * t * q[1]] as const })
+}
 /** the roadway of a junction */
 export const floor = (j: Junction): Point[][] => {
   const { arms } = j
@@ -103,9 +114,8 @@ export const floor = (j: Junction): Point[][] => {
   const ring = (r: number): Point[] => Array.from({ length: 48 }, (_, k) => [j.x + r * Math.cos(k * Math.PI / 24), j.y + r * Math.sin(k * Math.PI / 24)] as const)
   return [ring(j.R), ...arms.flatMap(a => {
     const c = a.plan.kerb, half = a.line.beside(-c, 0, a.s), other = a.line.beside(c, 0, a.s).reverse()
-    // the kerbs widen towards the ring
-    const flare = [-1, 1].map((side): Point[] => { const p = a.line.spot(a.s, c * side), w = a.angle + side * (Math.asin(Math.min(1, c / j.R)) + 5 / j.R), q = [j.x + j.R * Math.cos(w), j.y + j.R * Math.sin(w)] as const, m = a.line.spot(Math.sqrt(j.R ** 2 - Math.min(c, j.R) ** 2) + .5, c * side), curve = Array.from({ length: 9 }, (_, k) => { const t = k / 8, u = 1 - t; return [u * u * p[0] + 2 * u * t * m[0] + t * t * q[0], u * u * p[1] + 2 * u * t * m[1] + t * t * q[1]] as const }); return [...curve, a.line.spot(j.R * .6, 0).slice(0, 2) as unknown as Point, a.line.spot(a.s, 0).slice(0, 2) as unknown as Point] })
-    return [[...half, ...other], ...flare]
+    const at = (s: number): Point => { const q = a.line.spot(s); return [q[0], q[1]] }
+    return [[...half, ...other], ...[-1, 1].map(side => [...flare(j, a, side), at(j.R * .6), at(a.s)])]
   })]
 }
 /** which arms have a crossing for pedestrians: where cars have to stop anyway, and once over the main street */

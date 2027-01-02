@@ -106,6 +106,8 @@ The street pattern stays as it is (Esther, 2026-12-28). Widening works: of 348 j
 - [ ] T107 Roads to other towns take credible routes (Esther, `inbox/2026-12-29-132403-…`, city 1, year 209). The road leaving in the south-east follows the coast, turns north through a side valley past three lakes and ends in a tunnel, though the land looks flat enough for a direct way along the coast or past the first lake. Find out where it is meant to lead, and what makes the direct way dearer. Saved cities keep the roads they have, or can no longer be opened: check first.
 - [ ] T113 Realistic streets and traffic (Esther, 2026-12-29). A direction for now, to be split into tasks that can be tested one by one. A first order:
   - Streets drawn with lanes, pavements and pedestrian crossings, at widths that match the lanes the simulation counts. The building line keeps the room for them. Before it is widened, a main street leaves a narrow green gap to the front gardens (Esther, 2026-12-30): the street should reach the gardens at any width.
+    - Drawn in the city view since 2027-01-02 (branch `streets`), with kerbs, cycle and bus lanes, parked cars, trees, crossings, signals and roundabouts.
+    - Left: parked cars and trees can stand in front of garage doors and drives, as only lanes are kept free. Roads to other towns are still plain bands (T107).
   - Public buildings keep their distance from their own street only, not from a second street at a corner (left over from T112).
   - Junctions: roundabouts, traffic signals, right of way. First drawn, then with an effect on how many cars get through.
   - Cars, lorries and buses that follow lanes and wait at junctions, so that jams can be seen where the simulation has them. Watch the speed in large cities.

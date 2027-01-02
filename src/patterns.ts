@@ -8,7 +8,7 @@ import { park } from './park.ts'
 import { ASPHALT, BRICK, CONCRETE, GLASS, GRASS, GRAVEL, Kit, METAL, PAVING, PLAIN, PLASTER, SEAM, TILES, WATER, WOOD, rgb, type Opening, type Rgb, type V3 } from './kit.ts'
 
 /** a plot as the simulation knows it: corners x, z (two at the street, then the two at the back), share under the building, floors */
-export interface Site { poly: ArrayLike<number>; share: number; floors: number; seed: number; height: (x: number, z: number) => number; /** where the sun stands at noon, as a unit vector on the map */ sun: readonly [number, number]; /** where on the plot one may build, if not everywhere */ room?: Room; /** a shop at the street; flats have one unless it says no */ shop?: boolean; /** what offices are used for, if not for offices */ trade?: 'lab' | 'works' | 'primary' | 'secondary' | 'vocational' | 'branch'; /** which part of a public building this is */ civic?: Civic; /** the plot lies in a hole cut out of the land */ rim?: boolean; /** the ground that belongs to it, if that reaches beyond the four corners */ yard?: Yard; /** the same with fewer bends */ rough?: Yard
+export interface Site { poly: ArrayLike<number>; share: number; floors: number; seed: number; height: (x: number, z: number) => number; /** whether a street with its pavements lies there, which needs no ground from the plot */ paved?: (x: number, z: number) => boolean; /** where the sun stands at noon, as a unit vector on the map */ sun: readonly [number, number]; /** where on the plot one may build, if not everywhere */ room?: Room; /** a shop at the street; flats have one unless it says no */ shop?: boolean; /** what offices are used for, if not for offices */ trade?: 'lab' | 'works' | 'primary' | 'secondary' | 'vocational' | 'branch'; /** which part of a public building this is */ civic?: Civic; /** the plot lies in a hole cut out of the land */ rim?: boolean; /** the ground that belongs to it, if that reaches beyond the four corners */ yard?: Yard; /** the same with fewer bends */ rough?: Yard
   /** where the building stands, if not where its plot would have it, as after the plot was made smaller, or for one of the sections of a long building, the height of its ground floor, and the sections next to it */ body?: Footprint; floor?: number; joints?: Joint[] }
 /** where a section meets the next one: the edge of its plot, left (-1) or right as seen from the street, and how many floors higher the other one stands */
 interface Joint { edge: number; side: number; rise: number }
@@ -152,9 +152,14 @@ export class Lot {
       this.kit.flat(turning(shape.flat()) < 0 ? sheet : sheet.reverse(), GRASS, LAWN)
     }
     // the strips beyond the border meet where it bends
-    const E = this.edges, corner = E.map((e, i) => { const p = E[(i + E.length - 1) % E.length]; if (Math.hypot(p.b[0] - e.a[0], p.b[1] - e.a[1]) > .02) return [e.nx, e.nz]; const x = e.nx + p.nx, z = e.nz + p.nz, q = Math.max(.6, (x * x + z * z) / 2); return [x / q, z / q] })
-    E.forEach(({ a, b, side, nx, nz, l }, k) => {
-      const n = Math.ceil(l / (this.kit.far ? 12 : 5)), turn = (b[0] - a[0]) * nz - (b[1] - a[1]) * nx < 0, [ax, az] = corner[k], next = E[(k + 1) % E.length], [bx, bz] = Math.hypot(next.a[0] - b[0], next.a[1] - b[1]) > .02 ? [nx, nz] : corner[(k + 1) % E.length]
+    const E = this.edges
+    // just beyond the border, where a pavement may begin
+    const street = ({ a, b, nx, nz, l }: Edge, t: number) => { const s = clamp(t, Math.min(.5, .5 / l), Math.max(.5, 1 - .5 / l)), [X, , Z] = this.kit.out([a[0] + (b[0] - a[0]) * s - nx, 0, a[1] + (b[1] - a[1]) * s - nz]); return !!this.site.paved?.(X, Z) }
+    const own = (p: Edge, e: Edge) => Math.hypot(p.b[0] - e.a[0], p.b[1] - e.a[1]) > .02 || street(p, 1) !== street(e, 0)
+    const corner = E.map((e, i) => { const p = E[(i + E.length - 1) % E.length]; if (own(p, e)) return [e.nx, e.nz]; const x = e.nx + p.nx, z = e.nz + p.nz, q = Math.max(.6, (x * x + z * z) / 2); return [x / q, z / q] })
+    E.forEach((edge, k) => {
+      const { a, b, side, nx, nz, l } = edge
+      const n = Math.ceil(l / (this.kit.far ? 12 : 5)), turn = (b[0] - a[0]) * nz - (b[1] - a[1]) * nx < 0, [ax, az] = corner[k], next = E[(k + 1) % E.length], [bx, bz] = own(edge, next) ? [nx, nz] : corner[(k + 1) % E.length]
       const at = (t: number, mid: number): V3[] => {
         const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, ux = ax + (bx - ax) * t, uz = az + (bz - az) * t, h = this.natural(x, z) + .06, X = x - ux * 1.8, Z = z - uz * 1.8, s = t + (mid - t) * .02, G = this.ground(a[0] + (b[0] - a[0]) * s + ux * .05, a[1] + (b[1] - a[1]) * s + uz * .05)
         // the skirt stays behind walls that hold back the ground, and the strip behind those of a cutting
@@ -166,7 +171,7 @@ export class Lot {
       for (let i = 0; i + 1 < ts.length; i++) {
         const mid = (ts[i] + ts[i + 1]) / 2, p = at(ts[i], mid), q = at(ts[i + 1], mid)
         for (const [s, kind, tint] of [[0, GRAVEL, earth], [1, GRASS, LAWN]] as const) {
-          if (s && this.site.joints?.some(j => j.edge === side)) continue
+          if (s && (this.site.joints?.some(j => j.edge === side) || street(edge, ts[i]) && street(edge, ts[i + 1]))) continue
           if (!s && Math.max(p[0][1] - p[1][1], q[0][1] - q[1][1]) < .03) continue
           const f = [p[s + 1], q[s + 1], q[s], p[s]]; this.kit.flat(turn ? f : f.reverse(), kind, tint)
         }
