@@ -200,7 +200,7 @@ The figures below are from before `6deabf3` (2026-12-31), which brought side str
 | Word | Meanings |
 | --- | --- |
 | `settle` | sell a block (`blocks`), lay out a large plot (`map`), divide all streets (`sim`), close the month (`services`), write off a loan (`bank`) |
-| `LANE` | kind of border (`blocks`), metres added by a widening (`streets`) |
+| `LANE` | kind of border (`blocks`), metres added by most widenings (`streets`; the width of a street comes from `broad`) |
 | `FRONT` | depth of a usual plot (`sim`), distance of a house from its front (`footprint`) |
 | `BEHIND` | depth to leave behind a plot (`sim`), distances of a remote site (`map`) |
 | `lot` | four corners in a plot (`parcels`), plots to join (`services`), ground of a pattern (`patterns`) |

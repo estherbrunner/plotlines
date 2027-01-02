@@ -1,7 +1,7 @@
 import { Accounts, BUILDING, CULTURE, DEPARTMENTS, EDUCATION, FINANCE, INCOME, PLANNING, REPAID, REPAIRS, RUNNING, SOCIAL, STAFF, SUPPORT, TRANSPORT } from './accounts.ts'
 import { Rng, hash, unit as h01 } from './rng.ts'
 import { CityMap, extent, BLOCK, ENOUGH, TILE, type Lot } from './map.ts'
-import { HALF, LANE, WIDENINGS, type Branch } from './streets.ts'
+import { broad, HALF, WIDENINGS, type Branch } from './streets.ts'
 import { hidden, lot, odd, stretch } from './parcels.ts'
 import { area as extentOf, hollow, STEPPED, type Piece } from './blocks.ts'
 import { Bank, BRIDGE } from './bank.ts'
@@ -322,7 +322,7 @@ export class Sim {
     for (let e = 0; e < m.links; e++) if (m.trunk[e]) { reached[m.from[e]] = 1; if (this.open[m.ltile[e]]) this.nodeOpen[m.from[e]] = 1 }
     reached[m.centre] = this.nodeOpen[m.centre] = 1
     this.traffic = new Traffic(m, reached)
-    m.half = e => HALF[m.major[e]] + LANE * this.traffic.lanes[e]
+    m.half = e => broad(m.major[e], this.traffic.lanes[e])
     this.bLand = f32(B)
     this.into = m.into
     // enough for most cities; `room` makes more
@@ -2520,12 +2520,18 @@ export class Sim {
     t.rebuilt(m.from[e]); t.rebuilt(m.to[e])
     const margins = m.margin(e, m.half(e))
     for (const { p, lost } of margins) {
-      const x = this.stripPrice(p, lost), own = this.plotOwner(p), left = 1 - lost / m.area[p]
+      const x = this.stripPrice(p, lost), own = this.plotOwner(p)
       this.pool -= x; if (own >= 0) this.hCash[own] += x; else this.fromOutside(-x)
-      this.bLand[p] *= left; this.bCover[p] /= left; for (const j of this.projects) if (j.plot === p) j.cover /= left
+      this.shrink(p, lost)
     }
     m.cede(e, margins)
   }
+  /** Saved cities: the third widening of a main street took less land once. The plots give up what is missing. */
+  caughtUp() {
+    const { map: m, traffic: t } = this
+    for (let e = 0; e < m.links; e += 2) if (m.major[e] && t.lanes[e] === WIDENINGS) { const more = m.margin(e, m.half(e)); if (!more.length) continue; for (const { p, lost } of more) this.shrink(p, lost); m.cede(e, more) }
+  }
+  private shrink(p: number, lost: number) { const left = 1 - lost / this.map.area[p]; this.bLand[p] *= left; this.bCover[p] /= left; for (const j of this.projects) if (j.plot === p) j.cover /= left }
   /** what the owner of a plot wants for it */
   asks(q: number) { return this.worth(q) * ASK }
   /** Would a larger building on this plot and those next door earn more, after paying the neighbours what they ask? Looks along the street, the cheaper side first. */

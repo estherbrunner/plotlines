@@ -8,7 +8,7 @@ export interface Line { id: number; /** 0 bus, 1 tram, 2 metro */ mode?: number;
 /** worth: to its riders a month beyond their fares; net: to the city as a whole, costs taken off */
 export interface Plan { mode?: number; stops: number[]; every: number; worth: number; riders: number; drivers: number; buses: number; net: number }
 /** What a driver less is worth a month to those who still drive: in the rush, everybody behind waits for each car, so it is several times the delay each driver has themselves. */
-const SPARED = 100
+export const SPARED = 100
 
 /** seats and standing room; a round trip carries most people one way only */
 const ROOM = 80
@@ -75,6 +75,34 @@ export class Buses {
   }
   /** minutes a bus needs from one end to the other */
   length(stops: number[], mode = 0) { const { slower, halt } = MODES[mode]; let x = 0; for (let i = 1; i < stops.length; i++) x += this.leg(stops[i - 1], stops[i], mode) * slower + halt; return x }
+  /** the links from stop to stop, in the direction of travel */
+  private links(a: number, b: number) { const { map: m, traffic: t } = this.sim, out: number[] = []; for (let n = a; n !== b && out.length < 400;) { const e = t.next[b * m.nodes + n]; if (e < 0) break; out.push(e); n = m.to[e] } return out }
+  /** Who rides along each link to work, and whom a faster bus could win over: how many minutes it would have to gain on their way, and the links on it. Both from a sample; each stands for `step` people. */
+  demand(): { load: Float64Array; drivers: { lack: number; links: number[] }[]; step: number } {
+    const { sim, ride, first, second } = this, { map: m } = sim, S = this.stops.length, lines = this.running, load = new Float64Array(m.links), drivers: { lack: number; links: number[] }[] = [], known = new Map<number, number[]>(), legs = new Map<number, number[]>()
+    const step = Math.max(1, sim.pTop / 12000 | 0)
+    const along = (l: Line, a: number, b: number) => { const i = l.stops.indexOf(a), j = l.stops.indexOf(b), out: number[] = []; if (i < 0 || j < 0 || l.mode) return out; for (let k = i, d = j > i ? 1 : -1; k !== j; k += d) { const key = l.stops[k] * m.nodes + l.stops[k + d]; let x = legs.get(key); if (!x) legs.set(key, x = this.links(l.stops[k], l.stops[k + d])); out.push(...x) } return out }
+    const way = (p: number, q: number) => {
+      const key = p * S + q; let x = known.get(key); if (x) return x
+      const l = lines[first[key]], k = lines[second[key]], a = this.stops[p], b = this.stops[q]
+      if (!l) x = []; else if (!k) x = along(l, a, b)
+      else { let at = -1, least = Infinity; for (const s of l.stops) if (k.stops.includes(s)) { const c = this.stops.indexOf(s), y = ride[p * S + c] + ride[c * S + q]; if (y < least) { least = y; at = s } } x = at < 0 ? [] : [...along(l, a, at), ...along(k, at, b)] }
+      known.set(key, x); return x
+    }
+    if (S && ride.length === S * S) for (let i = sim.month % step; i < sim.pTop; i += step) {
+      const h = sim.pHh[i], f = sim.pFirm[i]
+      if (h < 0 || f < 0 || sim.hUnit[h] < 0 || !sim.pBus[i] && !sim.pCar[i]) continue
+      const a = sim.node(sim.hUnit[h]), b = sim.fNode[f]
+      let best = Infinity, p = -1, q = -1
+      for (let u = 0; u < 3; u++) { const c = this.stopAt(a, u); if (c >= 0) for (let v = 0; v < 3; v++) { const d = this.stopAt(b, v); if (d >= 0 && d !== c) { const x = this.footTo(a, u) + ride[c * S + d] + this.footTo(b, v); if (x < best) { best = x; p = c; q = d } } } }
+      if (p < 0 || best > 1e8) continue
+      if (sim.pBus[i]) for (const e of way(p, q)) load[e] += step
+      else { const c = sim.pMin[i], lack = best - c - (sim.drive(c) - sim.policy.fare) / MINUTE; if (lack < 15) drivers.push({ lack: Math.max(0, lack), links: way(p, q) }) }
+    }
+    return { load, drivers, step }
+  }
+  /** seconds a bus stands in jams on link e */
+  stuck(e: number) { const { map: m, traffic: t } = this.sim; return BUSWAY[m.major[e]][t.lanes[e]] ? 0 : Math.max(0, t.T[e] - t.free[e]) * SLOWER }
   /** the streets a line runs along */
   way(stops: number[]) {
     const { map: m, traffic: t } = this.sim, out: number[] = []
@@ -85,6 +113,7 @@ export class Buses {
   /** How many buses each line gets, and how long everybody rides: in the same jams as the cars. `room`: buses the depots hold; `service`: how often they should run, 1 = as usual; `staffed`: share of the drivers needed. */
   step(room: number, service: number, staffed: number) {
     const { sim } = this, { map: m, traffic: t, month } = sim, lines = this.running, N = m.nodes
+    if (month % 3 === 0 || !lines.length) { t.served.fill(0); for (const l of lines) if (!l.mode) for (const e of this.way(l.stops)) t.served[e] = t.served[e ^ 1] = 1 }
     if (!lines.length) { this.stops = []; return }
     if (this.ride.length) {
       const on = new Float64Array(lines.length)
@@ -125,7 +154,7 @@ export class Buses {
     const { sim } = this, { map: m, traffic: t } = sim, N = m.nodes
     for (const l of this.running) if (!l.mode) for (const way of [l.stops, [...l.stops].reverse()]) for (let at = 21600 + l.id * 97 % 300; at < 79200; at += l.every * 60) {
       let x = at
-      for (let i = 1; i < way.length; i++) { t.add(way[i - 1], way[i], x | 0); x += t.time[way[i] * N + way[i - 1]] * SLOWER + HALT * 60 }
+      for (let i = 1; i < way.length; i++) { t.add(way[i - 1], way[i], x | 0, 1); x += t.time[way[i] * N + way[i - 1]] * SLOWER + HALT * 60 }
     }
   }
   get legs() { return this.running.reduce((s, l) => s + 2 * l.stops.length * Math.ceil(960 / l.every + 1), 0) }

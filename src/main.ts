@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { broad } from './streets.ts'
 import { inCharge, BUILDING, DEPARTMENTS, FINANCE, INCOME, ITEMS, REPAID, REPAIRS, RENEWALS, RUNNING, STAFF, SUPPORT, CULTURE, EDUCATION, HEALTH, LEAST, PLANNING, SECURITY, SOCIAL, TRANSPORT, UTILITIES } from './accounts.ts'
 import { AWAY } from './court.ts'
 import { GOALS, KINDS, ESSENTIAL, PARK, LANDMARK, STREET, CROSSING, BUS, PRISON, COURT, HALL, VOCATIONAL, UNIVERSITY } from './services.ts'
@@ -434,7 +435,7 @@ const draw = () => {
   if (land) { ctx.drawImage(land, 0, 0, map.size, map.size); ctx.fillStyle = dark ? '#1b1d2466' : '#ffffff26'; ctx.fillRect(0, 0, map.size, map.size); if (view) { dying(view.alive); ctx.drawImage(water!, 0, 0, map.size, map.size) } }
   else { ctx.fillStyle = field; ctx.fillRect(0, 0, map.size, map.size) }
   if (view) {
-    const wide = (e: number) => (major[e] ? 14 : 9) + 3 * view!.lanes[e]
+    const wide = (e: number) => broad(major[e], view!.lanes[e]) * 2 - (major[e] ? 2 : 1)
     ctx.strokeStyle = dark ? '#444a58' : '#ffffff'
     for (let e = 0; e < major.length; e += 2) if (view.built[e] === 1 && !over[e]) { ctx.lineWidth = Math.max(wide(e), .8 / scale); ctx.stroke(streets[e >> 1]) }
     // traffic
@@ -668,7 +669,7 @@ const saving = () => {
 }
 const hectares = (m2: number) => m2 < 1000 ? `${num(m2)} m²` : `${(m2 / 1e4).toFixed(1)} ha`
 const per = (k: number) => KINDS[k]?.users ?? 'people'
-const brings = (s: SiteInfo, k: number, est = (x: number, of: string) => span(x, `${of} ${s.name} ${s.plots[0] ?? s.links[0] ?? ''}`, num)) => s.bus ? `A bus every ${s.bus.every} minutes for about ${est(s.bus.riders, 'riders')} commuters, ${s.bus.drivers ? `${est(s.bus.drivers, 'riders')} of whom drive today` : 'none of whom drive today'}. Costs ${est(s.monthly, 'upkeep')} a month, and passes bring in ${est(s.bus.riders * val('fare'), 'riders')}.` : s.what === 'extend' && s.name.includes('depot') ? 'Room for more buses, so that another line can follow.' : s.what === 'bridge' || s.what === 'tunnel' ? `${s.opens > 5000 ? `Opens up ${num(s.opens / 10000)} hectares to build on` : `Saves about ${est(s.gain, 'gain')} hours of travel a month`} and opens in ${s.what === 'tunnel' ? 'three' : 'two'} years. Upkeep ${est(s.monthly, 'upkeep')} a month.` : s.what === 'widen' ? `Saves drivers about ${est(s.gain * .5, 'gain')} hours a month.${s.strips > .02 * s.price ? ` ${million(s.strips)} of the price buys strips of the plots beside it.` : ''} Upkeep ${est(s.monthly, 'upkeep')} a month.`
+const brings = (s: SiteInfo, k: number, est = (x: number, of: string) => span(x, `${of} ${s.name} ${s.plots[0] ?? s.links[0] ?? ''}`, num)) => s.bus ? `A bus every ${s.bus.every} minutes for about ${est(s.bus.riders, 'riders')} commuters, ${s.bus.drivers ? `${est(s.bus.drivers, 'riders')} of whom drive today` : 'none of whom drive today'}. Costs ${est(s.monthly, 'upkeep')} a month, and passes bring in ${est(s.bus.riders * val('fare'), 'riders')}.` : s.what === 'extend' && s.name.includes('depot') ? 'Room for more buses, so that another line can follow.' : s.what === 'bridge' || s.what === 'tunnel' ? `${s.opens > 5000 ? `Opens up ${num(s.opens / 10000)} hectares to build on` : `Saves about ${est(s.gain, 'gain')} hours of travel a month`} and opens in ${s.what === 'tunnel' ? 'three' : 'two'} years. Upkeep ${est(s.monthly, 'upkeep')} a month.` : s.what === 'widen' ? `${s.lane ? `Saves bus riders about ${est(s.lane.hours, 'hours')} hours a month${s.lane.drivers ? `, and about ${est(s.lane.drivers, 'riders')} drivers would change to the bus` : ''}.` : `Saves drivers about ${est(s.gain * .5, 'gain')} hours a month.`}${s.strips > .02 * s.price ? ` ${million(s.strips)} of the price buys strips of the plots beside it.` : ''} Upkeep ${est(s.monthly, 'upkeep')} a month.`
   : s.what === 'patch' ? 'Buys a few more years.' : s.what === 'renew' ? 'As good as new.' : s.what === 'cleaner' ? 'As good as new, cleaner and cheaper to run.'
   : s.what === 'rebuild' && k === HALL ? `Desks for ${num(s.room)} people in all, as good as new. The old one stays open while it is built. About ${est(s.monthly, 'upkeep')} a month to run.`
   : s.what === 'rebuild' ? `Room for ${num(s.room)} ${per(k)} in all, as good as new. The old one stays open while it is built.${s.closes ? ` ${s.closes === 1 ? 'Another small one closes' : `${s.closes} other small ones close`} when it opens, and the land is sold.` : ''} About ${est(s.monthly / s.room * 1000, 'upkeep')} a month to run per 1,000 ${per(k)}.`
@@ -683,6 +684,7 @@ const why = (p: Proposal) => p.topic === 'renew' ? `${p.name}: condition ${Math.
   : p.topic === 'better' ? `${p.name}: works well, but costs a lot to run and fills the air with fumes. A cleaner one would pay for itself within fifteen years.`
   : p.topic === 'replace' ? `Several small ones serve ${num(p.pop)} ${per(p.kind)}. A larger one would cost less over fifteen years, counting repairs, land and trouble for the neighbours.`
   : p.kind === LANDMARK ? `${p.sites[0].what === 'extend' ? 'All landmarks stand, and the city can afford to extend one.' : 'The city can afford something to be proud of.'} Visitors spend their money in hotels, restaurants and shops, so little of it reaches the city itself.`
+  : p.kind === STREET && p.sites[0].lane ? `Buses stand in the jams here. ${num(p.sites[0].lane.riders)} commuters ride along the busiest stretch.`
   : p.kind === STREET ? `Drivers would save about ${num(p.far)} hours a month ${p.cap > 1 ? `at these ${num(p.cap)} jams` : 'at this jam'}.`
   : p.kind === BUS ? `The minister of transport sees where a bus would be quicker than walking or driving.${p.doubt ? ' It costs more than it brings: ways are short, and driving is cheap. Cheaper passes or a charge on commuting by car would fill it, see Taxes and rules.' : ''}`
   : p.kind === CROSSING ? (p.sites[0].what === 'tunnel' ? 'A hill stands in the way of many commuters.' : p.sites[0].opens > 5000 ? 'Little land is left on this side of the water.' : 'Many people take a long way round to the next bridge, or work on their own side of the water because of it.')

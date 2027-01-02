@@ -133,7 +133,7 @@ const load = async (slot: Slot, month: number) => {
     const seen = found(kept.options, kept.land, slot === 'city')
     // until 2026-12-31 the number also counted the plots at the founding
     if (kept.ground.startsWith('land') && ground !== kept.ground) throw new Unreadable('the land has another shape')
-    thaw(sim!, kept.sim, [sim!.map.ground]); sim!.map.rim(); sim!.traffic.caughtUp(); if (!sim!.bikes.known) sim!.bikes.step(sim!.month, true); deeds = kept.deeds
+    thaw(sim!, kept.sim, [sim!.map.ground]); sim!.map.rim(); sim!.traffic.caughtUp(); sim!.caughtUp(); if (!sim!.bikes.known) sim!.bikes.step(sim!.month, true); deeds = kept.deeds
     chart(sim!, seen, true)
     if (slot === 'city') show(sim!, [], 0)
   } catch (e) { sim = undefined; send({ type: 'unreadable', text: String(e) }) }

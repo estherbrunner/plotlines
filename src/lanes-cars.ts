@@ -77,7 +77,7 @@ export class Cars {
   /** Cars on the roads together. `each`: cars an hour here for each car a day in the count. */
   crowd(each: number) { this.want = Math.min(1600, Math.round(this.weights[this.weights.length - 1] / 3600 * each * 1.25)); while (this.all.length > this.want) this.leave(this.all[this.rng.next() * this.all.length | 0]); for (let k = 0; k < 40 && this.all.length < this.want; k++) this.enter() }
   private enter() {
-    const x = this.rng.next() * this.weights[this.weights.length - 1], w = this.ways[this.weights.findIndex(v => v >= x)], lane = this.rng.next() * w.lanes | 0, u = this.rng.next(), bus = w.major && u < .03, long = bus ? 12 : u < .1 ? 8.5 : 4.4
+    const x = this.rng.next() * this.weights[this.weights.length - 1], w = this.ways[this.weights.findIndex(v => v >= x)], pos = this.rng.next(), u = this.rng.next(), bus = w.major && u < .03, side = this.bus(w), lane = side && bus ? 0 : side + pos * (w.lanes - side) | 0, long = bus ? 12 : u < .1 ? 8.5 : 4.4
     const s = w.s + long + this.rng.next() * Math.max(0, w.e - w.s - long - 8), q = w.queues[lane], k = q.findIndex(c => c.s < s), ahead = q[k < 0 ? q.length - 1 : k - 1], back = k < 0 ? undefined : q[k]
     if (w.e - w.s < long + 12 || ahead && ahead.s - ahead.long < s + 5 || back && back.s > s - long - 8) return
     const c: Car = { way: w, lane, s, v: 5, long, kind: bus ? 2 : u < .1 ? 1 : 0, hue: this.rng.next() * 8 | 0, on: false, aside: 0, wait: 0, age: 0, halt: -1, rest: 0 }
@@ -90,7 +90,7 @@ export class Cars {
   }
   /** where to go at the next junction: as the count has it */
   private aim(c: Car, stay = false) {
-    const n = this.nodes[c.way.to], out = this.exits(n, c.way).filter(w => (c.kind < 2 || w.major) && (!stay || this.lanesFor(c.way, w)[0] <= c.lane && this.lanesFor(c.way, w)[1] >= c.lane))
+    const n = this.nodes[c.way.to], out = this.exits(n, c.way).filter(w => (c.kind < 2 || w.major) && (!stay || this.lanesFor(c.way, w, c.kind)[0] <= c.lane && this.lanesFor(c.way, w, c.kind)[1] >= c.lane))
     let x = this.rng.next() * out.reduce((a, w) => a + w.flow + 1, 0)
     if (out.length || !stay) c.next = out.find(w => (x -= w.flow + 1) <= 0) ?? out[0]
     if (!c.next && c.kind === 2) c.next = this.exits(n, c.way)[0]
@@ -99,7 +99,9 @@ export class Cars {
   private turn(w: Way, to: Way): -1 | 0 | 1 { const t = turnOf(this.nodes[w.to].j.arms.find(a => a.link === to.id)!.angle - w.arm.angle - Math.PI); return this.nodes[w.to].j.arms.length < 3 ? 0 : t > .6 ? 1 : t < -.6 ? -1 : 0 }
   private pocket(w: Way) { const { j } = this.nodes[w.to]; return w.middle > 0 && j.arms.length > 2 && j.rule !== 'round' }
   /** the lanes from which one gets there */
-  private lanesFor(w: Way, to: Way): [number, number] { const t = this.turn(w, to), k = w.lanes; return t < 0 ? this.pocket(w) ? [k, k] : [k - 1, k - 1] : t > 0 ? [0, 0] : [0, this.own(w) && !this.pocket(w) ? k - 2 : k - 1] }
+  /** the lane at the kerb is for buses only; cars turn right from the one beside it */
+  private bus(w: Way) { return +(w.major > 0 && w.arm.times === 3) }
+  private lanesFor(w: Way, to: Way, kind: number): [number, number] { const t = this.turn(w, to), k = w.lanes; return t < 0 ? this.pocket(w) ? [k, k] : [k - 1, k - 1] : t > 0 ? kind === 2 ? [0, 0] : [this.bus(w), this.bus(w)] : [kind === 2 ? 0 : this.bus(w), this.own(w) && !this.pocket(w) ? k - 2 : k - 1] }
   /** do those who turn left have a lane for themselves? */
   private own(w: Way) { return this.pocket(w) || w.lanes > 2 && this.nodes[w.to].j.rule === 'signals' }
   /** metres to the right of the middle line */
@@ -108,7 +110,7 @@ export class Cars {
   private path(n: Node, from: Way, lane: number, to: Way): Path {
     const id = `${from.id}/${lane}/${to.id}`, old = n.paths.get(id)
     if (old) return old
-    const turn = this.turn(from, to), into = turn > 0 ? 0 : turn < 0 ? to.lanes - 1 : Math.min(lane, to.lanes - 1), a = from.line.spot(from.e, this.out(from, lane)), b = to.line.spot(to.s, this.out(to, into)), { j } = n
+    const turn = this.turn(from, to), into = turn > 0 ? Math.min(lane, this.bus(to)) : turn < 0 ? to.lanes - 1 : Math.min(Math.max(lane, lane < this.bus(from) ? 0 : this.bus(to)), to.lanes - 1), a = from.line.spot(from.e, this.out(from, lane)), b = to.line.spot(to.s, this.out(to, into)), { j } = n
     let at: Point[], ring: Path['ring'], speed = turn ? 5 : 12
     if (j.rule === 'round') {
       // against the clock, seen from above
@@ -234,7 +236,7 @@ export class Cars {
   }
   /** changes lanes towards the one it needs, if there is a gap */
   private shift(c: Car) {
-    const w = c.way, [a, b] = this.lanesFor(w, c.next!), d = w.e - c.s
+    const w = c.way, [a, b] = this.lanesFor(w, c.next!, c.kind), d = w.e - c.s
     if (c.lane >= a && c.lane <= b) return
     const to = c.lane < a ? c.lane + 1 : c.lane - 1
     if (to === w.lanes && d > Math.min(45, (w.e - w.s) * .5)) return

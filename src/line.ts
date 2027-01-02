@@ -2,7 +2,7 @@ import { HALF, VERGE } from './streets.ts'
 import { FRONT, footprint, GAP, type Footprint } from './footprint.ts'
 
 /** nobody builds nearer to the middle of a side street or a main street, so that both can be widened later */
-export const LINE = [8, 13]
+export const LINE = [8, 14]
 
 /** what is asked of a map here: its streets, each stored twice, and their middle lines */
 export interface Ways { links: number; major: ArrayLike<number>; path: ArrayLike<number>; pathAt: ArrayLike<number>; pathTo: ArrayLike<number> }

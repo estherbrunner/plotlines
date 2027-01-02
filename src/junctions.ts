@@ -6,16 +6,16 @@ export const RIGHT = 0, YIELD = 1, SIGNALS = 2, ROUND = 3
 export const TUNE = { signals: 1, rush: 1, busways: false }
 /** One direction of a street that arrives at a junction. */
 export interface Leg { /** main streets 2, widened side streets 1, others 0 */ rank: number; major: number; times: number; /** vehicles an hour that arrive and that leave, at the busiest time */ q: number; out: number }
-/** lanes each way after 0 to 3 widenings, and whether there is one for turning left; side streets, then main streets */
-export const LANES = [[1, 1, 2, 2], [1, 1, 2, 2]], POCKET = [[0, 1, 0, 1], [0, 1, 1, 1]]
+/** Lanes for cars each way after 0 to 3 widenings. The last figure of a main street here and below: after the third, where no bus runs, so that cars use the bus lane too. And whether there is one for turning left; side streets, then main streets */
+export const LANES = [[1, 1, 2, 2], [1, 1, 2, 2, 3]], POCKET = [[0, 1, 0, 1], [0, 1, 1, 1, 1]]
 /** main streets keep their cycle lanes however often they are widened (Esther, 2027-01-01); the third time buses get a lane of their own */
 export const TRACK = [[0, 0, 0, 0], [1, 1, 1, 1]], BUSWAY = [[0, 0, 0, 0], [0, 0, 0, 1]]
 /** what a street between junctions can take, as a multiple of one that was never widened */
-export const BEAR = [[1, 1.3, 2, 2.5], [1, 1.3, 2.4, 2.4]]
+export const BEAR = [[1, 1.3, 2, 2.5], [1, 1.3, 2.4, 2.4, 3.4]]
 /** lanes that count at signals: whoever turns left without a lane of their own blocks the others */
-const SIGNAL = [[.5, .8, 1, 1.5], [.5, .8, 1.5, 1.5]]
+const SIGNAL = [[.5, .8, 1, 1.5], [.5, .8, 1.5, 1.5, 2.15]]
 /** vehicles an hour for a street that does not have to wait, and how much those who turn left hold up the others */
-const PASS = [[1500, 1600, 2800, 3000], [1600, 1700, 3000, 3000]], HOLD = [[8, 2, 4, 1], [8, 2, 1, 1]]
+const PASS = [[1500, 1600, 2800, 3000], [1600, 1700, 3000, 3000, 4500]], HOLD = [[8, 2, 4, 1], [8, 2, 1, 1, 1]]
 /** vehicles an hour that a junction takes where everybody gives way to the right */
 const SHARED = 1050
 /** seconds to get across an empty junction, and to go around where one may only turn right */

@@ -73,7 +73,8 @@ const draw = (streets: Street[], junctions: Junction[], plots: Plot[]) => {
     if (p.bays && !s.over) for (const side of p.bays > 1 ? [-1, 1] : [1]) for (let t = from + 6; t + 13 < to - 4; t += 19) { band('bay', l, side * p.kerb, side * (p.kerb + BAY), t, t + 13); const q = l.spot(t + 16, side * (p.kerb + BAY / 2)); disc('pit', q[0], q[1], .9); disc('tree', q[0], q[1], s.major ? 2.6 : 2.1) }
     else if (p.walk > 2.8 && !s.over) for (const side of [-1, 1]) for (let t = from + 6; t < to - 4; t += 16) { const q = l.spot(t, side * (p.kerb + .9)); disc('tree', q[0], q[1], 2.2) }
     // stops for buses
-    if (s.major) for (const [w, x] of [[l, s0], [l.back(), b.s]] as [Course, number][]) if (L - a.s - b.s > 75) band('bus', w, p.middle / 2 + p.wide * (p.lanes - 1) + .3, p.middle / 2 + p.wide * p.lanes - .2, x + 16, x + 31)
+    if (s.major && s.times === 3) for (const w of [l, l.back()]) band('bus', w, p.middle / 2 + p.wide * (p.lanes - 1) + .2, p.middle / 2 + p.wide * p.lanes - .1, w === l ? a.s : b.s, L - (w === l ? b.s : a.s))
+    else if (s.major) for (const [w, x] of [[l, s0], [l.back(), b.s]] as [Course, number][]) if (L - a.s - b.s > 75) band('bus', w, p.middle / 2 + p.wide * (p.lanes - 1) + .3, p.middle / 2 + p.wide * p.lanes - .2, x + 16, x + 31)
   }
   for (const j of junctions) {
     disc('walk', j.x, j.y, Math.max(...j.arms.map(a => a.plan.edge), 0)); if (j.rule === 'round' && j.arms.length > 2) disc('walk', j.x, j.y, j.R + 2.5)
@@ -137,8 +138,8 @@ const show = () => {
   } else $('why').textContent = ''
   if (s) {
     const p = s.plan, inUse = s.times ? `widened ${['', 'once', 'twice', 'three times'][s.times]}` : 'not widened', flow = s.flow[0] + s.flow[1]
-    rows('details', [[s.major ? 'Main street' : 'Side street', inUse], ['Between the plots', `${p.edge * 2} m`], ['Lanes each way', `${p.lanes}${p.middle ? ', and one to turn left' : ''}`], ['Cars a day in the count', num(flow)], ['Takes at most, about', `${num(90000 / (s.major ? 20 : 36) * BEAR[s.major][s.times] * 2)} a day`], ['A drive takes', `${(s.slow / 10).toFixed(1)} × the free time`]])
-    const half: [string, number, string][] = [['Pavement', p.walk, 'walk'], ['Parking, trees', p.bays ? BAY : 0, 'bay'], ['Cycle lane', p.cycle, 'cycle'], ...Array.from({ length: p.lanes }, (): [string, number, string] => ['Lane', p.wide, 'lane'])]
+    rows('details', [[s.major ? 'Main street' : 'Side street', inUse], ['Between the plots', `${p.edge * 2} m`], ['Lanes each way', `${s.major && s.times === 3 ? `${p.lanes - 1}, one for buses` : p.lanes}${p.middle ? ', and one to turn left' : ''}`], ['Cars a day in the count', num(flow)], ['Takes at most, about', `${num(90000 / (s.major ? 20 : 36) * BEAR[s.major][s.times] * 2)} a day`], ['A drive takes', `${(s.slow / 10).toFixed(1)} × the free time`]])
+    const half: [string, number, string][] = [['Pavement', p.walk, 'walk'], ['Parking, trees', p.bays ? BAY : 0, 'bay'], ['Cycle lane', p.cycle, 'cycle'], ...Array.from({ length: p.lanes }, (_, k): [string, number, string] => [s.major && s.times === 3 && !k ? 'Bus lane' : 'Lane', p.wide, 'lane'])]
     const other = [...half].reverse(); if (p.bays === 1) { half[0] = ['Pavement', p.walk + BAY, 'walk']; half[1] = ['', 0, ''] }
     $('section').replaceChildren(...[...half, ['Turning, trees', p.middle, 'green'] as [string, number, string], ...other].filter(x => x[1] > 0).map(([name, wide, kind]) => { const d = document.createElement('div'); d.className = kind; d.style.flexGrow = String(wide); d.title = `${name}, ${wide.toFixed(2)} m`; d.textContent = wide.toFixed(1).replace('.0', ''); return d }))
     $('section').setAttribute('aria-label', `Section: ${[...half, ...other].filter(x => x[1] > 0).map(x => `${x[0]} ${x[1].toFixed(1)} m`).join(', ')}`)

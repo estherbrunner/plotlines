@@ -1,4 +1,4 @@
-import { best, calm, capacity, lost, rightOnly, usual, type Leg, TUNE } from './junctions.ts'
+import { best, BUSWAY, calm, capacity, lost, rightOnly, usual, type Leg, TUNE } from './junctions.ts'
 import type { CityMap } from './map.ts'
 import { WIDENINGS } from './streets.ts'
 
@@ -20,11 +20,13 @@ export class Traffic {
   flow: Float32Array
   last: Float64Array
   head = new Int32Array(DAY)
-  nx = new Int32Array(0); by = new Int32Array(0); at = new Int32Array(0); dest = new Int32Array(0)
+  nx = new Int32Array(0); by = new Int32Array(0); at = new Int32Array(0); dest = new Int32Array(0); /** 1: a bus */ coach = new Uint8Array(0)
   /** junctions the city has reached */
   open: Uint8Array
   /** how often each street was widened */
   lanes: Uint8Array
+  /** 1: a bus line runs along here, so a bus lane is not for cars */
+  served: Uint8Array
   /** 1 once a street, bridge or tunnel is there, per direction */
   built: Uint8Array
   /** kind of each junction, see junctions.ts; and for streets from which one may only turn right, the street one gets to, and smaller ones before it */
@@ -47,7 +49,7 @@ export class Traffic {
     this.time = new Float32Array(N * N); this.next = new Int32Array(N * N).fill(-1)
     this.T = new Float32Array(L); this.free = new Float32Array(L); this.headway = new Float32Array(L)
     this.sum = new Float64Array(L); this.cnt = new Float64Array(L); this.last = new Float64Array(L); this.flow = new Float32Array(L)
-    this.lanes = new Uint8Array(L); this.built = m.trunk.slice()
+    this.lanes = new Uint8Array(L); this.served = new Uint8Array(L); this.built = m.trunk.slice()
     this.climb = new Float32Array(L)
     this.rule = new Uint8Array(N).fill(255); this.right = new Int32Array(L).fill(-1); this.away = new Float32Array(L); this.gone = new Float64Array(L); this.usual = new Float32Array(L)
     this.hk = new Float64Array(L + 4); this.hv = new Int32Array(L + 4); this.dist = new Float64Array(N)
@@ -88,7 +90,7 @@ export class Traffic {
     const { m, T, next, time, open, built, lanes, flow, free } = this, a = m.from[e], b = m.to[tail], N = m.nodes
     for (const d of [0, 1]) {
       const p = e ^ d, q = tail ^ d, slow = T[p] / Math.max(.1, free[p])
-      this.climb[p] = this.climb[q]; lanes[q] = lanes[p]; flow[q] = flow[p]; this.usual[q] = this.usual[p]; this.away[q] = this.away[p]; this.away[p] = 0; built[q] = built[p]; this.cnt[q] = this.sum[q] = this.last[q] = 0
+      this.climb[p] = this.climb[q]; lanes[q] = lanes[p]; this.served[q] = this.served[p]; flow[q] = flow[p]; this.usual[q] = this.usual[p]; this.away[q] = this.away[p]; this.away[p] = 0; built[q] = built[p]; this.cnt[q] = this.sum[q] = this.last[q] = 0
       T[p] = T[q] = slow
     }
     this.setQuality(this.quality)
@@ -125,10 +127,10 @@ export class Traffic {
   }
   /** the same for the junction kinds; `wider`: as if these streets had been widened once more, or twice if they are in the list twice */
   legs(arms: number[], wider: readonly number[] = []): Leg[] {
-    const { m, lanes, usual, T, free, away, headway } = this
+    const { m, lanes, served, usual, T, free, away, headway } = this
     // where a queue stands, more would come than is counted
     const q = (e: number) => Math.max(usual[e] * PEAK / TUNE.rush * EACH, T[e] - away[e] > 2 * free[e] && headway[e] ? 3960 * EACH / headway[e] : 0)
-    return arms.map(e => { const times = Math.min(WIDENINGS, lanes[e] + wider.reduce((a, w) => a + +(w === (e & ~1)), 0)), major = m.major[e]; return { major, times, rank: major ? 2 : +(times > 0), q: q(e), out: usual[e ^ 1] * PEAK / TUNE.rush * EACH } })
+    return arms.map(e => { const major = m.major[e], times = major && lanes[e] === WIDENINGS && !served[e] ? WIDENINGS + 1 : Math.min(WIDENINGS, lanes[e] + wider.reduce((a, w) => a + +(w === (e & ~1)), 0)); return { major, times, rank: major ? 2 : +(times > 0), q: q(e), out: usual[e ^ 1] * PEAK / TUNE.rush * EACH } })
   }
   private bridged(arms: number[]) { return arms.some(e => this.m.crossing[e] >= 0) }
   /** what junction n lets through, and where one may go from there */
@@ -147,6 +149,7 @@ export class Traffic {
   /** A city saved before junctions counted gets those its streets ask for. */
   caughtUp() {
     if (this.by.length !== this.nx.length) this.by = new Int32Array(this.nx.length).fill(-1)
+    if (this.coach.length !== this.nx.length) this.coach = new Uint8Array(this.nx.length)
     if (this.usual.some(v => v > 0) || !this.flow.some(v => v > 0)) return
     this.usual.set(this.flow); this.rule.fill(255); this.setQuality(this.quality)
   }
@@ -216,19 +219,19 @@ export class Traffic {
   begin(max: number) {
     if (this.nx.length < max) {
       const n = max * 1.4 | 0
-      this.nx = new Int32Array(n); this.at = new Int32Array(n); this.by = new Int32Array(n); this.dest = new Int32Array(n)
+      this.nx = new Int32Array(n); this.at = new Int32Array(n); this.by = new Int32Array(n); this.dest = new Int32Array(n); this.coach = new Uint8Array(n)
     }
     this.head.fill(-1); this.last.fill(0); this.trips = 0
   }
 
-  add(a: number, b: number, t: number) {
+  add(a: number, b: number, t: number, coach = 0) {
     if (a === b) return
     const i = this.trips++
-    this.at[i] = a; this.by[i] = -1; this.dest[i] = b; this.nx[i] = this.head[t]; this.head[t] = i
+    this.at[i] = a; this.by[i] = -1; this.dest[i] = b; this.coach[i] = coach; this.nx[i] = this.head[t]; this.head[t] = i
   }
 
   run() {
-    const { head, nx, at, by, dest, next, free, last, headway, m, sum, cnt, right, also, time, T, gone } = this, N = m.nodes
+    const { head, nx, at, by, dest, coach, lanes, next, free, last, headway, m, sum, cnt, right, also, time, T, gone } = this, N = m.nodes
     let ev = 0
     for (let t = 0; t < DAY; t++) {
       let c = head[t]
@@ -239,9 +242,10 @@ export class Traffic {
           let e = next[o + at[c]]
           // who may only turn right does so, and finds the way from there
           if (w >= 0 && right[w] >= 0 && e !== right[w] && !also.get(w)?.includes(e)) { e = right[w]; gone[w] += Math.max(0, T[e] + time[o + m.to[e]] - time[o + at[c]]) }
-          const x = Math.max(t + free[e], last[e] + headway[e])
-          last[e] = x; at[c] = m.to[e]; by[c] = e; ev++
-          sum[e] += x - t; cnt[e]++
+          // on its own lane a bus passes the queue and holds nobody up
+          const own = coach[c] && BUSWAY[m.major[e]][lanes[e]], x = own ? t + free[e] : Math.max(t + free[e], last[e] + headway[e])
+          at[c] = m.to[e]; by[c] = e; ev++
+          if (!own) { last[e] = x; sum[e] += x - t; cnt[e]++ }
           const b = Math.ceil(x)
           if (b < DAY) { nx[c] = head[b]; head[b] = c }
         }

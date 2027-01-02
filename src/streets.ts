@@ -18,6 +18,10 @@ export const DRIVE = 9
 /** metres within which a road to a neighbour joins one that is there already */
 const MERGES = 42
 export const WIDENINGS = 3, LANE = 1.5
+/** Metres from the middle of a street to the plots after so many widenings. The third one of a main street makes room for a bus lane. */
+export const broad = (major: number, times: number) => HALF[major] + (major && times > 2 ? 6 : LANE * times)
+/** so many widenings help cars; on a main street the third is for buses */
+export const FOR_CARS = [3, 2]
 /** usual distance between two junctions */
 const STEP = 104
 /** ring roads lead around the centre at these distances, in metres; arterial roads run out from the first, about this far apart from each other, as an angle */
