@@ -37,7 +37,6 @@ T92 (trees) fits in whenever a small graphics task does.
 
 ## Safe running cities
 
-- [ ] T128 Find out why land is about 12% cheaper since plots are tidied up (T124): 1,374 instead of 1,555 on average over the twelve cities of the long check, more than chance. Nothing else changed clearly. Low priority.
 - [ ] T3 Replay a report: bring a city to the reported month and camera. It has to run in the browser: replays there are exact, but Node rounds exp, sin and the like differently and ends up with another city. A browser update can do the same to old reports, so compare the fingerprint and say so. As cities are saved now (T52), a report could carry the saved city instead, about 10 to 40 MB. A start: `inbox/tools/rec.mjs` replays a report in the browser's worker and keeps what it sent, `play.mjs` shows it again within seconds; all nine reports of 2026-12-28 came out exactly.
 
 ## Budget and ministers

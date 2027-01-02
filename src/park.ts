@@ -11,11 +11,11 @@ const HAS: Feature[][] = [['garden', 'play'], ['pond', 'play', 'fountain', 'mead
 const EDGE = .04
 /** from this width and depth on, a plot holds more than one thing */
 const LARGE = 58
-const TRAIL = rgb(0xc4b48f), BED = rgb(0x5d4a38), POND = rgb(0x2f5a5c), SAND = rgb(0xd9c08a), MEADOW = rgb(0x7f8a4e), RUBBER = [0xc8683a, 0x3f8a7a, 0xd6a33c, 0x4a7fa5].map(rgb), PAINTS = [0xd23b30, 0x2f6d94, 0xd99a2b, 0x3f7f57].map(rgb), COURTS = [0x2f6d94, 0xa9543c, 0x3f7f57].map(rgb), DARK_GREEN = rgb(0x3d5445)
+const TRAIL = rgb(0xc4b48f), PLANK = rgb(0xa98a63), DUNE = rgb(0xd8c596), BED = rgb(0x5d4a38), POND = rgb(0x2f5a5c), SAND = rgb(0xd9c08a), MEADOW = rgb(0x7f8a4e), RUBBER = [0xc8683a, 0x3f8a7a, 0xd6a33c, 0x4a7fa5].map(rgb), PAINTS = [0xd23b30, 0x2f6d94, 0xd99a2b, 0x3f7f57].map(rgb), COURTS = [0x2f6d94, 0xa9543c, 0x3f7f57].map(rgb), DARK_GREEN = rgb(0x3d5445)
 
 /** one plot of a park, with its ways and what stands on it */
 class Garden {
-  lot: Lot; trails: { pts: P[]; wide: number }[] = []; round: ((x: number, z: number, margin: number) => boolean)[] = []; level: number; later: (() => void)[] = []
+  lot: Lot; trails: { pts: P[]; wide: number; planks?: boolean }[] = []; round: ((x: number, z: number, margin: number) => boolean)[] = []; level: number; later: (() => void)[] = []
   constructor(lot: Lot) { this.lot = lot; this.level = levelOf(lot.site.civic?.size ?? 1) }
   /** a place on the plot: from left to right along the street, and from the street to the back */
   at(a: number, b: number): P { const c = this.lot.corners; return [0, 1].map(k => (c[0][k] * (1 - a) + c[1][k] * a) * (1 - b) + (c[3][k] * (1 - a) + c[2][k] * a) * b) as P }
@@ -24,7 +24,7 @@ class Garden {
   /** whether nothing is in the way there */
   clear(x: number, z: number, margin: number) { return this.lot.covers(x, z, margin) && !this.round.some(f => f(x, z, margin)) && !this.trails.some(t => t.pts.some((p, k) => k > 0 && near(p, t.pts[k - 1], x, z) < t.wide / 2 + margin)) }
   /** a way that follows the ground */
-  trail(pts: P[], wide: number) { this.trails.push({ pts, wide }) }
+  trail(pts: P[], wide: number, planks = false) { this.trails.push({ pts, wide, planks }) }
   /** from one place to another with a gentle bend; `out`: the direction it sets off in */
   bend(a: P, b: P, out?: P): P[] {
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(2, Math.ceil(l / (this.lot.kit.far ? 5 : 1.6))), s = (this.lot.chance() - .5) * .35 * l
@@ -35,18 +35,18 @@ class Garden {
     const { lot } = this, { kit } = lot, put = (x: number, z: number, up: number): V3 => [x, lot.ground(x, z) + (lot.covers(x, z, .5) ? up : EDGE + up), z]
     const mid = (a: P, b: P): P => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
     // in smaller pieces where the ground bends
-    const piece = (q: P[], up: number, deep: number): void => {
+    const piece = (q: P[], up: number, deep: number, planks?: boolean): void => {
       const v = q.map(([x, z]) => put(x, z, up)), m = q.map((a, k) => mid(a, q[(k + 1) % 4])), c = mid(m[0], m[2]), off = (p: P, ...k: number[]) => Math.abs(put(...p, up)[1] - k.reduce((s, j) => s + v[j][1], 0) / k.length)
-      if (deep && Math.max(off(c, 0, 2), off(c, 1, 3), ...m.map((p, k) => off(p, k, (k + 1) % 4))) > .01) { q.forEach((a, k) => piece([0, 1, 2, 3].map(j => [a, m[k], c, m[(k + 3) % 4]][(j - k + 4) % 4]), up, deep - 1)); return }
-      kit.flat(v, GRAVEL, TRAIL)
+      if (deep && Math.max(off(c, 0, 2), off(c, 1, 3), ...m.map((p, k) => off(p, k, (k + 1) % 4))) > .01) { q.forEach((a, k) => piece([0, 1, 2, 3].map(j => [a, m[k], c, m[(k + 3) % 4]][(j - k + 4) % 4]), up, deep - 1, planks)); return }
+      kit.flat(v, planks ? WOOD : GRAVEL, planks ? PLANK : TRAIL)
     }
-    this.trails.forEach(({ pts, wide }, i) => {
+    this.trails.forEach(({ pts, wide, planks }, i) => {
       const up = .058 + i % 6 * .006, closed = Math.hypot(pts[0][0] - pts.at(-1)![0], pts[0][1] - pts.at(-1)![1]) < .01, n = pts.length
       const side = pts.map((_, k) => { const a = pts[k ? k - 1 : closed ? n - 2 : 0], b = pts[k < n - 1 ? k + 1 : closed ? 1 : k], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l * wide / 2, (b[0] - a[0]) / l * wide / 2] })
       for (let k = 0; k + 1 < n; k++) {
         const [a, b] = [pts[k], pts[k + 1]], [s, t] = [side[k], side[k + 1]]
         // across the slope the middle of the way may lie higher than its edges
-        for (const [p, q] of [[-1, 0], [0, 1]]) piece([[a[0] + s[0] * q, a[1] + s[1] * q], [b[0] + t[0] * q, b[1] + t[1] * q], [b[0] + t[0] * p, b[1] + t[1] * p], [a[0] + s[0] * p, a[1] + s[1] * p]], up, kit.far ? 1 : 3)
+        for (const [p, q] of [[-1, 0], [0, 1]]) piece([[a[0] + s[0] * q, a[1] + s[1] * q], [b[0] + t[0] * q, b[1] + t[1] * q], [b[0] + t[0] * p, b[1] + t[1] * p], [a[0] + s[0] * p, a[1] + s[1] * p]], up, kit.far ? 1 : 3, planks)
       }
     })
     for (const f of this.later) f()
@@ -192,12 +192,27 @@ class Garden {
 const levelOf = (size: number) => size < .9 ? 0 : size < 1.9 ? 1 : 2
 const near = (a: P, b: P, x: number, z: number) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1); return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) }
 
+/** One plot of a park along the water, which lies behind it: a way that goes on in the next plot, with trees on the land side and a view to the other. Where it is wide, there is something to stop at. */
+const stroll = (g: Garden, beach: boolean, W: number, D: number, part: number, width: number) => {
+  const { lot } = g, { kit } = lot, wide = Math.min(width * 1.3, D * .5), to = .62, n = Math.max(2, Math.ceil(W / (kit.far ? 8 : 2.5)))
+  // both ends at the same place of the sides the plots share
+  g.trail(Array.from({ length: n + 1 }, (_, k) => g.at(k / n, to)), wide, beach)
+  const [fx, fz] = g.at(.5, 0), [bx, bz] = g.at(.5, 1), l = Math.hypot(bx - fx, bz - fz) || 1, deep = (x: number, z: number) => ((x - fx) * (bx - fx) + (z - fz) * (bz - fz)) / l / l
+  const room = D * to - wide / 2 - 1.6, stop: Feature | undefined = part % 3 ? undefined : beach ? 'play' : (['play', 'garden', 'meadow'] as const)[part / 3 % 3]
+  if (stop && room > 9) g.add(stop, ...g.at(.5, room / 2 / D), Math.min(24, W * .7), room)
+  lot.lay(beach ? GRAVEL : GRASS, beach ? DUNE : LAWN, -500, -500, 500, 500, .03, kit.far ? 4 : 1.2)
+  g.draw(); g.furnish()
+  g.plant((x, z) => deep(x, z) > to ? .06 : beach ? .2 : .95, W * D * (beach ? .4 : 1.1))
+  lot.finish(true)
+}
+
 export const park: Pattern = {
   name: 'Park', params: [{ key: 'trail', label: 'Width of a trail', min: 1.5, max: 4, step: .25, value: 2.25, unit: ' m' }],
   build(lot, set) {
     const g = new Garden(lot), { kit, corners: c } = lot, id = lot.site.civic, wide = set('trail'), size = (a: P, b: P) => Math.hypot(a[0] - b[0], a[1] - b[1]), W = Math.min(size(c[0], c[1]), size(c[3], c[2])), D = Math.min(size(c[0], c[3]), size(c[1], c[2])), area = W * D, has = HAS[g.level], part = id?.part ?? 0, of = id?.of ?? 1, large = Math.min(W, D) >= LARGE
     // the plots share what the park has; one that stands alone has all of it
     const mine = of === 1 ? has : has.filter((_, i) => i % of === part), list: Feature[] = mine.length ? [...mine] : [part % 2 ? 'meadow' : 'garden']
+    if (id?.walk) { stroll(g, id.walk === 4, W, D, part, wide); return }
     const [mx, mz] = g.at(.5, .5), ring = (a: number, b: number, k = 1): P => { const [x, z] = g.at(.5 + a * k, .5 + b * k); return [x, z] }
     // where people come in: from the street, and from the other plots of the park
     const doors: { at: P; out: P; /** where the way begins, at the border of the ground around the plot */ from: P }[] = []

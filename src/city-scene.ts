@@ -260,7 +260,7 @@ export class CityScene {
     const { map: m, view: v, city } = look
     this.original = m.woods
     const role = new Map<number, Role>()
-    for (const f of city?.facilities ?? []) { const civic = f.mark < 0 ? civicOf(f.kind, f.size, f.plots.map(p => quad(m.poly, p)), f.plots[0], f.branch) : undefined; if (civic && f.kind === PARK && f.plots.length > 1) { if (f.plots.some(p => m.yards.has(p))) this.shared(m, f.plots).forEach((x, k) => { Object.assign(civic[k].civic, x) }); else gatesOf(m.poly, f.plots, this.shift).forEach((g, k) => { civic[k].civic.gates = g }) } f.plots.forEach((p, k) => role.set(p, { civic: civic?.[k], h: f.mark >= 0 ? PRIDE[f.mark] : TALL[f.kind] * (.7 + .3 * Math.min(3, f.size)), park: f.kind === PARK, ready: f.ready })) }
+    for (const f of city?.facilities ?? []) { const civic = f.mark < 0 ? civicOf(f.kind, f.size, f.plots.map(p => quad(m.poly, p)), f.plots[0], f.branch, f.walk) : undefined; if (civic && f.kind === PARK && f.plots.length > 1) { if (f.plots.some(p => m.yards.has(p))) this.shared(m, f.plots).forEach((x, k) => { Object.assign(civic[k].civic, x) }); else gatesOf(m.poly, f.plots, this.shift).forEach((g, k) => { civic[k].civic.gates = g }) } f.plots.forEach((p, k) => role.set(p, { civic: civic?.[k], h: f.mark >= 0 ? PRIDE[f.mark] : TALL[f.kind] * (.7 + .3 * Math.min(3, f.size)), park: f.kind === PARK, ready: f.ready })) }
     this.shown = v.built; if (this.nearOf !== m) { this.nearOf = m; this.near = passing(m, e => m.over[e] === 2, m.closed) } this.takeIn(m); this.level(m)
     for (let t = 0; t < this.parts.length; t++) {
       const part = this.parts[t]
