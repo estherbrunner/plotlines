@@ -58,6 +58,7 @@ Needs Node 22.18 or newer. The simulation has no dependencies; the 3D view uses 
 npm install
 npm start          # http://localhost:8080
 npm run build      # checks types and bundles into dist/
+npm run site       # the game alone, for a website, into site/
 npm run pace       # seconds per simulated year with 100,000 people
 npm run verify     # runs six cities for 25 years and compares them with verify.json
 npm run verify full        # twelve cities for up to 100 years
@@ -67,6 +68,14 @@ npm run compare 40 3 save  # accepts the outcome as the new baseline
 ```
 
 The running city is saved in the browser every 20 seconds and opens again after a reload. There is only one: a new city takes its place. After a change to the simulation that is too large, a saved city cannot be opened any more; the page says so and offers to start the same city again.
+
+## Put it on a website
+
+`npm run site` bundles the game without the test pages into `site/`. Upload what is in there, the hidden `.htaccess` included, into any folder of a web server with HTTPS. Nothing is loaded from other servers; the font lies in `src/fonts/`.
+
+- Assets have a hash in their name and are kept by browsers for a year. `index.html` is asked for anew at each visit, so a new version shows at once.
+- Scripts, styles and the page are there as `.br` and `.gz` too. The `.htaccess` makes Apache send them, with the right headers. Other servers ignore that file and need the same rules in their own settings.
+- Upload `assets/` first and `index.html` last, and leave the old assets for some days: a page that is still open may ask for them.
 
 ## Report a finding
 
