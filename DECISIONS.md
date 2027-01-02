@@ -420,9 +420,9 @@ When and how to add or change an entry: see Decisions in `WORKFLOW.md`.
 ### Plots are tidied up when their owners plan to build or renew
 
 - **Date:** 2027-01-01, being tested
-- **Decision:** Owners then buy land of nobody next door, and give away what makes their plot odd. Two neighbours may draw a new, straight border between their buildings, and share the gap between them. Nobody's plot may get a worse shape in such a deal without at least as much gained next door, buildings stay where they are, and each pays for what they get at the price of open land. The city does the same every four years around public buildings, which keep their place and size (Esther, 2027-01-01).
+- **Decision:** Owners then buy land of nobody next door, and give away what makes their plot odd. Two neighbours may draw a new, straight border between their buildings, and share the gap between them. Nobody's plot may get a worse shape in such a deal without at least as much gained next door, buildings stay where they are, and each pays for what they get at the price of open land. The city does the same every four years around public buildings, which keep their place and size (Esther, 2027-01-01). Plots of one public building count as one piece of land there (Esther, 2027-01-02).
 - **Reason:** Plots get simpler over time (Esther). Most gaps lay between two plots of which neither could take them alone.
-- **Rejected:** Putting the part that is cut off up for sale until a neighbour plans to build, as Esther first suggested: it would be a new gap for years. It changes hands at once (Claude's choice). Leaving public buildings out, as at first: half of the gaps beside them stayed.
+- **Rejected:** Putting the part that is cut off up for sale until a neighbour plans to build, as Esther first suggested: it would be a new gap for years. It changes hands at once (Claude's choice). Leaving public buildings out, as at first: half of the gaps beside them stayed. Joining the plots of a public building for good: it is drawn one part per plot and would change its look; that waits for T127.
 - **Source:** T124
 
 ### Nothing the public has to find stands in a courtyard

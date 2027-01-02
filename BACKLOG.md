@@ -28,8 +28,9 @@ None open. Those made are in `DECISIONS.md`.
     - Measured in city 29 from year 74 on, six years with and without: plots with more than six corners 186 instead of 271, hollow plots 35 instead of 49. In three new cities after 18 years: plots with more than eight corners 7 instead of 13, hollow 10 instead of 13. No overlaps.
   - Third step (Esther, 2027-01-01: public buildings should also take spare parts, and their plots should get simpler). Every four years the city looks at the plot of each public building, as private owners do. The building keeps its place and size; only the land around it changes. Neighbours who renew can also deal with the city, which pays and is paid like anybody.
     - Widened streets left steps of a few centimetres along the plots. They counted as corners and blocked such deals. They are smoothed now, in saved cities too.
-    - Measured in city 29 from year 74 on, six years with and without: gaps beside public buildings 0.56 ha instead of 1.05; their plots a third less odd. No overlaps, and every public building stands on its own land.
-    - Not done: plots next to each other that belong to the same kind of public building are not joined.
+    - Measured in city 29 from year 74 on, six years with and without: gaps beside public buildings 0.50 ha instead of 1.05; each of their plots a sixth less odd. No overlaps, and every public building stands on its own land, where it was.
+    - Plots next to each other that belong to the same public building count as one piece of land in such deals (Esther, 2027-01-02): only the outline around all of them matters. The borders between them are straightened too, which costs nothing. No plot of a park may get a clearly worse shape.
+    - What remains odd around public buildings is mostly the building itself, which fills its plots up to their corners: T127.
   - Look at: gaps and odd plots in the middle of a city, also beside public buildings, now and about ten years later; the last plots in a block.
 
 ## Next
@@ -52,7 +53,11 @@ T92 (trees) fits in whenever a small graphics task does.
 - [ ] T4 `npm run shots`: pictures of fixed scenes (lands, seasons, near and far, map layers) in a headless browser, before and after side by side. The scripts that made the pictures for T84 are a start.
 - [ ] T9 Visual clues in the city: decay, vacancy, wealth, jams, missing services. Start with two or three pictures to choose from. The clues sit on the realistic walls and roofs of T84, which are there now.
 - [ ] T24 Several buildings on one plot. Changes the economy.
-- [ ] T121 Buildings at corners (Esther, 2026-12-30, city 29, year 139, `inbox/2026-12-30-140014-…`). They may cover more of their plot, and their wings follow the angle between the two streets. Needs patterns that adapt more. The larger share changes the economy. After T120.
+- [ ] T127 Draw public buildings into plots of any shape (Esther, 2027-01-02). Today each building fills the four corners of its plots, one part per plot, so its plots can hardly get simpler. Together with T121 (corners that are not at right angles) and before roundabouts cut pieces off corner plots (T113), as both need patterns that adapt.
+  - Join the plots of a public building when it is built or rebuilt, and draw it on the whole site, with 3 m to the neighbours and behind the building line.
+  - Parks first? They have no building, only paths, ponds and playgrounds.
+  - Buildings in saved cities keep their look until they are rebuilt.
+- [ ] T121 Buildings at corners (Esther, 2026-12-30, city 29, year 139, `inbox/2026-12-30-140014-…`). They may cover more of their plot, and their wings follow the angle between the two streets. Needs patterns that adapt more. The larger share changes the economy. Shares its drawing with T127.
 
 ## Safe running cities
 

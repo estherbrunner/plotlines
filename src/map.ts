@@ -468,28 +468,29 @@ export class CityMap {
       return left
   }
   /** Land of nobody between plot p and those around it, closed in and too narrow for a plot of its own. */
-  nooks(p: number): Piece[] {
-    const s = this.shapes[p]!, [x0, y0, x1, y1] = box(s), d = 45, a: Point[] = [[x0 - d, y0 - d], [x1 + d, y0 - d], [x1 + d, y1 + d], [x0 - d, y1 + d]]
+  nooks({ s }: Holding): Piece[] {
+    const [x0, y0, x1, y1] = box(s), d = 45, a: Point[] = [[x0 - d, y0 - d], [x1 + d, y0 - d], [x1 + d, y1 + d], [x0 - d, y1 + d]]
     return this.nobodys({ at: a, by: [LAND, LAND, LAND, LAND] }).filter(q => { if (extentOf(q) < 8 || extentOf(q) > 2500 || !touch(s, q)) return false; const b = box(q); return b[0] > x0 - d + .5 && b[1] > y0 - d + .5 && b[2] < x1 + d - .5 && b[3] < y1 + d - .5 && (!useful(q) || extentOf(q) < 600) })
   }
   /** the plots around land of nobody */
-  around(nooks: Piece[], p: number) { return [...new Set(nooks.flatMap(q => [...this.taken.within(...box(q) as [number, number, number, number])]))].filter(k => k !== p && this.shapes[k] && nooks.some(q => touch(this.shapes[k]!, q))) }
-  /** plot p with all or some of the land of nobody beside it, if that does less harm to its shape than leaving it there */
-  filled(p: number, nooks: Piece[]): Piece | undefined {
-    let now = this.shapes[p]!, done = false; const was = hidden(now), g = face(now); if (!g) return
-    for (const q of [...nooks, ...nooks.filter(q => q.at.length > 4).flatMap(convex)]) { if (now !== this.shapes[p] && !touch(now, q)) continue; const all = join([now, q]), [u] = all, f = u && face(u); if (all.length !== 1 || !simple(u) || !f || u.by[f.k] !== now.by[g.k] || !lot(u) || hidden(u) !== was || messy(u) - messy(now) > idle(q) || corners(u) > Math.max(7, corners(now)) || this.hits(u, p)) continue; now = u; done = true }
+  around(nooks: Piece[], plots: number[]) { return [...new Set(nooks.flatMap(q => [...this.taken.within(...box(q) as [number, number, number, number])]))].filter(k => !plots.includes(k) && this.shapes[k] && nooks.some(q => touch(this.shapes[k]!, q))) }
+  /** these plots with all or some of the land of nobody beside it, if that does less harm to its shape than leaving it there */
+  filled({ plots, s }: Holding, nooks: Piece[]): Piece | undefined {
+    let now = s, done = false; const one = plots.length < 2; const was = hidden(now), g = face(now); if (!g) return
+    for (const q of [...nooks, ...nooks.filter(q => q.at.length > 4).flatMap(convex)]) { if (now !== s && !touch(now, q)) continue; const all = join([now, q]), [u] = all, f = u && face(u); if (all.length !== 1 || !simple(u) || !f || u.by[f.k] !== now.by[g.k] || one && !lot(u) || hidden(u) !== was || messy(u) - messy(now) > idle(q) || corners(u) > Math.max(7, corners(now)) || this.hits(u, plots)) continue; now = u; done = true }
     return done ? now : undefined
   }
-  /** Two neighbours draw a new, straight border between them, and share the land of nobody that lies there. `at`, `to`: where their buildings stand, if those stay. */
-  adjust(p: number, k: number, nooks: Piece[], at?: Held, to?: Held): { p: Piece; k: Piece; gain: number } | undefined {
-    const P = this.shapes[p]!, K = this.shapes[k]!, own = nooks.filter(q => touch(P, q) || touch(K, q)), f = face(P), g = face(K); if (!f || !g) return
+  /** Two neighbours draw a new, straight border between them, and share the land of nobody that lies there. */
+  adjust(one: Holding, other: Holding, nooks: Piece[]): { p: Map<number, Piece>; k: Map<number, Piece>; gain: number } | undefined {
+    const { plots: ps, s: P, held: at } = one, { plots: ks, s: K, held: to } = other
+    const all = [...ps, ...ks], own = nooks.filter(q => touch(P, q) || touch(K, q)), f = face(P), g = face(K); if (!f || !g) return
     const bp = at?.at, bk = to?.at
     const mid = (q: Piece): Point => [q.at.reduce((a, c) => a + c[0], 0) / q.at.length, q.at.reduce((a, c) => a + c[1], 0) / q.at.length], cp = mid(at ? { at: at.at, by: [] } : P), ck = mid(to ? { at: to.at, by: [] } : K)
-    let best: { p: Piece; k: Piece; gain: number } | undefined
+    let best: { p: Map<number, Piece>; k: Map<number, Piece>; gain: number } | undefined
     // all of it, or only parts that lie between the two
     const parts = own.filter(q => q.at.length > 4).flatMap(convex).filter(q => touch(P, q) && touch(K, q))
     for (const more of own.length ? parts.length ? [own, parts, []] : [own, []] : [[]]) {
-      const all = join([P, K, ...more]), [U] = all; if (all.length !== 1 || !simple(U) || Math.abs(extentOf(U) - [P, K, ...more].reduce((a, q) => a + extentOf(q), 0)) > 2) continue
+      const both = join([P, K, ...more]), [U] = both; if (both.length !== 1 || !simple(U) || Math.abs(extentOf(U) - [P, K, ...more].reduce((a, q) => a + extentOf(q), 0)) > 2) continue
       const was = messy(P) + messy(K) + more.reduce((a, q) => a + idle(q) * (more === parts ? .6 : 1), 0), lines: { o: Point; n: Point }[] = cuts(U), dirs: Point[] = []
       const dir = (a: Point, b: Point) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 5) return; const n: Point = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; for (const m of [n, [-n[1], n[0]] as Point]) if (!dirs.some(d => Math.abs(d[0] * m[1] - d[1] * m[0]) < .05)) dirs.push(m) }
       for (const q of [P, K]) q.at.forEach((c, i) => dir(c, q.at[(i + 1) % q.at.length]))
@@ -499,17 +500,17 @@ export class CityMap {
         for (const o of spots) lines.push({ o, n })
         const a = over(bp, cp, n), b = over(bk, ck, n), lo = Math.max(...a) < Math.min(...b) ? [Math.max(...a), Math.min(...b)] : [Math.max(...b), Math.min(...a)]; if (lo[1] > lo[0]) { const t = (lo[0] + lo[1]) / 2; lines.push({ o: [n[0] * t, n[1] * t], n }) }
       }
-      const fits = (q: Piece, old: Piece, held: Held | undefined, o: Point, n: Point, was: { k: number; long: number }) => {
+      const fits = (q: Piece, old: Piece, single: boolean, held: Held | undefined, o: Point, n: Point, was: { k: number; long: number }) => {
         const b = held?.at
         if (extentOf(q) < SMALL || extentOf(q) < extentOf(old) * .7 || !simple(q)) return false
-        if (b?.some(c => (c[0] - o[0]) * n[0] + (c[1] - o[1]) * n[1] < held!.keep) || b?.some((c, i) => { const d = b[(i + 2) % 4], t = held!.keep ? .015 : .05; return !inside(q, c[0] * (1 - t) + d[0] * t, c[1] * (1 - t) + d[1] * t) })) return false
-        const f = face(q); return !!f && q.by[f.k] === old.by[was.k] && f.long >= Math.min(14, was.long) && !!lot(q) && hidden(q) === hidden(old) && corners(q) <= Math.max(6, corners(old))
+        if (b?.some(c => (c[0] - o[0]) * n[0] + (c[1] - o[1]) * n[1] < held!.keep) || b?.some((c, i) => { const d = across(b, i), t = held!.keep ? .015 : .05; return !inside(q, c[0] * (1 - t) + d[0] * t, c[1] * (1 - t) + d[1] * t) })) return false
+        const f = face(q); return !!f && q.by[f.k] === old.by[was.k] && f.long >= Math.min(14, was.long) && (!single || !!lot(q)) && hidden(q) === hidden(old) && corners(q) <= Math.max(6, corners(old))
       }
       for (const { o, n } of lines) {
         const side = (c: readonly number[]) => (c[0] - o[0]) * n[0] + (c[1] - o[1]) * n[1], a = side(cp), b = side(ck); if (a * b >= 0) continue
         const m: Point = a > 0 ? n : [-n[0], -n[1]], [x, y] = split(U, o, m); if (x.length !== 1 || y.length !== 1) continue
         const gain = was - messy(x[0]) - messy(y[0]); if (gain <= (best?.gain ?? .5)) continue
-        if (fits(x[0], P, at, o, m, f) && fits(y[0], K, to, o, [-m[0], -m[1]], g) && !this.hits(x[0], p, k) && !this.hits(y[0], p, k)) best = { p: x[0], k: y[0], gain }
+        if (fits(x[0], P, ps.length < 2, at, o, m, f) && fits(y[0], K, ks.length < 2, to, o, [-m[0], -m[1]], g) && !this.hits(x[0], all) && !this.hits(y[0], all)) { const p = this.shared(one, x[0]), k = p && this.shared(other, y[0]); if (k) best = { p, k, gain } }
       }
     }
     return best
@@ -629,7 +630,7 @@ export class CityMap {
   /** the side streets planned across this land, and m² of it the city has kept for them */
   reserved(s: Piece) { const at: number[] = []; let own = 0; for (const [n, strip] of this.planned) { let a = 0; for (const w of strip) if (near(w, s)) a += extentOf(w) - minus(w, s).reduce((a, x) => a + extentOf(x), 0); if (a > 5) { at.push(n); own += a } } return { at, own } }
   /** does this land overlap a plot, other than p? */
-  private hits(s: Piece, p = -1, q = p) { const [x0, y0, x1, y1] = box(s); return [...new Set(this.taken.within(x0, y0, x1, y1))].some(k => k !== p && k !== q && !this.site[k] && this.shapes[k] && clash(s, this.shapes[k]!)) }
+  private hits(s: Piece, p: number | number[] = -1) { const own = typeof p === 'number' ? [p] : p, [x0, y0, x1, y1] = box(s); return [...new Set(this.taken.within(x0, y0, x1, y1))].some(k => !own.includes(k) && !this.site[k] && this.shapes[k] && clash(s, this.shapes[k]!)) }
   /** does a plot lie on this land, all of it? */
   private within(s: Piece, land: Piece) { let x = 0, y = 0; for (const c of s.at) { x += c[0] / s.at.length; y += c[1] / s.at.length } return s.at.every(c => inside(land, c[0] * .95 + x * .05, c[1] * .95 + y * .05)) }
   /** land that is nearly all water or steep is not offered at all */
@@ -727,9 +728,41 @@ export class CityMap {
     }
     return out
   }
-  /** What plot p becomes if the worst of its odd parts is cut off, and what that is. `at`: where its building stands, if that stays. `wanted`: would somebody have these parts? */
-  simpler(p: number, wanted: (parts: Piece[]) => boolean, at?: Held): { rest: Piece; parts: Piece[] } | undefined {
-    const s = this.shapes[p]!
+  /** What each of these plots becomes if all of them together become `to`: each keeps what it has of that, and the rest goes to the one it suits best. Undefined if a building would lose its ground or a plot falls apart. */
+  shared({ plots, s: was, held }: Holding, to: Piece): Map<number, Piece> | undefined {
+    if (plots.length < 2) return new Map([[plots[0], to]])
+    const now = new Map<number, Piece>(); let left: Piece[] = []
+    for (const p of plots) {
+      const s = this.shapes[p]!, lost = minus(s, to).filter(q => extentOf(q) > .5)
+      const [most, ...rest] = lost.length ? lost.reduce((a, q) => a.flatMap(x => minus(x, q)), [s]).sort((a, b) => extentOf(b) - extentOf(a)) : [s]
+      if (!most) return
+      now.set(p, most); left.push(...rest)
+    }
+    left.push(...minus(to, was))
+    for (let more = true; more && left.length;) {
+      more = false
+      left = left.filter(q => {
+        if (extentOf(q) < .5) return false
+        let who = -1, low = Infinity, best: Piece | undefined
+        for (const [p, s] of now) { if (!touch(s, q)) continue; const [u, ...others] = join([s, q]); if (!u || others.length || !simple(u)) continue; const x = messy(u) - messy(s); if (x < low) { low = x; who = p; best = u } }
+        if (best) { now.set(who, best); more = true }
+        return !best
+      })
+    }
+    let all = 0
+    for (const [p, q] of now) {
+      const s = this.shapes[p]!; all += extentOf(q)
+      if (q === s) { now.delete(p); continue }
+      const b = held?.by.get(p); if (!simple(q) || extentOf(q) < (b ? extentOf(s) * .6 : SMALL) || b && face(s) && !face(q)) return
+      // what stands on it stays, or there has to be room for something
+      if (b ? b.some((c, i) => { const d = across(b, i); return !inside(q, c[0] * .95 + d[0] * .05, c[1] * .95 + d[1] * .05) }) : !lot(q) || messy(q) > Math.max(3, messy(s) + .5)) return
+    }
+    return left.length || Math.abs(all - extentOf(to)) > 2 || !now.size ? undefined : now
+  }
+  /** plots of one owner that lie next to each other, as one piece of land; undefined if they do not make one */
+  whole(plots: number[]) { const all = join(plots.map(p => this.shapes[p]!)); return all.length === 1 && simple(all[0]) ? all[0] : undefined }
+  /** What these plots become if the worst of their odd parts is cut off, and what that is. `wanted`: would somebody have these parts? */
+  simpler({ plots, s, held: at }: Holding, wanted: (parts: Piece[]) => boolean): { rest: Piece; parts: Piece[] } | undefined {
     const was = hidden(s), g = face(s), all = extentOf(s), keep = at?.keep ?? 0, now = messy(s); if (!g) return
     const body = at?.at
     let best = .35, found: { rest: Piece; parts: Piece[] } | undefined
@@ -737,8 +770,8 @@ export class CityMap {
         if (body?.some(c => (c[0] - o[0]) * m[0] + (c[1] - o[1]) * m[1] > -keep)) continue
         const [over, under] = split(s, o, m); if (under.length !== 1 || !over.length) continue
         const [q] = under, a = extentOf(q), f = face(q)
-        if (a < Math.max(SMALL, all * .7) || !f || q.by[f.k] !== s.by[g.k] || f.long < Math.min(14, g.long) || !lot(q) || hidden(q) !== was) continue
-        const gain = now - messy(q) - 1.2 * (1 - a / all); if (gain > best && wanted(over)) { best = gain; found = { rest: q, parts: over } }
+        if (a < Math.max(SMALL, all * .7) || !f || q.by[f.k] !== s.by[g.k] || f.long < Math.min(14, g.long) || plots.length < 2 && !lot(q) || hidden(q) !== was) continue
+        const gain = now - messy(q) - 1.2 * (1 - a / all); if (gain > best && wanted(over) && (plots.length < 2 || this.shared({ plots, s, held: at }, q))) { best = gain; found = { rest: q, parts: over } }
       }
     return found
   }
@@ -763,6 +796,8 @@ export class CityMap {
   }
   /** what plot k would be with this land, if that makes one sensible plot */
   united(k: number, s: Piece) { return united([this.shapes[k]!, s]) }
+  /** two pieces of land as one, if they make one */
+  joined(s: Piece, q: Piece) { if (!touch(s, q)) return; const [u, ...more] = join([s, q]); return u && !more.length && simple(u) ? u : undefined }
   /** after a saved city was loaded: borders anew, as it may be from a time when they told less */
   rim() { forget(); this.shapes.forEach((s, p) => { if (s) { s = this.shapes[p] = even(s); this.yards.set(p, border(s, this.corner(p))); this.fenced.add(p) } }) }
   /** gives plot p other land; `stay`: what is built fills its four corners and does not move */
@@ -799,8 +834,12 @@ export class CityMap {
   /** what plots would be together, if that makes sense */
   together(list: number[]) { return united(list.map(p => this.shapes[p]!)) }
 }
-/** what has to stay on a plot, by its four corners in turn, and how far a new border keeps from it */
-export interface Held { at: Point[]; keep: number }
+/** what has to stay when borders change: four corners in turn for each building or plot, also by plot, and how far a new border keeps from them */
+export interface Held { at: Point[]; by: Map<number, Point[]>; keep: number }
+/** plots next to each other that belong together, as one piece of land */
+export interface Holding { plots: number[]; s: Piece; held?: Held }
+/** the corner across from the i-th, where every four make up one body */
+const across = (b: Point[], i: number) => b[(i & ~3) + (i + 2 & 3)]
 /** how much harm a piece of land does that belongs to nobody, as a plot's shape is judged */
 const idle = (q: Piece) => 1.5 + extentOf(q) / 150
 /** the borders of a plot with other land, not with streets and lanes */
