@@ -533,6 +533,14 @@ When and how to add or change an entry: see Decisions in `WORKFLOW.md`.
 - **Rejected:** None recorded.
 - **Source:** `8a0074e`, T120
 
+### Plants stand where they get what they need
+
+- **Date:** 2027-01-02, being tested
+- **Decision:** Waterworks look for fresh water and clean air, sewage works for a river below every intake, coal and gas plants for cooling water, coal and waste for a main street. People within 1 km count against a dirty plant. A place without it costs more, for a pipe, or counts as worse. Only the distance to the water costs money, at most 60% of the plant.
+- **Reason:** Plants stood anywhere, in two of four test lands with the sewage above the water intake.
+- **Rejected:** Forbidding places that do not fit: a city in a dry land would have no water and die.
+- **Source:** T63, T84
+
 ## Looks and controls
 
 ### 3D fills the window

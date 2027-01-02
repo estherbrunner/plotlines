@@ -8,7 +8,19 @@ None open. Those made are in `DECISIONS.md`.
 
 ## Ready to test
 
-Nothing at the moment.
+- [ ] T84, step 3c, with the placement rules of T63: power, water, waste and sewage plants, bus depots and landmarks look like what they are, so their letter signs are gone.
+  - Each of the twelve plants has a shape of its own: water tower, filter basins, cooling tower and coal heap, gas turbines, panels and batteries, landfill, incinerator, settling ponds, digesters. So have all eight landmarks. Buildings stand on level ground of their own, the land between them keeps its slope.
+  - Places: water near a river or lake, in clean air, about 600 m from dirty plants and not below a sewage outfall. Sewage at a river, low, below every intake. Coal and gas near cooling water, coal and waste near a main street, a landfill 200 m from water, the heating plant near homes. All of this counts in the choice, nothing is forbidden. A pipe to far water costs extra, and the proposal says how long it is.
+  - At the founding, sewage went into the river above the water intake in two of four test lands; now in none of six.
+  - Sizes: well 0.25 ha, waterworks 1 and 2 ha; coal 4, gas 2, solar 6 ha; ponds 5, sewage works 1.6, biological 2.5 ha; waste as before (5, 2, 3). Existing plants keep their plot. The lake waterworks is now the large waterworks.
+  - Solar: 6 ha of panels are far too few for a city. The plant is mostly batteries, for what the roofs of the city collect.
+  - A desert without any river: the city has its well anyway and grew to 15,000 people in 12 years.
+  - Cities saved before open again; their plants get the new look where they stand.
+  - Fumes: a first version drew dirty plants to the river and the main streets in the city, and the air got 10% worse. Now whoever lives within 1 km counts against a place. A few plants still stand closer in than before: 30% are not in the outskirts after 25 years, 15% before.
+  - Measured over twelve starts and 25 years: people −2%, wellbeing −0.01 and fumes +5%, all within chance. All twelve test cities pass 100 years, with 2% fewer people in sum and a wellbeing of 0.60 instead of 0.62 on average; one run each, so this may be chance.
+  - Merged with T124 (2027-01-02): all six cities pass 25 years, and six of twelve pass 100 years. The other six (gentle, hilly, mountains, coast, budgets, amounts) were stopped unfinished. Wellbeing is lower than before in 9 of these 12 runs; Esther expects that from larger plants, which disturb more people and take land from other buildings, and accepts it. Not measured.
+  - `verify.json` still holds the figures from before this merge, so `npm run verify` reports changed cities. New baseline, with the full check, once the streets (T113) and the parks are on `main` too (Esther, 2027-01-02).
+  - Look at: `npm run buildings`, the last three rows; a new city with a river, where its plants stand. Pictures: `inbox/T84-3c-…`.
 
 ## Next
 
@@ -24,7 +36,7 @@ T92 (trees) fits in whenever a small graphics task does.
   - Step 3: patterns for the rest, in parts that can be tested one by one. Until then they stay plain.
     - 3a, offices, research, shops and hotels, is done: Esther recognises offices and shops, and stepped blocks convince (2026-12-28). Hotels are recognisable too (Esther, 2026-12-30).
     - 3b, schools, universities, hospitals, police, fire stations, courts and prisons, is done: Esther finds them quite recognisable (2026-12-29).
-    - 3c: plants for power, water, waste and sewage, bus depots and landmarks; parks are done with T108. Then their letter signs go as well (T103).
+    - 3c: plants for power, water, waste and sewage, bus depots and landmarks are ready to test; parks are done with T108.
 - [ ] T92 Trees of one kind. In the woods and on open land they are smooth balls and cones up to 25 m high, in gardens leafy ones of about 6 m (`inbox/2026-12-28-144407-…`). Esther prefers the garden trees, but wants to keep the trees that are typical of each climate zone. Draw the wild ones with leaves in the same way, one shape per typical tree (broad crowns, firs, cypresses, palms), at sizes that go with the houses, and let gardens use some of them. Watch the speed: there are many more of them, so from afar they stay simple, in the same colours and outlines. Some also stand in the street (`inbox/2026-12-28-145255-…`).
 - [ ] T4 `npm run shots`: pictures of fixed scenes (lands, seasons, near and far, map layers) in a headless browser, before and after side by side. The scripts that made the pictures for T84 are a start.
 - [ ] T9 Visual clues in the city: decay, vacancy, wealth, jams, missing services. Start with two or three pictures to choose from. The clues sit on the realistic walls and roofs of T84, which are there now.
@@ -76,7 +88,7 @@ Decided on 2026-12-24:
 
 Decided on 2026-12-25: lands differ in difficulty, but on none may a city be doomed from the start. Cities that grow more slowly are fine. Checked with 45 cities in all nine climates (T64): none failed, and deserts are no harder than other lands, because water plays no part.
 
-- [ ] T63 Water comes from somewhere. A water catchment needs fresh water nearby and a fairly clean plot; today a waterworks stands anywhere and pollution does it no harm. If fumes around it get too dense, the city limits pollution within a radius (a rule of the mayor) or builds a new catchment elsewhere. That makes a problem that follows from the player's decisions, as T7 wants. Deserts and other lands without a river near the middle need an oasis or a lake at the founding. Repeat the check of all climates afterwards.
+- [ ] T63 Water comes from somewhere. New waterworks look for fresh water and a clean place (T84, step 3c), but pollution that comes later does them no harm. If fumes around it get too dense, the city limits pollution within a radius (a rule of the mayor) or builds a new catchment elsewhere. That makes a problem that follows from the player's decisions, as T7 wants. Deserts and other lands without a river near the middle need an oasis or a lake at the founding. Repeat the check of all climates afterwards.
 - [ ] T37 A rule that makes cleaner technology mandatory for industry, next to the zones for pollution. No zone for industry on one side of the city (Esther, 2026-12-28). With T63.
 
 ## Streets and traffic (changes the economy, new baseline)

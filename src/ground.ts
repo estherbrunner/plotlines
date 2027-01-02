@@ -8,7 +8,9 @@ export interface Ground {
   shore(x: number, y: number): number
   /** a lake or the sea, anywhere in the world: also beyond the city's region, where `shore` knows nothing */
   lake(x: number, y: number): boolean
-  /** the middle lines of all rivers in the world: x, y, width, x, y, width… */
+  /** water that does not flow, unless the place is dry or at a river; a lake without an outflow is salty */
+  still(x: number, y: number): 'sea' | 'lake' | 'salt' | undefined
+  /** the middle lines of all rivers in the world, from the source down: x, y, width, x, y, width… */
   rivers: Float32Array[]
   /** the shore within reach of the tide, which stays free of streets and buildings: 60 m from the sea, 15 m where the ground rises steeply */
   tidal(x: number, y: number): boolean
@@ -32,8 +34,10 @@ export const groundOf = (l: Land, size: number): Ground => {
   const height_ = (x: number, y: number) => mix(height, x, y), D = 15
   const W = Math.ceil(size / FINE), near = shores(l, W, shift, height_), coast = l.water.includes(1) ? seaside(l, W, shift, height_) : undefined
   const cell_ = (x: number, y: number) => clamp(y / FINE | 0, 0, W - 1) * W + clamp(x / FINE | 0, 0, W - 1)
+  const salty = new Set(l.lakes.filter(k => k.closed).flatMap(k => k.cells))
   return {
     height: height_,
+    still: (x, y) => { const k = cellAt(x + shift - WORLD / 2, y + shift - WORLD / 2, n, cell), w = l.water[k]; return (w === 1 || w === 2) && height_(x, y) < l.level[k] ? w === 1 ? 'sea' : salty.has(k) ? 'salt' : 'lake' : undefined },
     shore: (x, y) => near[cell_(x, y)] / 4,
     lake: (x, y) => { const k = cellAt(x + shift - WORLD / 2, y + shift - WORLD / 2, n, cell), w = l.water[k]; return (w === 1 || w === 2) && height_(x, y) < l.level[k] },
     rivers: l.rivers.map(p => p.filter((_, k) => k % 4 !== 2).map((v, k) => k % 3 < 2 ? v + WORLD / 2 - shift : v)),

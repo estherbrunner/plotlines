@@ -11,7 +11,7 @@ import { APART, clearOf, buildable, passing, yard } from './line.ts'
 import { rough, turning, size as yardSize, within, yard as yardWithin, type Border, type Yard } from './yard.ts'
 import { forget } from './building-scene.ts'
 import { CityBuildings, LEVEL, LIFT, patternOf, type Built } from './city-buildings.ts'
-import { civicOf, shaped } from './civic.ts'
+import { civicOf } from './civic.ts'
 import { slide } from './solid.ts'
 import type { FromLand, LandData, ToLand } from './land-worker.ts'
 import type { FromWorker, View } from './worker.ts'
@@ -24,7 +24,7 @@ export interface Look { map: Mapping; view: View; city?: PublicInfo; /** in the 
 
 const FLOOR = 3.1, DECK = 3.5
 /** height in metres of each kind of public building, and of each landmark */
-const TALL = [10, 9, 11, 22, 8, 32, 14, 6, 14, 0, 12, 20, 0, 0, 0, 7, 12, 16, 20], PRIDE = [18, 8, 28, 110, 20, 34, 36, 24]
+const TALL = [10, 9, 11, 22, 26, 40, 30, 14, 14, 0, 12, 20, 0, 0, 0, 7, 12, 16, 20], PRIDE = [26, 20, 24, 122, 16, 46, 36, 22]
 const LETTERS = 'PF1HWEGD2KVU★↔BOJCT'
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x
 
@@ -260,11 +260,11 @@ export class CityScene {
     const { map: m, view: v, city } = look
     this.original = m.woods
     const role = new Map<number, Role>()
-    for (const f of city?.facilities ?? []) { const civic = f.mark < 0 ? civicOf(f.kind, f.size, f.plots.map(p => quad(m.poly, p)), f.plots[0], f.branch, f.walk) : undefined; if (civic && f.kind === PARK && f.plots.length > 1) { if (f.plots.some(p => m.yards.has(p))) this.shared(m, f.plots).forEach((x, k) => { Object.assign(civic[k].civic, x) }); else gatesOf(m.poly, f.plots, this.shift).forEach((g, k) => { civic[k].civic.gates = g }) } f.plots.forEach((p, k) => role.set(p, { civic: civic?.[k], h: f.mark >= 0 ? PRIDE[f.mark] : TALL[f.kind] * (.7 + .3 * Math.min(3, f.size)), park: f.kind === PARK, ready: f.ready })) }
+    for (const f of city?.facilities ?? []) { const civic = civicOf(f.kind, f.size, f.plots.map(p => quad(m.poly, p)), f.plots[0], f.branch, f.level, f.mark, f.walk); if (civic && f.kind === PARK && f.plots.length > 1) { if (f.plots.some(p => m.yards.has(p))) this.shared(m, f.plots).forEach((x, k) => { Object.assign(civic[k].civic, x) }); else gatesOf(m.poly, f.plots, this.shift).forEach((g, k) => { civic[k].civic.gates = g }) } f.plots.forEach((p, k) => role.set(p, { civic: civic?.[k], h: f.mark >= 0 ? PRIDE[f.mark] : TALL[f.kind] * (.7 + .3 * Math.min(3, f.size)), park: f.kind === PARK, ready: f.ready })) }
     this.shown = v.built; if (this.nearOf !== m) { this.nearOf = m; this.near = passing(m, e => m.over[e] === 2, m.closed) } this.takeIn(m); this.level(m)
     for (let t = 0; t < this.parts.length; t++) {
       const part = this.parts[t]
-      const plots = part.plots.map(p => { const r = role.get(p); return (r || v.busy[p] ? `${m.grown?.[p] ?? 0}:` : '') + (r ? `${r.h | 0}${r.park ? 'k' : ''}${r.ready ? '' : 'b'}${r.civic ? `${r.civic.floors}/${r.civic.civic.part}/${r.civic.civic.of}${r.park ? `/${r.civic.civic.size}/${r.civic.civic.gates?.flat().map(Math.round) ?? ''}/${r.civic.civic.open?.join('') ?? ''}` : ''}` : ''}` : v.busy[p] ? 'b' : v.use[p] < 0 ? '' : `${v.floors[p]}/${v.foot[p].toFixed(1)}/${m.grown?.[p] ?? 0}/${this.pattern(v, p)}`) }), key = plots.join() + '|' + part.links.map(e => this.shown[e] ? this.shown[e] === 2 ? 'w' : 1 + v.lanes[e] : 0).join('')
+      const plots = part.plots.map(p => { const r = role.get(p); return (r || v.busy[p] ? `${m.grown?.[p] ?? 0}:` : '') + (r ? `${r.h | 0}${r.park ? 'k' : ''}${r.ready ? '' : 'b'}${r.civic ? `${r.civic.trade ?? ''}${r.civic.floors}/${r.civic.civic.part}/${r.civic.civic.of}${r.park ? `/${r.civic.civic.size}/${r.civic.civic.gates?.flat().map(Math.round) ?? ''}/${r.civic.civic.open?.join('') ?? ''}` : ''}` : ''}` : v.busy[p] ? 'b' : v.use[p] < 0 ? '' : `${v.floors[p]}/${v.foot[p].toFixed(1)}/${m.grown?.[p] ?? 0}/${this.pattern(v, p)}`) }), key = plots.join() + '|' + part.links.map(e => this.shown[e] ? this.shown[e] === 2 ? 'w' : 1 + v.lanes[e] : 0).join('')
       if (key !== part.key) { this.empty(part); this.raise(part, look, role); part.key = key; part.tint = '' }
       const tint = part.blocks.map(b => b.ids.map(p => look.colour(p)).join()).join('|')
       if (tint !== part.tint) { for (const { mesh, ids } of part.blocks) { ids.forEach((p, i) => mesh.setColorAt(i, this.hue(look.colour(p)))); mesh.instanceColor!.needsUpdate = true } part.tint = tint }
@@ -709,7 +709,7 @@ export class CityScene {
     this.tagged = 0; this.point(m, spot); this.fence(m, v.held)
     const s = this.shift, mid = (p: number) => [(m.poly[p * 8] + m.poly[p * 8 + 4]) / 2 - s, (m.poly[p * 8 + 1] + m.poly[p * 8 + 5]) / 2 - s]
     for (const f of city?.facilities ?? []) {
-      if (kind === undefined ? shaped(f.kind) && f.ready && f.state >= .75 : kind >= 0 && kind !== f.kind) continue
+      if (kind === undefined ? f.ready && f.state >= .75 : kind >= 0 && kind !== f.kind) continue
       const [x, z] = mid(f.plots[0])
       this.sprite(this.glyph(LETTERS[f.kind], !f.ready ? '#4cc38a' : f.state < .75 ? '#e8893a' : '#2b303b', f.ready && f.state >= .75 ? '#ffffff' : '#10251a'), x, this.land.heightAt(x, z) + (f.kind === LANDMARK ? PRIDE[f.mark] : TALL[f.kind]) + 24, z)
     }
