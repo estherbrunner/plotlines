@@ -15,7 +15,7 @@ const TRAIL = rgb(0xc4b48f), PLANK = rgb(0xa98a63), DUNE = rgb(0xd8c596), BED = 
 
 /** one plot of a park, with its ways and what stands on it */
 class Garden {
-  lot: Lot; trails: { pts: P[]; wide: number; planks?: boolean }[] = []; round: ((x: number, z: number, margin: number) => boolean)[] = []; level: number; later: (() => void)[] = []
+  lot: Lot; /** metres from the border within which trails lie that much higher */ rim = .5; trails: { pts: P[]; wide: number; planks?: boolean }[] = []; round: ((x: number, z: number, margin: number) => boolean)[] = []; level: number; later: (() => void)[] = []
   constructor(lot: Lot) { this.lot = lot; this.level = levelOf(lot.site.civic?.size ?? 1) }
   /** a place on the plot: from left to right along the street, and from the street to the back */
   at(a: number, b: number): P { const c = this.lot.corners; return [0, 1].map(k => (c[0][k] * (1 - a) + c[1][k] * a) * (1 - b) + (c[3][k] * (1 - a) + c[2][k] * a) * b) as P }
@@ -32,7 +32,7 @@ class Garden {
     return Array.from({ length: n + 1 }, (_, k) => { const t = k / n, u = 1 - t; return [0, 1].map(j => u * u * a[j] + 2 * u * t * c[j] + t * t * b[j]) as P })
   }
   draw() {
-    const { lot } = this, { kit } = lot, put = (x: number, z: number, up: number): V3 => [x, lot.ground(x, z) + (lot.covers(x, z, .5) ? up : EDGE + up), z]
+    const { lot } = this, { kit } = lot, put = (x: number, z: number, up: number): V3 => [x, lot.ground(x, z) + (lot.covers(x, z, this.rim) ? up : EDGE + up), z]
     const mid = (a: P, b: P): P => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
     // in smaller pieces where the ground bends
     const piece = (q: P[], up: number, deep: number, planks?: boolean): void => {
@@ -195,7 +195,8 @@ const near = (a: P, b: P, x: number, z: number) => { const dx = b[0] - a[0], dz 
 /** One plot of a park along the water, which lies behind it: a way that goes on in the next plot, with trees on the land side and a view to the other. Where it is wide, there is something to stop at. */
 const stroll = (g: Garden, beach: boolean, W: number, D: number, part: number, width: number) => {
   const { lot } = g, { kit } = lot, wide = Math.min(width * 1.3, D * .5), to = .62, n = Math.max(2, Math.ceil(W / (kit.far ? 8 : 2.5)))
-  // both ends at the same place of the sides the plots share
+  // both ends at the same place of the sides the plots share, and round, for the way may turn there
+  g.rim = 3; for (const k of [0, 1]) g.later.push(() => { const [x, z] = g.at(k, to); g.disc(x, z, wide / 2, beach ? WOOD : GRAVEL, beach ? PLANK : TRAIL, .058 + EDGE) })
   g.trail(Array.from({ length: n + 1 }, (_, k) => g.at(k / n, to)), wide, beach)
   const [fx, fz] = g.at(.5, 0), [bx, bz] = g.at(.5, 1), l = Math.hypot(bx - fx, bz - fz) || 1, deep = (x: number, z: number) => ((x - fx) * (bx - fx) + (z - fz) * (bz - fz)) / l / l
   const room = D * to - wide / 2 - 1.6, stop: Feature | undefined = part % 3 ? undefined : beach ? 'play' : (['play', 'garden', 'meadow'] as const)[part / 3 % 3]

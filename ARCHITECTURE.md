@@ -195,6 +195,7 @@ The figures below are from before `6deabf3` (2026-12-31), which brought side str
 - Commands that alter the city (`rules`, `buy`, `answer`, `goal`) are recorded as `deeds`. With the options and the land they make the same city again.
 - `main.ts` is the whole interface: controls, 2D map, plot panel, budget. The page and the unattended mayor share the budget arithmetic in `mayor.ts`.
 - `city-scene.ts` never asks the simulation. It draws from `map` and `view`. The land comes from its own worker, which generates the same terrain again from the same settings.
+- Long parks are found in `CityMap.banks`, which follows each bank and cuts the free land beside it into plots with four corners. `Services.stroll` picks one, and `stroll` in `park.ts` draws each plot so that its path meets the next one's.
 - Buildings are rules, not models. `patterns.ts`, `civic.ts` and `park.ts` place pieces from `kit.ts` on a `Lot`. None of them needs Three.js, only the scenes do.
 
 ## Words that mean several things
