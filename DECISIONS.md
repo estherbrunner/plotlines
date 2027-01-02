@@ -541,6 +541,14 @@ When and how to add or change an entry: see Decisions in `WORKFLOW.md`.
 - **Rejected:** None recorded.
 - **Source:** `b5f3865`, T115, T116
 
+### Large parks reach further, and long ones follow the water
+
+- **Date:** 2027-01-02, being tested
+- **Decision:** A park has room for twice as many people as before, and the larger its class, the further people walk to it: 450, 720 and 1,200 m. Long parks lie along rivers, creeks, lakes and the beach, on land nobody owns, and count as near at every junction they pass. New plots keep 8 m from the water (Claude's choice).
+- **Reason:** With one reach for all, a growing city could only add more parks (Esther, city 29). The strip along the water was too narrow to build on and lay idle.
+- **Rejected:** Buying private plots to close gaps in a walk: a walk ends there for now. Closing larger parks that are half empty: only pocket parks close.
+- **Source:** T122
+
 ### Dirty plants behind the houses
 
 - **Date:** 2026-12-30, confirmed by Esther on 2027-01-01

@@ -17,14 +17,16 @@ const RIDGE = 30
 const DEPTHS = [30, 24, 18]
 /** m² of the smallest plot, and share of the first buyers who want a large one */
 const SMALL = 250, LARGE = .03, /** share of strips whose buyers all go further back than usual where there is open land */ DEEP = .3, /** metres to the neighbours behind others */ COURT = 6
-/** metres between a plot and the water */
-const BANK = 4
+/** metres between a plot and the water: room for a path along it */
+const BANK = 8
 /** metres from the street to a remote site behind the plots there */
 const BEHIND = [40, 65, 100]
 /** m² of plots a side street has to open so that room is kept for it */
 const OPENS = 1500
 /** how far a large plot may lie behind a bend of its street, tried in this order, and metres between it and the water */
 const RECESS = [1, 7, 15], SHORE = 8
+/** Long parks beside water: metres between it and them, the same from the sea, where a beach is wide; metres from the land side to the water side at least and at most; length at least and at most; length of one plot; and how near the street has to be. */
+const STROLL = { gap: 2, beach: 26, thin: 6, wide: 27, short: 100, long: 480, step: 8, piece: 4, near: 16, /** the line it is laid out along lies so much further from the water: right beside a creek nothing tells which way the bank goes */ off: 6 }
 /** proportions tried for a large plot: depth to width */
 const SHAPES = [.7, 1, 1.4, .5]
 /** ground too steep for a large plot, on average */
@@ -681,6 +683,67 @@ export class CityMap {
     } }
     return found
   }
+  /** Land for long parks along the water: plots side by side on ground nobody owns, each with the water behind it, and a street that `built` allows at one of them at least. */
+  banks(own: (tile: number) => number, built: (e: number) => boolean): Lot[][] {
+    const { ground, size } = this, S = STROLL, found: Lot[][] = [], seen = new Set<number>(), cell = (x: number, y: number) => (y / 16 | 0) * 4096 + (x / 16 | 0)
+    const free = (x: number, y: number) => {
+      if (Math.min(x, y) < 12 || Math.max(x, y) > size - 12 || !own(this.tileAt(x, y)) || ground.shore(x, y) < 1 || ground.slope(x, y) > STEEP) return false
+      const q = [x - 2, y - 2, x + 2, y - 2, x + 2, y + 2, x - 2, y + 2]
+      for (const k of this.ways.within(x, y, x, y)) if (overlap(q, this.strips[k])) return false
+      for (const k of this.taken.within(x, y, x, y)) if (this.shapes[k] && inside(this.shapes[k]!, x, y)) return false
+      return !this.lanes.some(o => inside(o.lane, x, y))
+    }
+    // away from the water, over some metres so that small bends do not count
+    const away = (x: number, y: number): Point | undefined => { const d = 6, a = ground.shore(x + d, y) - ground.shore(x - d, y), b = ground.shore(x, y + d) - ground.shore(x, y - d), l = Math.hypot(a, b); return l > 2 ? pt(a / l, b / l) : undefined }
+    const beach = (x: number, y: number) => ground.tidal(x, y), from = (x: number, y: number) => (beach(x, y) ? S.beach : S.gap) + S.off
+    type Stop = { x: number; y: number; n: Point; /** metres from the line it is traced along to both sides, as far as the land is free */ low: number; deep: number }
+    const trace = (x: number, y: number, way: number, sea: boolean) => {
+      const out: Stop[] = [], gap = (sea ? S.beach : S.gap) + S.off
+      let was: Point | undefined
+      for (let k = 0; k < 400; k++) {
+        const g = away(x, y); if (!g || was && g[0] * was[0] + g[1] * was[1] < .5 || beach(x, y) !== sea) break
+        const u = was ? pt(g[0] + was[0], g[1] + was[1]) : g, l = Math.hypot(u[0], u[1]), v = pt(u[0] / l, u[1] / l)
+        let deep = free(x, y) ? 0 : -9, low = 0; while (deep >= 0 && deep < S.wide - S.off && free(x + v[0] * (deep + 2), y + v[1] * (deep + 2))) deep += 2; while (low > -S.off && free(x + v[0] * (low - 1), y + v[1] * (low - 1))) low--
+        if (deep - low < S.thin || k && seen.has(cell(x, y)) && !out.slice(-4).some(c => cell(c.x, c.y) === cell(x, y))) break
+        out.push({ x, y, n: v, low, deep }); seen.add(cell(x, y)); was = v
+        x += -v[1] * way * S.step; y += v[0] * way * S.step
+        const b = away(x, y); if (!b) break
+        const o = Math.max(-6, Math.min(6, gap - ground.shore(x, y))); x += b[0] * o; y += b[1] * o
+      }
+      return out
+    }
+    for (let t = 0; t < this.tiles ** 2; t++) if (own(t)) for (let y = (t / this.tiles | 0) * BLOCK * TILE + 6; y < ((t / this.tiles | 0) + 1) * BLOCK * TILE; y += 12) for (let x = t % this.tiles * BLOCK * TILE + 6; x < (t % this.tiles + 1) * BLOCK * TILE; x += 12) {
+      if (x > size - 12 || y > size - 12 || ground.shore(x, y) >= 60 || Math.abs(ground.shore(x, y) - from(x, y)) > 6 || seen.has(cell(x, y)) || !free(x, y)) continue
+      const sea = beach(x, y), line = [...trace(x, y, -1, sea).slice(1).reverse(), ...trace(x, y, 1, sea)], N = line.length
+      seen.add(cell(x, y))
+      if (N * S.step < S.short) continue
+      const put = (c: Stop, d: number) => pt(c.x + c.n[0] * d, c.y + c.n[1] * d), at: number[] = []
+      for (let k = 0; k < N; k += S.piece) at.push(k)
+      if (N - 1 - at[at.length - 1] > 2) at.push(N - 1)
+      // as wide as the narrowest place around each corner allows, and further from the water where the bank bends
+      const deep = at.map(k => Math.min(...line.slice(Math.max(0, k - 2), k + 3).map(c => c.deep)) - .5), near = at.map(k => line[k].low)
+      const plot = (i: number): Piece => { const a = line[at[i]], b = line[at[i + 1]], c = [put(a, deep[i]), put(b, deep[i + 1]), put(b, near[i + 1]), put(a, near[i])], q: Piece = { at: c, by: [LAND, LAND, LAND, LAND] }; if (extentOf(q) < 0) q.at = [c[1], c[0], c[3], c[2]]; return q }
+      const good = (q: Piece) => { const [x0, y0, x1, y1] = box(q); return convex(q).length === 1 && extentOf(q) > 120 && !this.wet(q) && ![...this.ways.within(x0, y0, x1, y1)].some(i => overlap(q.at.flat(), this.strips[i])) && ![...new Set(this.taken.within(x0, y0, x1, y1))].some(i => this.shapes[i] && clash(q, this.shapes[i]!)) && !this.lanes.some(o => clash(q, o.lane)) }
+      for (let round = 0; round < 4; round++) for (let i = 0; i + 1 < at.length; i++) { const q = plot(i); if (good(q)) continue; const wet = this.wet(q); for (const k of [i, i + 1]) { const w = deep[k] - near[k] - S.thin + 1; if (w > 0) if (wet) near[k] += Math.min(2, w); else deep[k] -= Math.min(2, w) } }
+      const runs: Piece[][] = [[]]
+      for (let i = 0; i + 1 < at.length; i++) { const q = plot(i); if (good(q)) runs[runs.length - 1].push(q); else runs.push([]) }
+      const many = Math.round(S.long / S.step / S.piece)
+      for (const run of runs) for (let i = 0; i < run.length; i += many) {
+        const some = run.slice(i, run.length - i < many * 1.5 ? run.length : i + many); if (some.length < run.length - i) { /* more follow */ } else i = run.length
+        if (some.length < 3) continue
+        // the street it is reached from
+        let way = -1, d = S.near
+        const [x0, y0, x1, y1] = some.map(box).reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])])
+        for (const e of this.passing([x0 - 30, y0 - 30, x1 + 30, y0 - 30, x1 + 30, y1 + 30, x0 - 30, y1 + 30])) if (built(e)) for (const q of some) for (let k = 0; k < 4; k++) { const a = q.at[k], b = q.at[(k + 1) % 4]; for (const t of [0, .25, .5, .75]) { const l = this.off(e, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t) - this.edge(e); if (l < d) { d = l; way = e } } }
+        // beside a bridge: the street that leads there
+        if (way >= 0 && this.crossing[way] >= 0) { const c = some[some.length >> 1].at[0], far = (n: number) => Math.hypot(this.nx[n] - c[0], this.ny[n] - c[1]), n = far(this.from[way]) < far(this.to[way]) ? this.from[way] : this.to[way]; way = -1; for (let j = this.inStart[n]; j < this.inStart[n + 1]; j++) { const e = this.inLink[j] & ~1; if (built(e) && this.crossing[e] < 0) way = e } }
+        if (way < 0) continue
+        found.push(some.map(shape => { const q = shape.at.flat(), x = (q[0] + q[2] + q[4] + q[6]) / 4, y = (q[1] + q[3] + q[5] + q[7]) / 4; return { q, x, y, area: extentOf(shape), s: way >> 1, near: .5, site: true, slope: ground.slope(x, y), under: [], shape } }))
+      }
+    }
+    return found
+  }
+  private wet(p: Piece) { const [x0, y0, x1, y1] = box(p); for (let x = x0; x <= x1; x += 4) for (let y = y0; y <= y1; y += 4) if (inside(p, x, y) && this.ground.shore(x, y) < .5) return true; return false }
   /** does a large plot lie behind others, with a drive to the street? */
   remote(p: number) { return this.site[p] > 0 && this.shapes[p]!.at.length > 6 }
   /** Is plot p behind others, reached by a lane only? Homes, offices, workshops and small factories may be there, but nothing the public has to find. */

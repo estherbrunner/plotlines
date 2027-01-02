@@ -24,7 +24,7 @@ const CLOSE = 220
 const settings = Object.fromEntries(Object.keys(PATTERNS).map(id => [id, defaults(id as PatternId)])) as Record<PatternId, Record<string, number>>
 let blocks: Block[] = [], rows = new Map<PatternId, Block[]>(), book = true
 
-interface Case { label: string; wide: number; deep: number; share: number; floors: number; /** rise per metre towards the back and to the right */ back?: number; right?: number; /** how far the back is shifted sideways */ skew?: number; shop?: boolean; trade?: Site['trade']; /** which part of a public building */ part?: number; of?: number; /** 1 for the usual one of its kind */ size?: number }
+interface Case { label: string; walk?: number; wide: number; deep: number; share: number; floors: number; /** rise per metre towards the back and to the right */ back?: number; right?: number; /** how far the back is shifted sideways */ skew?: number; shop?: boolean; trade?: Site['trade']; /** which part of a public building */ part?: number; of?: number; /** 1 for the usual one of its kind */ size?: number }
 const PUBLIC = new Set<PatternId>(['school', 'university', 'hospital', 'police', 'fire', 'court', 'prison', 'hall', 'park', 'works', 'depot', 'landmark'])
 const CASES: Record<PatternId, Case[]> = {
   house: [
@@ -68,7 +68,7 @@ const CASES: Record<PatternId, Case[]> = {
   hall: [ { label: 'Town hall', wide: 52, deep: 44, share: .75, floors: 3 }, { label: 'Small town hall', wide: 24, deep: 32, share: .75, floors: 3 }, { label: 'City hall', wide: 95, deep: 80, share: .75, floors: 6, size: 5 }, { label: 'Town hall on a slope', wide: 46, deep: 42, share: .75, floors: 4, back: .12 }, { label: 'District office', wide: 44, deep: 42, share: .75, floors: 5, trade: 'branch' }, { label: 'Large district office', wide: 90, deep: 70, share: .75, floors: 8, trade: 'branch' } ],
   park: [
     { label: 'Pocket park', wide: 30, deep: 38, share: .75, floors: 1, size: .4 }, { label: 'Pocket park, small plot', wide: 14, deep: 30, share: .75, floors: 1, size: .4, part: 1, of: 2 }, { label: 'Fountain', wide: 34, deep: 42, share: .75, floors: 1, part: 2, of: 6 }, { label: 'Playground in a park', wide: 34, deep: 42, share: .75, floors: 1, part: 1, of: 6 }, { label: 'Pond', wide: 40, deep: 46, share: .75, floors: 1, part: 0, of: 6 }, { label: 'Meadow', wide: 34, deep: 42, share: .75, floors: 1, part: 3, of: 6 },
-    { label: 'Neighbourhood park', wide: 150, deep: 110, share: .75, floors: 1 }, { label: 'City park', wide: 260, deep: 200, share: .75, floors: 1, size: 2 }, { label: 'Park on a slope', wide: 90, deep: 70, share: .75, floors: 1, back: .1, right: .04 },
+    { label: 'Neighbourhood park', wide: 150, deep: 110, share: .75, floors: 1 }, { label: 'City park', wide: 260, deep: 200, share: .75, floors: 1, size: 2 }, { label: 'Riverside walk', wide: 42, deep: 9, share: .75, floors: 1, part: 1, of: 9, walk: 2 }, { label: 'Riverside walk, wide', wide: 42, deep: 25, share: .75, floors: 1, part: 0, of: 9, walk: 2 }, { label: 'Beach promenade', wide: 42, deep: 25, share: .75, floors: 1, part: 1, of: 9, walk: 4 }, { label: 'Park on a slope', wide: 90, deep: 70, share: .75, floors: 1, back: .1, right: .04 },
   ],
   works: [
     { label: 'Well and pump', wide: 50, deep: 52, trade: 'well' }, { label: 'Waterworks', wide: 110, deep: 92, trade: 'waterworks' }, { label: 'Large waterworks', wide: 165, deep: 125, trade: 'lake' }, { label: 'Waterworks on a slope', wide: 100, deep: 90, trade: 'waterworks', back: .08, right: .04 },
@@ -103,7 +103,7 @@ const showRow = (id: PatternId) => {
   let x = -width / 2
   const made = list.map((c, i) => {
     const x0 = x, s = c.skew ?? 0, low = Math.min(0, c.deep * (c.back ?? 0)) - c.wide / 2 * Math.abs(c.right ?? 0) - Math.abs(s * (c.right ?? 0)), site: Site = {
-      poly: [x0, front, x0 + c.wide, front, x0 + c.wide + s, front - c.deep, x0 + s, front - c.deep], share: c.share, floors: c.floors, seed: value('seed') * 100 + i, sun: noon(), shop: c.shop, trade: c.trade, civic: PUBLIC.has(id) ? { part: c.part ?? 0, of: c.of ?? 1, size: c.size ?? 1, seed: value('seed') * 100 + i } : undefined,
+      poly: [x0, front, x0 + c.wide, front, x0 + c.wide + s, front - c.deep, x0 + s, front - c.deep], share: c.share, floors: c.floors, seed: value('seed') * 100 + i, sun: noon(), shop: c.shop, trade: c.trade, civic: PUBLIC.has(id) ? { part: c.part ?? 0, of: c.of ?? 1, size: c.size ?? 1, walk: c.walk, seed: value('seed') * 100 + i } : undefined,
       height: (X, Z) => -low + (front - Math.min(Z, front)) * (c.back ?? 0) + (X - x0 - c.wide / 2) * (c.right ?? 0),
     }
     x += c.wide + gap + s
