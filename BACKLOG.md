@@ -31,6 +31,7 @@ None open. Those made are in `DECISIONS.md`.
     - Measured in city 29 from year 74 on, six years with and without: gaps beside public buildings 0.50 ha instead of 1.05; each of their plots a sixth less odd. No overlaps, and every public building stands on its own land, where it was.
     - Plots next to each other that belong to the same public building count as one piece of land in such deals (Esther, 2027-01-02): only the outline around all of them matters. The borders between them are straightened too, which costs nothing. No plot of a park may get a clearly worse shape.
     - What remains odd around public buildings is mostly the building itself, which fills its plots up to their corners: T127.
+    - All long checks passed (12 of 12 cities). On average at the end, before and now: population 129,600 and 132,700, commute 8.5 and 8.3 minutes, worst unemployment 4.5% both, all within chance. Wellbeing 0.63 and 0.60, which may be chance; about half of it comes from the city with old debt, which always varies a lot. Land price 12% lower, more than chance; the cause is not known yet.
   - Look at: gaps and odd plots in the middle of a city, also beside public buildings, now and about ten years later; the last plots in a block.
 
 ## Next
