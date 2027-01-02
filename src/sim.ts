@@ -1,7 +1,7 @@
 import { Accounts, BUILDING, CULTURE, DEPARTMENTS, EDUCATION, FINANCE, INCOME, PLANNING, REPAID, REPAIRS, RUNNING, SOCIAL, STAFF, SUPPORT, TRANSPORT } from './accounts.ts'
 import { Rng, hash, unit as h01 } from './rng.ts'
 import { CityMap, extent, BLOCK, ENOUGH, TILE, type Holding, type Lot } from './map.ts'
-import { broad, HALF, WIDENINGS, type Branch } from './streets.ts'
+import { broad, HALF, LATER, lineOf, WIDENINGS, type Branch } from './streets.ts'
 import { hidden, lot, odd, stretch, messy } from './parcels.ts'
 import { area as extentOf, hollow, STEPPED, type Piece } from './blocks.ts'
 import { Bank, BRIDGE } from './bank.ts'
@@ -222,7 +222,7 @@ const TRY_FLOORS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20], TRY_COVER = [.2, .3, .
 const f32 = (n: number) => new Float32Array(n), f64 = (n: number) => new Float64Array(n), i32 = (n: number) => new Int32Array(n)
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x
 
-interface Project { plot: number; cls: number; units: number; /** premises on the ground floor, below the rest */ shops?: number; shopCls?: number; /** 1: a hotel */ inn?: number; floors: number; cover: number; cost: number; left: number; escrow: number }
+interface Project { /** 1: begun before the building line of its street moved */ early?: number; plot: number; cls: number; units: number; /** premises on the ground floor, below the rest */ shops?: number; shopCls?: number; /** 1: a hotel */ inn?: number; floors: number; cover: number; cost: number; left: number; escrow: number }
 
 export interface Stats {
   month: number; pop: number; households: number; homeless: number; workers: number; unemployment: number
@@ -330,7 +330,7 @@ export class Sim {
     for (let e = 0; e < m.links; e++) if (m.trunk[e]) { reached[m.from[e]] = 1; if (this.open[m.ltile[e]]) this.nodeOpen[m.from[e]] = 1 }
     reached[m.centre] = this.nodeOpen[m.centre] = 1
     this.traffic = new Traffic(m, reached)
-    m.half = e => broad(m.major[e], this.traffic.lanes[e])
+    m.half = e => broad(m.major[e], this.traffic.lanes[e]); m.line = e => lineOf(m.major[e], this.traffic.lanes[e])
     this.bLand = f32(B)
     this.into = m.into
     // enough for most cities; `room` makes more
@@ -583,6 +583,7 @@ export class Sim {
     for (let i = 0; i + 3 < b.path.length; i += 2) for (const n of m.reserved(stretch(b.path, i, 4)).at) m.planned.delete(n)
     m.changes.lanes = true
     t.grow()
+    if (cut && this.moved.has(cut.e & ~1)) this.moved.add(cut.tail & ~1)
     if (cut) { t.split(cut.e, cut.tail, cut.node); if (this.traffic.open[cut.node]) this.join(cut.node, m.from[cut.e]) }
     this.grown = true
     m.lanes = m.lanes.flatMap(o => m.cropLane(o, k => t.built[k] > 0 || k >> 1 === e >> 1) ?? [o])
@@ -2413,7 +2414,7 @@ export class Sim {
     this.projects = this.projects.filter(p => {
       if (p.escrow > 1) return true
       this.pool += p.escrow
-      this.bBusy[p.plot] = 0; this.erect(p.plot, p.cls, p.units, p.floors, p.cover, this.month, p.shops, p.shopCls); this.classPipe[p.cls] -= p.units; if (p.shops) this.classPipe[p.shopCls!] -= p.shops
+      this.bBusy[p.plot] = 0; this.erect(p.plot, p.cls, p.units, p.floors, p.cover, this.month, p.shops, p.shopCls); if (p.early) this.hold(p.plot, this.map.half); this.classPipe[p.cls] -= p.units; if (p.shops) this.classPipe[p.shopCls!] -= p.shops
       if (p.inn) { this.bInn[p.plot] = 1; this.openInn(p.plot) }
       return false
     })
@@ -2568,6 +2569,7 @@ export class Sim {
   broaden(e: number) {
     const { map: m, traffic: t } = this
     if (t.lanes[e] >= WIDENINGS) return
+    if (m.major[e] && t.lanes[e] === WIDENINGS - 1) this.stay(e)
     t.lanes[e]++; t.lanes[e ^ 1]++
     t.rebuilt(m.from[e]); t.rebuilt(m.to[e])
     const margins = m.margin(e, m.half(e))
@@ -2578,11 +2580,21 @@ export class Sim {
     }
     m.cede(e, margins)
   }
+  /** main streets, by link, whose building line has moved to `LATER`; and plots of public buildings that stood there before */
+  moved = new Set<number>(); early = new Set<number>()
+  /** The building line of a main street moves. What stands along it or is being built keeps its place; whatever replaces it has to keep behind the new line. */
+  private stay(e: number) {
+    const { map: m } = this, was = (k: number) => k === (e & ~1) || k === (e | 1) ? broad(m.major[k], Math.min(2, this.traffic.lanes[k])) : m.line(k)
+    const near = m.along4(e, LATER)
+    for (const p of near) if (this.bPub[p]) this.early.add(p); else this.hold(p, was)
+    for (const j of this.projects) if (near.has(j.plot)) j.early = 1
+    this.moved.add(e & ~1)
+  }
   /** Saved cities: the third widening of a main street took less land once. The plots give up what is missing. */
   caughtUp() {
     const { map: m, traffic: t } = this, H = this.hCap
     if (this.hDine.length !== H) { this.hDine = i32(H).fill(-1); this.hOften = f32(H); this.hFare = f32(H) }
-    for (let e = 0; e < m.links; e += 2) if (m.major[e] && t.lanes[e] === WIDENINGS) { const more = m.margin(e, m.half(e)); if (!more.length) continue; for (const { p, lost } of more) this.shrink(p, lost); m.cede(e, more) }
+    for (let e = 0; e < m.links; e += 2) if (m.major[e] && t.lanes[e] === WIDENINGS) { if (!this.moved.has(e)) this.stay(e); const more = m.margin(e, m.half(e)); if (!more.length) continue; for (const { p, lost } of more) this.shrink(p, lost); m.cede(e, more) }
   }
   private shrink(p: number, lost: number) { const left = 1 - lost / this.map.area[p]; this.bLand[p] *= left; this.bCover[p] /= left; for (const j of this.projects) if (j.plot === p) j.cover /= left }
   /** what the owner of a plot wants for it */
@@ -2667,7 +2679,7 @@ export class Sim {
   }
   /** where a building stands since its plot was made smaller: x, y, and half its width and depth as vectors */
   bodies = new Map<number, number[]>()
-  private hold(p: number) { if (this.bCls[p] < 0 || this.bodies.has(p)) return; const { x, y, u, w } = this.map.body(p, this.bCover[p]); this.bodies.set(p, [x, y, ...u, ...w]) }
+  private hold(p: number, line?: (e: number) => number) { if (this.bCls[p] < 0 || this.bodies.has(p)) return; const { x, y, u, w } = this.map.body(p, this.bCover[p], line); this.bodies.set(p, [x, y, ...u, ...w]) }
   /** the owner of plot p gets money for land; most of it repays the mortgage */
   private credit(p: number, x: number) { const own = this.plotOwner(p); if (own < 0) return; const d = Math.min(this.bDebt[p], x * .7); this.bDebt[p] -= d; this.hCash[own] += x - d; this.fromOutside(x - d) }
   /** where the building on plot p stands */

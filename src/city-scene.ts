@@ -6,7 +6,7 @@ import { WORLD } from './terrain.ts'
 import { unit } from './rng.ts'
 import { PARK, LANDMARK } from './services.ts'
 import { footprint, FRONT, GAP } from './footprint.ts'
-import { broad, HALF } from './streets.ts'
+import { broad, lineOf, HALF } from './streets.ts'
 import { APART, clearOf, buildable, passing, yard } from './line.ts'
 import { rough, turning, size as yardSize, within, yard as yardWithin, type Border, type Yard } from './yard.ts'
 import { forget } from './building-scene.ts'
@@ -302,7 +302,7 @@ export class CityScene {
       const civic = busy ? undefined : r?.civic, kind = civic ?? (r || busy ? undefined : patternOf(v.cls[p], v.use[p], v.floors[p], v.mixed[p] > 0)), cell = (k: number) => ((c[0][k] + c[2][k]) / 2 / wide | 0) % CELLS, to = kind ? cells[cell(1) * CELLS + cell(0)] : rest, { pos, col, idx, walls } = to
       const plot = m.poly.subarray(p * 8, p * 8 + 8), own = m.plink[p], ground = this.garden(m, p)
       // away from the neighbours, but parts of one public building may touch; public buildings keep behind the building line of their own street only
-      const lines = r?.park || busy ? undefined : buildable(m, r ? [] : this.near!(plot), own, plot, e => broad(m.major[e], v.lanes[e])), land = (ground?.yard.edges ?? []).filter((e, k) => e[4] && !civic?.civic.open?.[k]).map(e => [e[0] + s, e[1] + s, e[2] + s, e[3] + s])
+      const lines = r?.park || busy ? undefined : buildable(m, r ? [] : this.near!(plot), own, plot, e => (r && v.early.has(p) ? broad : lineOf)(m.major[e], v.lanes[e])), land = (ground?.yard.edges ?? []).filter((e, k) => e[4] && !civic?.civic.open?.[k]).map(e => [e[0] + s, e[1] + s, e[2] + s, e[3] + s])
       const room = lines && { q: clearOf(lines, land, r ? APART : v.clear[p]), yard: r ? FRONT : yard(m, own, plot) }
       const b = r || busy ? undefined : v.bodies.get(p), body = b && { x: b[0], y: b[1], u: [b[2], b[3]] as [number, number], w: [b[4], b[5]] as [number, number] }
       if (kind) to.plots.push({ floors: v.floors[p], share: civic ? .75 : v.foot[p], room: room && { q: room.q.map(x => x - s), yard: room.yard }, ...body && { body: { ...body, x: body.x - s, y: body.y - s } }, ...kind, poly: c.flatMap(([x, y]) => [x - s, y - s]), seed: p, ...ground && { yard: civic?.civic.open ? { ...ground.yard, edges: ground.yard.edges.map((e, k) => [...e, civic.civic.open![k]]) } : ground.yard, rough: ground.rough } })

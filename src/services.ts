@@ -1062,7 +1062,7 @@ export class Services {
   least(wide: number, node: number, kind = -1) { return wide * 1e4 * (kind === PARK ? SMALL_PARK : kind !== WATER && (KINDS[kind]?.effect ?? 0) > -.2 ? Math.max(TIGHT[this.sim.zone(node)], Math.min(TIGHT[2], 2 / this.sim.maxFloors(node))) : TIGHT[2]) }
   /** Neighbouring plots the city could buy together: so many, and more if they are smaller than `least` square metres. `rear`: also those only a lane leads to, which is enough for works but not where the public has to find its way. */
   lot(p: number, count: number, least = 0, rear = false) {
-    const { sim } = this, { map: m } = sim, free = (q: number) => sim.ready[q] && !sim.bBusy[q] && !sim.bPub[q] && !this.meant.has(q) && !m.site[q] && (rear || !m.rear(q)), plots = [p]
+    const { sim } = this, { map: m } = sim, free = (q: number) => sim.ready[q] && !sim.bBusy[q] && !sim.bPub[q] && !this.meant.has(q) && !m.site[q] && (rear || !m.rear(q)) && m.deep(q), plots = [p]
     if (!free(p)) return null
     const off = (q: number) => Math.hypot(m.poly[q * 8] + m.poly[q * 8 + 4] - m.poly[p * 8] - m.poly[p * 8 + 4], m.poly[q * 8 + 1] + m.poly[q * 8 + 5] - m.poly[p * 8 + 1] - m.poly[p * 8 + 5])
     // rather along the street, where they become one large plot
@@ -1596,7 +1596,7 @@ export class Services {
       for (const e of s.links ?? []) sim.broaden(e)
       for (const p of more) sim.buyPlot(p, s.land / more.length)
       f.plots = more.length ? this.unite([...f.plots, ...more]) : f.plots
-      for (const p of f.plots) { sim.bPub[p] = k + 1; sim.bCls[p] = -1; sim.setOwner(p, -1); sim.woods[p] = 0; sim.bBusy[p] = 0 }
+      for (const p of f.plots) { sim.early.delete(p); sim.bPub[p] = k + 1; sim.bCls[p] = -1; sim.setOwner(p, -1); sim.woods[p] = 0; sim.bBusy[p] = 0 }
       f.level = s.level; f.size = s.size; f.steps = 0; f.renewed = month; f.works = month + BUILD_MONTHS; f.ask = month + 36
       for (const g of s.gone ?? []) g.closes = f.works
       // other plans for the old building make no sense any more
@@ -1621,7 +1621,7 @@ export class Services {
     if (free) { for (const p of s.plots) { if (sim.bCls[p] >= 0) sim.demolish(p); if (sim.map.site[p]) sim.gather(p, 0) } }
     else for (const p of s.plots) sim.buyPlot(p, s.land / s.plots.length)
     const plots = free || k === PARK ? s.plots : this.unite(s.plots)
-    for (const p of plots) { sim.bPub[p] = k + 1; sim.bCls[p] = -1; sim.setOwner(p, -1); if (k !== PARK) sim.woods[p] = 0; sim.bBusy[p] = free ? 0 : 1 }
+    for (const p of plots) { sim.early.delete(p); sim.bPub[p] = k + 1; sim.bCls[p] = -1; sim.setOwner(p, -1); if (k !== PARK) sim.woods[p] = 0; sim.bBusy[p] = free ? 0 : 1 }
     // what the founders left is already up to fifteen years old
     const opens = free ? 0 : month + BUILD_MONTHS + (s.mark >= 0 ? 12 : 0)
     const made: Facility = { kind: k, level: s.level, plots, node: s.node, size: s.size, firm: -1, opens, load: 0, quality: free ? 1 : 0, renewed: free ? -new Rng(sim.o.seed, s.node, k, 83).int(180) : opens, works: 0, steps: 0, mark: s.mark, ask: 0, closes: 0 }

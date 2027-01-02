@@ -20,6 +20,8 @@ const MERGES = 42
 export const WIDENINGS = 3, LANE = 1.5
 /** Metres from the middle of a street to the plots after so many widenings. The third one of a main street makes room for a bus lane. */
 export const broad = (major: number, times: number) => HALF[major] + (major && times > 2 ? 6 : LANE * times)
+/** How far from the middle of a street buildings have to keep at least, once it was widened so many times: a main street with a bus lane keeps room for one more lane each way. What stands already may stay. */
+export const LATER = 17, lineOf = (major: number, times: number) => major && times > 2 ? LATER : broad(major, times)
 /** so many widenings help cars; on a main street the third is for buses */
 export const FOR_CARS = [3, 2]
 /** usual distance between two junctions */
