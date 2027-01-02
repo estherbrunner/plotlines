@@ -671,6 +671,8 @@ export class Sim {
     for (const o of m.lanes.filter((_, k) => k % 24 === month % 24)) { const parts = m.cropLane(o, built); if (parts) { m.lanes = m.lanes.flatMap(l => l === o ? parts : [l]); m.changes.lanes = true } }
     // owners take what lies between them and the next plots, and nobody else can use
     for (let p = month % 48; p < m.plots; p += 48) if (m.shapes[p] && this.ready[p] && takes(p)) { const to = m.gap(p); if (to) this.hand(new Map([[p, to]]), () => m.redraw(p, to)) }
+    // public buildings keep their place, but tidy up the land around them
+    for (let p = (month + 24) % 48; p < m.plots; p += 48) if (this.bPub[p] && m.shapes[p] && this.ready[p] && !this.bBusy[p] && !this.bHeld[p] && !m.site[p] && !services.eyed(p)) { this.border(p, true); this.trim(p, true) }
     for (const o of m.lanes.filter((_, k) => k % 24 === month % 24)) { const now = m.spareLane(o, built, takes) ?? m.ownLane(o, built, takes); if (now) { this.hand(now, () => m.dropLane(o, now)); this.spared++ } }
   }
   /** streets and lanes given up so far */
@@ -2642,12 +2644,29 @@ export class Sim {
     else if (to === -1) { const k = m.found(part); if (k !== undefined) { this.blank(k); this.admit(k); this.bLand[k] = Math.max(price, B * 20) } else this.again.add(m.plink[p]) }
     else { this.cityCash -= price; this.fromOutside(-price); this.accounts.add(PLANNING, BUILDING, -price); m.freed += B; this.again.add(m.plink[p]) }
   }
+  /** what has to stay on plot p when its borders change: a building, or all that a public building other than a park fills */
+  private rooted(p: number) {
+    const { map: m } = this, k = this.bPub[p]
+    if (k) { const q = m.corner(p); return k === COMMON + 1 ? undefined : { at: [0, 2, 4, 6].map((i): [number, number] => [q[i], q[i + 1]]), keep: 0 } }
+    if (this.bCls[p] < 0) return
+    const b = this.stands(p); return { at: [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([i, j]): [number, number] => [b.x + b.u[0] * i + b.w[0] * j, b.y + b.u[1] * i + b.w[1] * j]), keep: m.clear(m.shapes[p]) }
+  }
+  /** draws plot p anew, with what is built there where it is */
+  private reshape(p: number, to: Piece) { const k = this.bPub[p]; if (!k) this.hold(p); this.map.redraw(p, to, k > 0 && k !== COMMON + 1) }
+  /** Plot p gets or loses land by this deal: whoever owns it pays or is paid, the city for public buildings. Returns what the city gets. */
+  private settleUp(p: number, was: number, x: number) {
+    const { map: m } = this, more = m.area[p] > was
+    if (this.bPub[p]) { this.stretch(p, m.area[p] / was, 0); return 0 }
+    if (more) { this.pay4(p, x); this.stretch(p, m.area[p] / was, x); return x }
+    this.credit(p, x); this.bLand[p] *= m.area[p] / was; this.bCover[p] *= was / m.area[p]; return -x
+  }
+  private purse(x: number) { this.cityCash += x; this.fromOutside(x); this.accounts.add(PLANNING, BUILDING, x) }
   /** who next door would take a piece of land of plot p without getting a worse plot themselves: whoever it suits best; -1: it makes a plot of its own */
   private taker(p: number, part: Piece): number | undefined {
     const { map: m, services } = this
     let to: number | undefined, low = .05
     for (const k of m.beside[p]) {
-      if (!this.ready[k] || this.bBusy[k] || this.bPub[k] || this.bHeld[k] || m.site[k] || services.eyed(k)) continue
+      if (!this.ready[k] || this.bBusy[k] || this.bHeld[k] || m.site[k] || services.eyed(k)) continue
       const u = m.united(k, part); if (!u || !lot(u)) continue
       const x = messy(u) - messy(m.shapes[k]!); if (x < low) { low = x; to = k }
     }
@@ -2656,17 +2675,18 @@ export class Sim {
   /** Whoever plans to renew or to build also looks at the shape of the plot (Esther, 2027-01-01): what makes it odd goes to the neighbour it suits, at the price of open land. `stays`: so does the building. */
   private trim(p: number, stays: boolean, fits: (rest: Piece) => boolean = () => true) {
     const { map: m } = this; if (messy(m.shapes[p]!) < .5) return false
-    const deal = m.simpler(p, parts => { const to = parts.map(q => this.taker(p, q)); return to.every((k, i) => k !== undefined && (k < 0 || to.indexOf(k) === i)) }, stays && this.bCls[p] >= 0 ? this.stands(p) : undefined); if (!deal || !fits(deal.rest)) return false
+    const deal = m.simpler(p, parts => { const to = parts.map(q => this.taker(p, q)); return to.every((k, i) => k !== undefined && (k < 0 || to.indexOf(k) === i)) }, stays ? this.rooted(p) : undefined); if (!deal || !fits(deal.rest)) return false
     const A = m.area[p], each = Math.max(20, this.bLand[p] / A * RAW)
     const takers = deal.parts.map(q => this.taker(p, q))
-    this.hold(p); m.redraw(p, deal.rest); this.bLand[p] *= m.area[p] / A; this.bCover[p] *= A / m.area[p]; this.trimmed++
+    let city = 0
+    this.reshape(p, deal.rest); city += this.settleUp(p, A, (A - m.area[p]) * each); this.trimmed++
     for (const [i, part] of deal.parts.entries()) {
       const to = takers[i], B = extentOf(part), x = B * each
       if (to === undefined) { this.again.add(m.plink[p]); continue }
-      this.credit(p, x)
-      if (to >= 0) { const was = m.area[to]; this.hold(to); m.redraw(to, m.united(to, part)!); this.pay4(to, x); this.stretch(to, m.area[to] / was, x) }
-      else { const k = m.found(part); if (k === undefined) this.again.add(m.plink[p]); else { this.blank(k); this.admit(k); this.bLand[k] = Math.max(x, B * 20) } }
+      if (to >= 0) { const was = m.area[to]; this.reshape(to, m.united(to, part)!); city += this.settleUp(to, was, x) }
+      else { const k = m.found(part); if (k === undefined) this.again.add(m.plink[p]); else { this.blank(k); this.admit(k); this.bLand[k] = Math.max(x, B * 20); city += x } }
     }
+    this.purse(city)
     return true
   }
   /** The owner of plot p and the neighbour with whom it helps most draw a straight border between them. Each pays for what they get, at the price of open land. */
@@ -2674,20 +2694,18 @@ export class Sim {
     const { map: m, services } = this, A = m.shapes[p]!, nooks = m.nooks(p); if (!nooks.length && messy(A) < .5) return false
     let to = -1, best: ReturnType<typeof m.adjust>
     for (const k of new Set([...m.beside[p], ...m.around(nooks, p)])) {
-      if (!this.ready[k] || this.bBusy[k] || this.bPub[k] && this.bPub[k] !== COMMON + 1 || this.bHeld[k] || m.site[k] || services.eyed(k)) continue
-      const x = m.adjust(p, k, nooks, stays && this.bCls[p] >= 0 ? this.stands(p) : undefined, this.bCls[k] >= 0 ? this.stands(k) : undefined)
+      if (!this.ready[k] || this.bBusy[k] || this.bHeld[k] || m.site[k] || services.eyed(k)) continue
+      const x = m.adjust(p, k, nooks, stays ? this.rooted(p) : undefined, this.rooted(k))
       if (x && x.gain > (best?.gain ?? 0)) { best = x; to = k }
     }
+    let city = 0
     if (best) for (const [k, s] of [[p, best.p], [to, best.k]] as const) {
       const was = m.area[k], more = extentOf(s) - was, x = Math.abs(more) * Math.max(20, this.bLand[k] / was * RAW)
-      if (!this.bPub[k]) this.hold(k)
-      m.redraw(k, s)
-      if (this.bPub[k]) this.stretch(k, m.area[k] / was, 0)
-      else if (more > 0) { this.pay4(k, x); this.stretch(k, m.area[k] / was, x) } else { this.credit(k, x); this.bLand[k] *= m.area[k] / was; this.bCover[k] *= was / m.area[k] }
+      this.reshape(k, s); city += this.settleUp(k, was, x)
     }
-    if (best) this.straightened++
+    if (best) { this.straightened++; this.purse(city) }
     const full = nooks.length && m.filled(p, best ? m.nooks(p) : nooks)
-    if (full) this.hand(new Map([[p, full]]), () => m.redraw(p, full))
+    if (full) this.hand(new Map([[p, full]]), () => this.reshape(p, full))
     return !!(best || full)
   }
   straightened = 0

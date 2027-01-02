@@ -209,6 +209,17 @@ const spikes = (p: Piece) => { let n = 0; for (let k = 0; k < p.at.length; k++) 
 const holds = ({ at }: Piece, k: number) => { const N = at.length, h = (k + N - 1) % N, j = (k + 1) % N, t = { at: [at[h], at[k], at[j]], by: [] }; return at.some((c, i) => i !== h && i !== k && i !== j && inside(t, c[0], c[1])) }
 /** without its spikes, which are left to nobody */
 export const shaven = (p: Piece): Piece => { let q = p; for (let k = 0; k < q.at.length && q.at.length > 3;) if (angle(q, k) < SPIKE && !holds(q, k)) { const by = q.by.slice(); by[(k + by.length - 1) % by.length] = LAND; q = { at: q.at.filter((_, i) => i !== k), by: by.filter((_, i) => i !== k) }; k = 0 } else k++; return simple(q) && area(q) <= area(p) ? q : p }
+/** without the steps of a few centimetres that stay along a street when it is cut out of a plot piece by piece */
+export const even = (p: Piece): Piece => {
+  let q = p
+  for (let k = 0; k < q.at.length && q.at.length > 5;) {
+    const N = q.at.length, h = (k + N - 1) % N, j = (k + 1) % N, a = q.at[k], b = q.at[j]
+    if (q.by[h] === LAND || q.by[k] === LAND || q.by[j] === LAND || Math.hypot(a[0] - b[0], a[1] - b[1]) > .3 || Math.abs(angle(q, k) + angle(q, j) - 360) > 25) { k++; continue }
+    const at = q.at.slice(); at[j] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+    q = { at: at.filter((_, i) => i !== k), by: q.by.filter((_, i) => i !== k) }; k = 0
+  }
+  return q === p || simple(q) ? q : p
+}
 /** Land left over between plots that are sold: what nobody could use goes to the neighbour it suits best. `grow`: by number, what those plots become. */
 export const leftovers = (land: Piece[], plots: Map<number, Piece>): { land: Piece[]; grow: Map<number, Piece> } => {
   const grow = new Map<number, Piece>(), out: Piece[] = []

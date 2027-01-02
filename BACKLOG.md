@@ -24,13 +24,17 @@ None open. Those made are in `DECISIONS.md`.
     - Two neighbours draw a new, straight border between their buildings, and share the land of nobody that lies between them. Each pays for what they get.
     - What makes a plot odd is cut off and goes to the neighbour it suits. Esther suggested that the neighbour picks it up with their next plan; here it changes hands at once, so that no new gaps appear. If it makes a good plot of its own, it becomes one.
     - Whoever builds can also buy land next door that belongs to nobody, for a larger building.
-    - Parks take part. Other public buildings keep their plots.
+    - Parks take part. Other public buildings follow in the third step.
     - Measured in city 29 from year 74 on, six years with and without: plots with more than six corners 186 instead of 271, hollow plots 35 instead of 49. In three new cities after 18 years: plots with more than eight corners 7 instead of 13, hollow 10 instead of 13. No overlaps.
-  - Look at: gaps and odd plots in the middle of a city, now and about ten years later; the last plots in a block.
+  - Third step (Esther, 2027-01-01: public buildings should also take spare parts, and their plots should get simpler). Every four years the city looks at the plot of each public building, as private owners do. The building keeps its place and size; only the land around it changes. Neighbours who renew can also deal with the city, which pays and is paid like anybody.
+    - Widened streets left steps of a few centimetres along the plots. They counted as corners and blocked such deals. They are smoothed now, in saved cities too.
+    - Measured in city 29 from year 74 on, six years with and without: gaps beside public buildings 0.56 ha instead of 1.05; their plots a third less odd. No overlaps, and every public building stands on its own land.
+    - Not done: plots next to each other that belong to the same kind of public building are not joined.
+  - Look at: gaps and odd plots in the middle of a city, also beside public buildings, now and about ten years later; the last plots in a block.
 
 ## Next
 
-1. T124: plots without gaps and with simple shapes. Two steps are done and wait for a test.
+1. T124: plots without gaps and with simple shapes. Three steps are done and wait for a test.
 2. T122: fewer, larger parks that serve more people.
 3. T113: realistic streets and a basic traffic simulation that works for cities up to 200,000 people. First the plot fixes (T124), then this (Esther, 2027-01-01). In the separate branch `streets`.
 
