@@ -1,11 +1,13 @@
-/** Public buildings: schools, universities, hospitals, police, fire stations, courts, prisons and town halls. Each fits its blocks to the plot and fills the yard with what belongs there. */
+/** Public buildings: schools, universities, hospitals, police, fire stations, courts, prisons and town halls. Plants are in works.ts, landmarks in landmarks.ts. Each fits its blocks to the plot and fills the yard with what belongs there. */
 import { ASPHALT, BRICK, CONCRETE, GRASS, GRAVEL, METAL, PAVING, PLAIN, PLASTER, TILES, WOOD, rgb, type Opening, type Rgb, type V3 } from './kit.ts'
 import { unit } from './rng.ts'
 import { CLADDING, DARK_FRAME, FLAT_WALLS, GREENS, LAWN, LINE, OLD_BRICK, ROOFS, SLABS, STONE, STONES, TAR, clamp, darker, facade, plant, type Lot, type Pattern, type Skin } from './patterns.ts'
 
 /** Which part of a public building stands on a plot: 0 the main one, on the largest plot, then the others by size. `seed` is the same for all of them, so that they look alike. */
 export interface Civic { part: number; of: number; size: number; seed: number; /** where ways lead on to the next plot of a park, x and z as for the plot */ gates?: [number, number][]; /** which stretches of the border of its ground lie between the plots of a park */ open?: number[] }
-export type CivicId = 'school' | 'university' | 'hospital' | 'police' | 'fire' | 'court' | 'prison' | 'hall' | 'park'
+import type { Work } from './works.ts'
+import { MARKS, type Mark } from './landmarks.ts'
+export type CivicId = 'works' | 'depot' | 'landmark' | 'school' | 'university' | 'hospital' | 'police' | 'fire' | 'court' | 'prison' | 'hall' | 'park'
 type Trade = 'primary' | 'secondary' | 'vocational' | 'branch'
 /** floor space in m² at size 1, the most floors, and what the plots after the first are for */
 interface Program { id: CivicId; trade?: Trade; room: number; most: number; parts: string[] }
@@ -22,24 +24,26 @@ const PROGRAMS: Record<number, Program> = {
   17: { id: 'court', room: 2200, most: 5, parts: ['block', 'green'] },
   18: { id: 'hall', room: 2400, most: 8, parts: ['block', 'green', 'block', 'block'] },
 }
+/** plants, by kind and class */
+const WORKS: Record<number, [Work, Work, Work]> = { 4: ['well', 'waterworks', 'lake'], 5: ['coal', 'gas', 'solar'], 6: ['landfill', 'incinerator', 'recycling'], 7: ['ponds', 'sewage', 'biological'] }
 const OPEN = new Set(['play', 'sport', 'green', 'cars', 'yard']), LOW = new Set(['gym', 'works'])
 /** What the plots of a public building hold, from its kind, its size and the area of each plot; undefined where there is no pattern yet. */
-export const civicOf = (kind: number, size: number, areas: number[], seed: number, branch = false): { id: CivicId; trade?: Trade; floors: number; civic: Civic }[] | undefined => {
-  const p = PROGRAMS[kind]
+export const civicOf = (kind: number, size: number, areas: number[], seed: number, branch = false, /** its class, and which landmark it is */ level = 1, mark = -1): { id: CivicId; trade?: Trade | Work | Mark; floors: number; civic: Civic }[] | undefined => {
+  const p = PROGRAMS[kind], order = areas.map((_, i) => i).sort((a, b) => areas[b] - areas[a]), part = areas.map((_, i) => order.indexOf(i)), one = (id: CivicId, trade?: Work | Mark) => areas.map((_, i) => ({ id, trade, floors: 1, civic: { part: part[i], of: areas.length, size, seed } }))
+  if (mark >= 0) return one('landmark', MARKS[mark])
+  if (kind in WORKS) return one('works', WORKS[kind][level])
+  if (kind === 15) return one('depot')
   if (!p) return
-  const order = areas.map((_, i) => i).sort((a, b) => areas[b] - areas[a]), part = areas.map((_, i) => order.indexOf(i))
   // the floor space is spread over the plots with buildings; small plots are built up more densely
   const built = areas.reduce((s, a, i) => { const role = roleOf(p, part[i]); return s + (OPEN.has(role) || LOW.has(role) ? 0 : a * cover(a)) }, 0), floors = clamp(Math.round(p.room * size / Math.max(1, built)), p.id === 'park' || p.id === 'fire' || p.trade === 'primary' ? 1 : 2, p.most)
   return areas.map((_, i) => ({ id: p.id, trade: branch ? 'branch' : p.trade, floors, civic: { part: part[i], of: areas.length, size, seed } }))
 }
-/** whether a kind of public building can be told by its shape */
-export const shaped = (kind: number) => !!PROGRAMS[kind]
 const cover = (area: number) => clamp(.55 - area / 40000, .22, .5)
 const roleOf = (p: Program, part: number) => part ? p.parts[(part - 1) % p.parts.length] : 'main'
 
-interface Box { x0: number; x1: number; z0: number; z1: number; f: number }
+export interface Box { x0: number; x1: number; z0: number; z1: number; f: number }
 /** Blocks for a zone of the plot: one along the street, wings behind it if more is needed, and where the plot is deep the same again further back. `area` is what they should cover. */
-const blocks = (W: number, D: number, t: number, area: number, f: number, side: number, wide = 95): Box[] => {
+export const blocks = (W: number, D: number, t: number, area: number, f: number, side: number, wide = 95): Box[] => {
   const out: Box[] = []
   let z = 0, rest = area
   while (rest > 90 && D + z > 7 && out.length < 14) {
@@ -57,10 +61,10 @@ const blocks = (W: number, D: number, t: number, area: number, f: number, side: 
 }
 
 /** is it a wing that another block in front of it holds? */
-const joined = (list: Box[], b: Box) => list.some(o => o !== b && Math.abs(o.z0 - b.z1) < .1 && o.x0 <= b.x0 + .1 && o.x1 >= b.x1 - .1)
+export const joined = (list: Box[], b: Box) => list.some(o => o !== b && Math.abs(o.z0 - b.z1) < .1 && o.x0 <= b.x0 + .1 && o.x1 >= b.x1 - .1)
 
 /** the plot of a public building: made level, with what is needed again and again */
-class Plot {
+export class Plot {
   lot: Lot; W: number; D: number; x0: number; x1: number; back: number; street: number; id: Civic; solid: Box[] = []; private n = 0
   /** the side where cars get to the yard: 1 right, -1 left; and the way itself */ side: number; lane?: [number, number]
   constructor(lot: Lot) {
@@ -141,9 +145,9 @@ class Plot {
 }
 
 const WIN: Opening = { w: 1.6, h: 1.8, up: .8, fit: 'window:1.6:1.8' }
-interface Look { skin: Skin; S: number; H: number; roof: 'flat' | 'pitched'; tiles: Rgb; cover: [number, Rgb]; panels: boolean; base?: Rgb; door?: Rgb; /** a roof of metal, hipped, instead of tiles */ sheet?: number }
+export interface Look { skin: Skin; S: number; H: number; roof: 'flat' | 'pitched'; tiles: Rgb; cover: [number, Rgb]; panels: boolean; base?: Rgb; door?: Rgb; /** a roof of metal, hipped, instead of tiles */ sheet?: number }
 /** One block with its roof. `door`: where the entrance is, from the left (0) to the right (1); -1: none. Returns the middle of the entrance and the height of the eaves. */
-const mass = (p: Plot, b: Box, look: Look, door = -1, wing = false) => {
+export const mass = (p: Plot, b: Box, look: Look, door = -1, wing = false) => {
   const { lot } = p, { skin, S, H } = look, { kind, tint, frame, style } = skin, box: [number, number, number, number] = [b.x0, b.x1, b.z0, b.z1], blind = [false, false, false, false], low = look.base ?? tint, top = S + (b.f - 1) * H, W = b.x1 - b.x0
   p.body(b)
   let at = NaN
@@ -167,7 +171,7 @@ const mass = (p: Plot, b: Box, look: Look, door = -1, wing = false) => {
   return { at, top }
 }
 /** a large hall: high windows, gates at the front if it is a workshop */
-const hall = (p: Plot, b: Box, h: number, kind: number, tint: Rgb, accent: Rgb, gates = 0) => {
+export const hall = (p: Plot, b: Box, h: number, kind: number, tint: Rgb, accent: Rgb, gates = 0) => {
   const { lot } = p, { kit } = lot
   p.body(b)
   lot.sides(b.x0, b.x1, b.z0, b.z1).forEach(([a, c], s) => {
@@ -195,7 +199,7 @@ const ballCourt = (p: Plot) => {
   return false
 }
 /** a convex shape with half circles at both ends, on the ground */
-const stadium = (lot: Lot, x: number, z: number, w: number, d: number, kind: number, tint: Rgb, y: number) => {
+export const stadium = (lot: Lot, x: number, z: number, w: number, d: number, kind: number, tint: Rgb, y: number) => {
   const long = w > d, r = Math.min(w, d) / 2, h = Math.max(w, d) / 2 - r, pts: V3[] = []
   for (let k = 0; k < 24; k++) { const a = (k + .5) / 24 * Math.PI * 2, u = Math.cos(a) * r + (Math.cos(a) > 0 ? h : -h), v = Math.sin(a) * r; pts.push(long ? [x + u, y, z - v] : [x - v, y, z - u]) }
   lot.kit.flat(pts, kind, tint)
@@ -226,7 +230,7 @@ const playground = (p: Plot) => {
   return false
 }
 /** crossing paths on a lawn with a round place in the middle */
-const lawn = (p: Plot) => {
+export const lawn = (p: Plot) => {
   const { lot } = p, [l, r] = lot.reach(-p.D / 2), x = (l + r) / 2, z = -p.D / 2
   if (!lot.free(x - 5, z - 5, x + 5, z + 5, 1)) return
   lot.lay(PAVING, SLABS, x - 1.1, -400, x + 1.1, 100, .04); lot.take(x - 1.1, -p.D, x + 1.1, p.street)
@@ -236,16 +240,16 @@ const lawn = (p: Plot) => {
   lot.kit.put('flowers:1', x, .02, z); lot.kit.put('flowers:2', x + .7, .02, z + .3)
 }
 /** columns with a gable above the entrance of an old house, `h` high */
-const portico = (p: Plot, at: number, w: number, h: number, tint: Rgb, tiles: Rgb, sheet = TILES) => {
+export const portico = (p: Plot, at: number, w: number, h: number, tint: Rgb, tiles: Rgb, sheet = TILES) => {
   const { lot } = p, { kit } = lot, out = Math.min(3, p.street - 1.2), n = Math.max(4, Math.round(w / 2.6) & ~1)
   if (out < 1.6) return
   for (let k = 0; k < n; k++) kit.put(`column:${h.toFixed(1)}`, at - w / 2 + .5 + (w - 1) * k / (n - 1), 0, out - .5, 0, tint)
   kit.box(at - w / 2, h, 0, at + w / 2, h + .7, out, PLAIN, tint); lot.gable('z', at - w / 2, at + w / 2, -1, out, h + .7, .42, .25, sheet, tiles, PLAIN, tint)
   kit.box(at - w / 2 - .2, -.3, 0, at + w / 2 + .2, .02, out + .3, PLAIN, STONE)
 }
-const flags = (p: Plot, at: number, tint: Rgb) => { const { lot } = p; for (const [k, e] of [-3, 3].entries()) if (lot.free(at + e - .2, 1.6, at + e + .2, 2, .1)) lot.kit.put('flag', at + e, lot.ground(at + e, 1.8), 1.8, 0, k ? rgb(0xf0ece0) : tint) }
-const zone = (p: Plot) => (p.W + 3) * (p.D + 8)
-const finish = (p: Plot) => p.lot.finish(true)
+export const flags = (p: Plot, at: number, tint: Rgb) => { const { lot } = p; for (const [k, e] of [-3, 3].entries()) if (lot.free(at + e - .2, 1.6, at + e + .2, 2, .1)) lot.kit.put('flag', at + e, lot.ground(at + e, 1.8), 1.8, 0, k ? rgb(0xf0ece0) : tint) }
+export const zone = (p: Plot) => (p.W + 3) * (p.D + 8)
+export const finish = (p: Plot) => p.lot.finish(true)
 /** plots without a building, whatever they belong to; returns whether this was one */
 const openPlot = (p: Plot, role: string, vehicle?: (x: number, z: number, turn: number) => void) => {
   if (!OPEN.has(role)) return false
@@ -258,7 +262,7 @@ const openPlot = (p: Plot, role: string, vehicle?: (x: number, z: number, turn: 
   return true
 }
 const at0 = (id: CivicId, trade: Trade | undefined, part: number) => roleOf(Object.values(PROGRAMS).find(x => x.id === id && x.trade === trade)!, part)
-const GREENROOF: [number, Rgb] = [GRASS, rgb(0x7f8f52)], GREY: [number, Rgb] = [GRAVEL, rgb(0xa9a59b)]
+export const GREENROOF: [number, Rgb] = [GRASS, rgb(0x7f8f52)], GREY: [number, Rgb] = [GRAVEL, rgb(0xa9a59b)]
 
 export const school: Pattern = {
   name: 'School', params: [{ key: 'depth', label: 'Depth of a wing', min: 9, max: 18, step: .5, value: 13, unit: ' m' }],

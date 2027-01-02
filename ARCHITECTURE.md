@@ -41,12 +41,12 @@ flowchart LR
 
 | Layer | Files | Knows about |
 | --- | --- | --- |
-| Land | `terrain`, `climate`, `noise`, `ground` | nothing above it |
+| Land | `terrain`, `climate`, `noise`, `ground`, `water` | nothing above it |
 | Geometry | `blocks`, `parcels`, `line`, `footprint`, `yard`, `streets` | the land; no money, no people |
 | Map | `map` | geometry; stores plots, streets and junctions |
 | City | `sim`, `services`, `air`, `crime`, `court`, `buses`, `bank` | everything below, and each other |
 | Reports | `info`, `mayor`, `worker` | the city, mostly read-only |
-| Page | `main`, `city-scene`, `land-*`, `patterns`, `kit`, `civic`, `park` | messages and constants |
+| Page | `main`, `city-scene`, `land-*`, `patterns`, `kit`, `civic`, `works`, `landmarks`, `shapes`, `park` | messages and constants |
 
 The two lower layers are clean: they can be used without a city, as `plots.html` does. The city layer is not layered. `Services` and the smaller classes each get the whole `Sim` and read and write its tables directly.
 
@@ -193,7 +193,7 @@ The figures below are from before `6deabf3` (2026-12-31), which brought side str
 - Commands that alter the city (`rules`, `buy`, `answer`, `goal`) are recorded as `deeds`. With the options and the land they make the same city again.
 - `main.ts` is the whole interface: controls, 2D map, plot panel, budget. The page and the unattended mayor share the budget arithmetic in `mayor.ts`.
 - `city-scene.ts` never asks the simulation. It draws from `map` and `view`. The land comes from its own worker, which generates the same terrain again from the same settings.
-- Buildings are rules, not models. `patterns.ts`, `civic.ts` and `park.ts` place pieces from `kit.ts` on a `Lot`. None of them needs Three.js, only the scenes do.
+- Buildings are rules, not models. `patterns.ts`, `civic.ts`, `works.ts`, `landmarks.ts` and `park.ts` place pieces from `kit.ts` on a `Lot`. None of them needs Three.js, only the scenes do.
 
 ## Words that mean several things
 
